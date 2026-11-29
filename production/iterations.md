@@ -135,3 +135,47 @@ determinism tests), streaming bounded (MET, cull line + hard cap tests). Phase 2
 first, then forward-cone assisted targeting (distance + threat + alignment + occlusion + lock score),
 RMB lock-on, homing missiles; Combat/ subsystem is NEW, targeting space is the camera-independent
 forward half-space (doc section 3); asteroid damage/destruction extends the I3 ram-fragmentation path.
+> ## I6 - Phase 3 combat core (2026-11-29)
+
+  Goal: Phase 3 (void_runner_redesign.md section 9) combat core - twin-cannon primaries with bullets,
+per-item HP, damage, destruction (a shot-kill fragments exactly like a ram-kill) and scoring.
+Pure-logic modules only: no render, no input wiring (that is I7).
+
+  Changed:
+  - src/core/combat.js (NEW 2,984 B): class Combat - reset() + step(dt, ship, field, input) -> ev
+{shots, hits, destroyed}; twin cannons at muzzle offsets (+-0.9 x, -0.1 y, +1.4 z), velocity = ship v
+with vz +95, dmg 1, fireEvery 0.16 s, live-bullet cap 24; bullets integrate + cull (life 2.0 s,
+aheadCull 160, behindCull 12); hit test = first live field item whose sphere (radius + 0.12) contains
+the bullet (field order = deterministic tiebreak). Runs AFTER field.step in main (wired in I7).
+  - src/core/asteroidField.js (patched 6,280 B): hp on every item at spawn (CONFIG.combat.hp L 3 / M 2 /
+S 1 / comet 2); new damage(o, dmg, ev) - at hp <= 0 sets o.dead = true, fragments asteroids (comets do
+not) and pushes the destruction event with score; a shot-kill fragments EXACTLY like a ram-kill (same
+o.rng).
+  - src/core/config.js (patched 3,701 B): new combat block - cannon {fireEvery 0.16, speed 95, dmg 1,
+muzzle {x 0.9, y -0.1, z 1.4}}, bullets {radius 0.12, life 2.0, max 24, aheadCull 160, behindCull 12},
+hp {L 3, M 2, S 1, comet 2}, score {L 50, M 25, S 10, comet 75}.
+  - tests/combat.test.js (NEW 6,090 B, 7 tests): twin same-seed natural-world determinism (480 frames);
+fire-rate pin (12 volleys / 24 shots in 2 s, live-cap interaction); S 1-hit score 10; L 3 hp -> exactly
+3 M frag children + score 50; comet no-frag score 75; no kills behind the ship; mixed steer + burst
+fire determinism (900 frames) + score. Test isolation: field.nextSeg = 999999 so materialize() never
+spawns (it only spawns while nextSeg < target).
+
+  Verify WITH MEASUREMENT: npm test 48/48 PASS (was 41, +7); npm run build OK - dist 6,594,879 B /
+77 files (+1,718 B / +1 file vs I5 6,593,161 B / 76 files; combat.js + config/asteroidField deltas,
+tests not shipped); vendor pins EXACT A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A /
+7FF9ACF50F006017. Headless smoke skipped - core-only iteration, main.js byte-unchanged (git status
+clean for main.js), no rendering change (quality bar item 3 applies where rendering changed). Two
+TEST-SIDE bugs found and fixed during I6 (core was correct both times): (1) the twin natural-world
+score > 0 assert removed - the +-0.9 x / -0.1 y hit corridor is ~4 u^2 of the ~208 u^2 spawn area
+(~5% per rock) and seed 4242 simply had no centerline rocks in 480 frames; determinism is the point of
+that test and kills are covered by the mixed-input test (which scored); (2) the comet no-leftovers
+assert counted the dead comet - a combat-killed item lingers in field.items with dead: true until the
+next field.step filter (combat runs after field.step); fixed with one field.step before the assert.
+CONSEQUENCE FOR I7: the render bind loop MUST skip dead items (if (o.dead) continue) - a
+combat-killed item persists one frame after its destruction event.
+
+  Next: I7 = render + input - bullet pool (24 elongated boxes, MeshBasicMaterial 0x7fe0ff, oriented
+via setFromUnitVectors(+Z, v)), dead-skip in the hazard bind loop, destruction spark/flash pool +
+muzzle pulse, LMB / SPACE fire input + contextmenu preventDefault (prep for I8 RMB lock-on), SCORE + K
+HUD, combat.reset() on restart, ?autofire=1 + ?debug=1 dev hooks so the headless smoke can read actual
+firing from the DOM.

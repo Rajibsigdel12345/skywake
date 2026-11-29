@@ -56,5 +56,24 @@ export const CONFIG = Object.freeze({
       radius: 1.2,
     },
   },
+  // Phase 3 combat (doc 4.1): twin-cannon primary first; targeting,
+  // lock-on and missiles extend this block in I8-I9 (same file, data-driven).
+  combat: {
+    cannon: {
+      fireEvery: 0.16,  // s between twin-cannon volleys
+      speed: 95,        // bullet speed relative to the ship, along +Z
+      dmg: 1,
+      muzzle: { x: 0.9, y: -0.1, z: 1.4 }, // twin offsets (x is mirrored)
+    },
+    bullets: {
+      radius: 0.12,     // hit sphere
+      life: 2.0,        // s
+      max: 24,          // live bullet cap (pool-sized, doc 13.10)
+      aheadCull: 160,   // beyond this ahead of the ship: gone
+      behindCull: 12,   // behind the ship: gone
+    },
+    hp: { L: 3, M: 2, S: 1, comet: 2 },
+    score: { L: 50, M: 25, S: 10, comet: 75 },
+  },
   ship: { radius: 1.4 }, // collision radius (lateral plane)
 });

@@ -48,6 +48,7 @@ export class AsteroidField {
       rot: r.range(0, Math.PI * 2),
       spin: r.range(-this.cfg.spin, this.cfg.spin),
       variant: r.chance(this.cfg.variantB) ? 1 : 0,
+      hp: CONFIG.combat.hp[cls],
       dead: false,
       frag: false,
       rng: new RNG(segmentSeed(this.seed, id)),
@@ -92,6 +93,7 @@ export class AsteroidField {
         rot: r.range(0, Math.PI * 2),
         spin: r.range(-2, 2),
         variant: 0,
+        hp: CONFIG.combat.hp.comet,
         dead: false,
         rng: null,
       });
@@ -116,6 +118,26 @@ export class AsteroidField {
       child.frag = true;
       this.items.push(child);
     }
+  }
+  /**
+   * Apply weapon damage to a live item (Phase 3 combat, doc 4.1). At hp
+   * <= 0 the item dies exactly like a ram kill (asteroids fragment via
+   * their own rng, comets do not) and a destruction event carrying its
+   * score value is appended to ev.destroyed. Called from Combat AFTER
+   * step, so fragments pushed here are active next frame - the same
+   * index-capped semantics as the ram path.
+   */
+  damage(o, dmg, ev) {
+    o.hp -= dmg;
+    if (o.hp > 0) return;
+    o.dead = true;
+    if (o.kind === "asteroid") this.fragment(o);
+    const s = CONFIG.combat.score;
+    ev.destroyed.push({
+      id: o.id, kind: o.kind, size: o.size,
+      x: o.x, y: o.y, z: o.z,
+      score: o.kind === "comet" ? s.comet : s[o.size],
+    });
   }
   /**
    * Advance the world.
