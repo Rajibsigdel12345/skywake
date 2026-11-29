@@ -138,6 +138,15 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    // I41: the Hunter (recon stalker; drawn AFTER the bulwark draw - last in
+    // spawnSegment; below the gate the draw is skipped entirely, so the
+    // I19/I20/I24/I26/I28/I40 RNG streams are untouched, byte-identical).
+    if (b.hunter > 0 && b.sector >= c.hunterSector && r.chance(b.hunter)) {
+      this.spawnEnemy(field, "hunter",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -213,6 +222,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
       shield: type === "carrier" ? { hp: Math.max(1, Math.round(e.shield.hp * sc)), up: true } : null, // I28: shield generator state
       ph: type === "phantom" ? { st: 0, teleT: 0, fired: false } : null, // I40: cloak FSM (st0 CLOAKED / st1 DECKLOAK / st2 STRIKE / st3 GONE)
       bw: type === "bulwark" ? { tele: 0 } : null, // I40: heavy-bolt telegraph state
+      hu: type === "hunter" ? { st: 0, t: 0, charges: e.maxCharges, ax: x, ay: y, az: z - e.anchorGap } : null, // I41: stalker FSM + anchor (post-safePos)
       cloaked: type === "phantom", // I40: true while the cloak FSM says invisible (st0 / st3); targeting.js skips cloaked items
       rng: new RNG(segmentSeed(this.seed, id)),
     };
@@ -529,6 +539,72 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
           } else if (o.fireCd <= 0 && dz > 4 && dz < e.range && dist < e.range && this.bullets.length < c.bullet.max) {
             o.fireCd = e.fireEvery;
             bw.tele = e.tele;
+          }
+        } else if (o.type === "hunter") {
+          // I41: the Hunter (recon stalker). st0 APPROACH: straight approach
+          // (vz from spawn). st1 ORBIT: z-hold at the anchor z + radial
+          // band-ctrl (carrier-link idiom) + fixed CCW tangential orbit;
+          // dash check every frame: the anchor must sit dashMin..dashGap u
+          // ahead of the ship AND the ship bearing (from the anchor) must be
+          // within dashWindow of the hunter bearing (from the anchor).
+          // st2 TELEGRAPH: a full stop (the readable pause). st3 DASH: a
+          // committed single-iteration linear lead at dashSpeed. st4 RECOVER:
+          // slow drift, re-arm. st5 FIZZLE: inert (spent / ship passed).
+          // No bullets - the threat is the dash ram (the I14 enemy-ship ram).
+          // Deterministic: NO RNG in step.
+          const e = c.hunter, hu = o.hu;
+          const gap = hu.az - ship.z;
+          if (hu.st === 0) {
+            o.vx = 0;
+            o.vy = 0;
+            if (o.z <= hu.az + e.enterGap) { hu.st = 1; hu.t = 0; }
+          } else if (hu.st === 1) {
+            o.vz = Math.max(-10, Math.min(10, (hu.az - o.z) * 1.5)); // z-hold (no snap)
+            const rx = o.x - hu.ax, ry = o.y - hu.ay;
+            const d = Math.hypot(rx, ry);
+            const ux = d > 1e-6 ? rx / d : 1, uy = d > 1e-6 ? ry / d : 0; // degenerate (on axis): deterministic +x radial
+            if (d < e.orbitR * 0.6) { o.vx = ux * e.bandCap; o.vy = uy * e.bandCap; }            // too close: push out
+            else if (d > e.orbitR * 1.4) { o.vx = -ux * e.bandCap; o.vy = -uy * e.bandCap; }    // too far: pull in
+            else { o.vx = -uy * e.orbitSpeed; o.vy = ux * e.orbitSpeed; }                       // band: tangential, fixed CCW
+            if (gap < e.dashMin) { hu.st = 5; hu.t = 0; } // the ship passed the anchor (monotonic - can never dash again)
+            else if (gap <= e.dashGap) {
+              const sdx = ship.x - hu.ax, sdy = ship.y - hu.ay;
+              const phiS = (sdx * sdx + sdy * sdy) < 1e-3 ? -Math.PI / 2 : Math.atan2(sdy, sdx); // ship on the anchor axis: deterministic
+              const phiH = (d * d) < 1e-3 ? -Math.PI / 2 : Math.atan2(ry, rx);                     // hunter on the anchor axis: deterministic
+              let dd = phiS - phiH;
+              dd = ((dd + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; // wrap to [-pi, pi]
+              if (Math.abs(dd) <= e.dashWindow) { hu.st = 2; hu.t = e.telegraph; }
+            }
+          } else if (hu.st === 2) {
+            o.vx = 0; o.vy = 0; o.vz = 0; // the full stop
+            hu.t -= dt;
+            if (hu.t <= 0) {
+              // single-iteration linear lead (the drone-fire/bulwark-bolt form) at dashSpeed
+              const dx = ship.x - o.x, dy = ship.y - o.y, dz = ship.z - o.z;
+              const dist = Math.hypot(dx, dy, dz) || 1;
+              const radial = (ship.vx * dx + ship.vy * dy + ship.vz * dz) / dist;
+              const closing = e.dashSpeed - radial;
+              const t = dist / (closing > 4 ? closing : e.dashSpeed);
+              const tx = ship.x + ship.vx * t - o.x;
+              const ty = ship.y + ship.vy * t - o.y;
+              const tz = ship.z + ship.vz * t - o.z;
+              const d2 = Math.hypot(tx, ty, tz) || 1;
+              const sp = e.dashSpeed / d2;
+              o.vx = tx * sp; o.vy = ty * sp; o.vz = tz * sp;
+              hu.t = e.dashDur;
+              hu.charges--;
+              hu.st = 3;
+            }
+          } else if (hu.st === 3) {
+            hu.t -= dt; // velocity fixed (the committed lead line)
+            if (hu.t <= 0) { hu.st = 4; hu.t = e.recover; }
+          } else if (hu.st === 4) {
+            o.vx = 0; o.vy = 0; o.vz = -6; // slow drift, keeps closing
+            hu.t -= dt;
+            if (hu.t <= 0) {
+              if (hu.charges <= 0 || gap < e.dashMin) { hu.st = 5; hu.t = 0; }
+              else hu.st = 1;
+            }
           }
         } else {
           o.vx = 0;

@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -186,6 +186,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "boss.glb": 260000, // I37 NEW cap (v1 79,996 B; v2 measured 202,216 B)
     "enemy_phantom.glb": 320000, // I40 NEW cap (measured 299,136 B)
     "enemy_bulwark.glb": 200000, // I40 NEW cap (measured 183,852 B)
+    "enemy_hunter.glb": 130000, // I41 NEW cap (measured 104,884 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -337,4 +338,19 @@ test("I40: bulwark v3 GLB - 3 flat identity nodes + per-prim tris EXACT (7,408 t
   assert.equal(p["VR_Core"].color, true);
   assert.equal(p["VR_Shield"].color, true);
   assert.equal(p["VR_Spine"].color, true);
+});
+
+test("I41: hunter GLB - 3 flat identity nodes + per-prim tris EXACT (3,366 total) + hull/fin footprint pins + COLOR_0", () => {
+  const d = all()["enemy_hunter.glb"];
+  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Hunter_Core", "VR_Hunter_Fin", "VR_Hunter_Hull"].sort());
+  const p = byName(d);
+  assert.equal(p["VR_Hunter_Core"].tris, 256);
+  assert.equal(p["VR_Hunter_Fin"].tris, 972);
+  assert.equal(p["VR_Hunter_Hull"].tris, 2138);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 3366);
+  assert.ok(Math.abs(p["VR_Hunter_Hull"].xspan - 1.32) / 1.32 < 0.02, "hunter hull xspan drift");
+  assert.ok(Math.abs(p["VR_Hunter_Fin"].yspan - 1.002) / 1.002 < 0.02, "hunter fin yspan drift");
+  assert.equal(p["VR_Hunter_Core"].color, true);
+  assert.equal(p["VR_Hunter_Fin"].color, true);
+  assert.equal(p["VR_Hunter_Hull"].color, true);
 });
