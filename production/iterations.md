@@ -671,3 +671,14 @@ assist indicator.
 > **Smoke (CDP, .evidence/I27/smoke27.cjs) PASS:** 16/16 assets ready in 3,578 ms incl artillery, 0 failures / 0 errors / 0 warnings / 0 exceptions / 0 NaN, engine three.js r187, HUD OK, GO overlay hidden. Cleanup verified: port 4173 free, no stray chrome.
 >
 > **Next:** I28 candidates - (a) doc-6 new enemy #3: Shield Carrier (BULWARK arc-flank idiom) core, (b) Warden boss redesign, (c) artillery art pass 2 (muzzle detail / engine greebles / secondary luma band). Probe-first.
+## I27.1 - Artillery art pass rev A: sponson hull-join fix (defect found in I27 Blender preview renders) (2026-11-29)
+> **Defect (measured):** both outboard sponsons float ~0.09 clear of the hull - hull sphere ry 0.66 tapers to ~0.55 half-width at the sponson x-range while the sponson inner edge sat at 0.64 (visible in prev_front/prev_rear.png).
+> **Fix (5 hunks, .evidence/I27/build_artillery.py):** hull sphere ry 0.66 -> 0.72 (wider); sponson boxes y s*0.78 -> s*0.70 + depth 0.14 -> 0.18 (span 0.52..0.88, overlaps hull); sponson greebles y s*0.90 -> s*0.86; sponson gun mounts ty 0.80 -> 0.74 (both flanks).
+> **Rebuild (Blender 5.2.3 headless):** ALL_GATES_PASS WITH MEASUREMENT - tris 2860 (unchanged), RAD 2.048 vs 2.05, Blender-space spans X 3.47 / Y 1.78 / Z 1.25, LUMA 0.29-0.978.
+> **Re-encode (encode27.cjs, I609 pattern):** raw 74,236 -> assets/artillery.glb 49,504 B (x1.500), sha16 91C40BA4E7CBA03A (supersedes FD93F80A63DCDAA7 / 49,552 B); 1 node VR_Artillery, 1 prim, 2860 tris.
+> **Re-probe (probe27.cjs, decoded GLB):** xspan 3.4700 (unchanged) / yspan 1.2500 (unchanged) / zspan 1.7800 (was 1.8600) / COLOR_0.
+> **Contract re-pin (tests/assetDecode.test.js):** I27 title + assertion sponson zspan 1.86 -> 1.78; cap comment +measured 49,504 B rev A; tris pin 2860 unchanged.
+> **Gates:** npm test 159/159; npm run build vendor pins EXACT 4/4; dist 6,928,323 -> 6,928,275 B / 86 files (-48 B = GLB delta; ceiling 7,400,000, headroom 471,725); SMOKE27 (CDP) PASS 16/16 assets, console 0 errors / 0 warnings / 0 exceptions / 0 NaN.
+> **Visual verification:** render_preview.py rev-A renders (prev_front_reva.png / prev_rear_reva.png) - both sponsons now visibly joined to the hull, no float gap in either view.
+>
+> **Next:** I28 candidates (unchanged from I27) - (a) doc-6 new enemy #3: Shield Carrier (BULWARK arc-flank idiom) core, (b) Warden boss redesign, (c) artillery art pass 2 (muzzle detail / engine greebles / secondary luma band). Probe-first.
