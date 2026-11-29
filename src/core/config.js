@@ -84,11 +84,11 @@ export const CONFIG = Object.freeze({
     // doc 5.2 templates -> per-segment content: rocks/comets are multipliers
     // on the world base values; drone/stinger are per-segment spawn chances.
     budget: {
-      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0 }, // baseline
-      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0 }, // Asteroid Corridor: dense, pure
-      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0 }, // Comet Storm: fast environmental
-      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6,  seeker: 0.35,  flyer: 0.3, splitter: 0.35,  artillery: 0.3 }, // Fighter Formation: drone-led; I19 seekers from sector 2
-      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9,  seeker: 0.4,  flyer: 0.25, splitter: 0.3,  artillery: 0.25 }, // Ambush: stinger-led; I19 seekers from sector 2
+      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0 }, // baseline
+      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0 }, // Asteroid Corridor: dense, pure
+      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0 }, // Comet Storm: fast environmental
+      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6,  seeker: 0.35,  flyer: 0.3, splitter: 0.35,  artillery: 0.3,  carrier: 0.3 }, // Fighter Formation: drone-led; I19 seekers from sector 2; I28 carrier from sector 4
+      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9,  seeker: 0.4,  flyer: 0.25, splitter: 0.3,  artillery: 0.25,  carrier: 0.25 }, // Ambush: stinger-led; I19 seekers from sector 2; I28 carrier from sector 4
     },
   },
   // Phase 3 combat (doc 4.1): twin-cannon primary first; targeting,
@@ -120,7 +120,7 @@ export const CONFIG = Object.freeze({
       behindCull: 12,   // behind the ship: gone
     },
     hp: { L: 3, M: 2, S: 1, comet: 2 },
-    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, seeker: 45, flyer: 55, splitter: 60, artillery: 70, boss: 1000 }, // I17: the Warden; I20: the Flyer; I24: the Splitter; I26: the Artillery
+    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, seeker: 45, flyer: 55, splitter: 60, artillery: 70, carrier: 120, boss: 1000 }, // I17: the Warden; I20: the Flyer; I24: the Splitter; I26: the Artillery; I28: the Shield Carrier
   },
   // Phase 3 targeting / lock-on (doc 4.2, I8): a forward cone independent
   // of the camera, RMB charge to lock, grace + hysteresis to maintain, and an
@@ -133,7 +133,7 @@ export const CONFIG = Object.freeze({
     chargeTime: 0.6,         // s of RMB hold to acquire a lock
     grace: 1.5,              // s of slack after the locked item leaves the maintenance cone
     maxDeflect: 0.14,        // rad (~8 deg), max aim-assist deflection from +Z
-    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, seeker: 1.2, flyer: 1.1, splitter: 1.3, artillery: 1.3, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable); I26: the Artillery
+    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, seeker: 1.2, flyer: 1.1, splitter: 1.3, artillery: 1.3, carrier: 1.2, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable); I26: the Artillery
   },
   // I17: the Warden mini-boss (vertical-slice step 8, doc 6): ONE major
   // threat occupying the space ahead of the ship. It holds a moving standoff
@@ -235,6 +235,19 @@ export const CONFIG = Object.freeze({
       boltSpeed: 22,         //   u/s - SLOW WIDE heavy bolts (lead-shotting and dodging both matter)
       boltRadius: 0.55,      //   per-bolt hit radius (vs 0.3 drone bolt)
     },
+    carrier: { // I28 (doc 6 new enemy #3): the Shield Carrier - a tanky convoy escort that
+      speed: [10, 14],      //   shield-generator tempo (drone band; convoy escort)
+      radius: 1.4,           //   armored escort hit radius (bigger than a drone 1.2)
+      hp: 5,                 //   tanky focus target (x sector 4 diff 1.6 = 8); NO fire (support role)
+      link: { range: 26, orbit: 4.5, cap: 10 }, // I28 escort: nearest live enemy within range (u)
+      //   -> lateral band-ctrl orbit around it (push out < 0.6*orbit, pull in > 1.4*orbit,
+      //   hold in between, cap u/s) + z follow at target vz clamped to cap. No target in
+      //   range -> straight telegraphed cruise (vz only, drone-entry idiom).
+      shield: { radius: 9, hp: 12 }, // I28: while shield.hp > 0, 100% of damage to enemies
+      //   (any type, NOT the carrier) within radius (u) is redirected onto shield.hp;
+      //   break = offline (carrier keeps living as a normal target); no self-shield, no regen
+    },
+    carrierSector: 4,   // I28 content ramp: shield carrier debuts in sector 4 (winIdx 38+ = z 6840+); sectors 0-3 byte-identical
     artillerySector: 3,  // I26 content ramp: artillery debuts in sector 3 (winIdx 28+ = z 5040+); sectors 0-2 byte-identical
     bullet: {
       speed: 34,        // aimed shot speed (lead-aimed at the ship)

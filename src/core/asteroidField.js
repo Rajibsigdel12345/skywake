@@ -152,6 +152,24 @@ export class AsteroidField {
    */
   damage(o, dmg, ev, ship) { // I24: ship (optional) for the Splitter child fairness clamp
     const d = o.kind === "boss" ? dmg * (o.weakOpen ? CONFIG.boss.weakMult : 1) : dmg; // I17: x2 in the weak window
+    // I28: shield carrier absorption - damage to a non-carrier enemy within
+    // shield.radius (u) of a live carrier (shield.hp > 0, items-order
+    // deterministic pick) is redirected onto the shield; the target takes
+    // nothing this hit. The carrier never self-shields; a broken shield
+    // (hp <= 0) goes offline (the carrier keeps living as a normal target).
+    if (o.kind === "enemy" && o.type !== "carrier") {
+      const SR = CONFIG.enemies.carrier.shield.radius;
+      for (const it of this.items) {
+        if (it.dead || it.kind !== "enemy" || it.type !== "carrier") continue;
+        const sh = it.shield;
+        if (!sh || sh.hp <= 0) continue;
+        const dx = o.x - it.x, dy = o.y - it.y, dz = o.z - it.z;
+        if (dx * dx + dy * dy + dz * dz <= SR * SR) {
+          sh.hp -= d; // shield absorbs the full hit
+          return;
+        }
+      }
+    }
     o.hp -= d;
     if (o.hp > 0) return;
     o.dead = true;

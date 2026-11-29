@@ -109,6 +109,17 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    // I28 (doc 6 new enemy #3): the Shield Carrier - a tanky convoy escort
+    // that shields nearby enemies. Drawn AFTER the artillery draw: the
+    // drone/stinger/seeker/flyer/splitter/artillery RNG stream is untouched;
+    // below the gate (sector < carrierSector) the draw is skipped entirely
+    // (byte-identical, the Phase 4 + I19 + I20 + I24 + I26 pins stand).
+    if (b.carrier > 0 && b.sector >= c.carrierSector && r.chance(b.carrier)) {
+      this.spawnEnemy(field, "carrier",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -181,6 +192,7 @@ export class EnemySystem {
       fly: type === "flyer" ? { st: 0, dir: 0, passes: 0, shot: false, teleT: 0 } : null, // I20: strafe state machine
       splitterChild: false, // I24: true only for a splitter's released children (they never re-split)
 art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT: 0, fired: 0 } : null, // I26: hold/telegraph/burst state
+      shield: type === "carrier" ? { hp: Math.max(1, Math.round(e.shield.hp * sc)), up: true } : null, // I28: shield generator state
       rng: new RNG(segmentSeed(this.seed, id)),
     };
     field.items.push(o);
@@ -400,6 +412,36 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
               o.fireCd = e.fireEvery; // arm the next telegraph
               a.tele = e.tele;
             }
+          }
+        } else if (o.type === "carrier") {
+          // I28 (doc 6 new enemy #3): the Shield Carrier - convoy escort.
+          // Nearest live enemy (any type, not itself, field-order tie-break)
+          // within link.range (u) -> lateral band-ctrl orbit around it (push
+          // out < 0.6*orbit, pull in > 1.4*orbit, hold in between; cap u/s)
+          // + z follow at the target's vz (clamped to cap). No target in
+          // range -> straight telegraphed cruise (vx=vy=0, vz from spawn,
+          // the drone-entry idiom). Its shield absorbs damage to protected
+          // enemies in AsteroidField.damage (I28).
+          const e = c.carrier, L = e.link;
+          let t = null, td2 = L.range * L.range;
+          for (const it of field.items) {
+            if (it === o || it.dead || it.kind !== "enemy") continue;
+            const dx = it.x - o.x, dy = it.y - o.y, dz = it.z - o.z;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < td2) { td2 = d2; t = it; }
+          }
+          if (t) {
+            const dx = o.x - t.x, dy = o.y - t.y;
+            const dl = Math.hypot(dx, dy);
+            const px = dl > 1e-6 ? dx / dl : 1; // degenerate (same x,y): deterministic +x push
+            const py = dl > 1e-6 ? dy / dl : 0;
+            if (dl < L.orbit * 0.6) { o.vx = px * L.cap; o.vy = py * L.cap; }       // too close: push out
+            else if (dl > L.orbit * 1.4) { o.vx = -px * L.cap; o.vy = -py * L.cap; } // too far: pull in
+            else { o.vx = 0; o.vy = 0; }                                            // in the band: hold
+            o.vz = Math.max(-L.cap, Math.min(L.cap, t.vz)); // z follow (clamped)
+          } else {
+            o.vx = 0;
+            o.vy = 0;
           }
         } else {
           o.vx = 0;

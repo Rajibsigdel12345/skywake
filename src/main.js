@@ -333,6 +333,8 @@ const flyerTeleMat = flyerMat.clone(); flyerTeleMat.emissiveIntensity = 2.2; // 
 const splitterMat = new THREE.MeshStandardMaterial({ color: 0x5a3f6a, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x9933ff, emissiveIntensity: 0.9 }); // I24: violet swarm-carrier signature
 const artilleryMat = new THREE.MeshStandardMaterial({ color: 0x4a4f5a, roughness: 0.45, metalness: 0.6, flatShading: true, vertexColors: true, emissive: 0xff8833, emissiveIntensity: 0.9 }); // I26: amber long-range gun barge signature
 const artilleryTeleMat = artilleryMat.clone(); artilleryTeleMat.emissiveIntensity = 2.2; // I26: aim-tele / burst pulse
+const carrierMat = new THREE.MeshStandardMaterial({ color: 0x3a4a52, roughness: 0.55, metalness: 0.55, flatShading: true, vertexColors: true, emissive: 0x37d9b5, emissiveIntensity: 0.7 }); // I28: teal shield-carrier signature
+const carrierBubbleMat = new THREE.MeshBasicMaterial({ color: 0x37d9b5, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }); // I28: shield bubble (shared material, pulse via opacity)
 
 function enemyProtoGeo(kind) {
   // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
@@ -343,11 +345,12 @@ function enemyProtoGeo(kind) {
   else if (kind === "flyer") geo.scale(1.7, 1.3, 0.6); // I20: low-slung wide strafe fighter (broad wings, flat fuselage)
   else if (kind === "splitter") geo.scale(1.4, 1.4, 1.6); // I24: fat ellipsoid carrier (distinct from the flat drone dart)
   else if (kind === "artillery") geo.scale(2.2, 0.7, 1.5); // I26: broad flat gun barge (long nose, wide sponsons)
+  else if (kind === "carrier") geo.scale(1.5, 1.1, 1.3); // I28: armored escort (sturdy; distinct from the splitter ellipsoid / artillery barge)
   else geo.scale(2.3, 0.55, 0.55);
   unitSphereGeo(geo);
   return geo;
 }
-const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery") }; // I20 + I24 + I26
+const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier") }; // I20 + I24 + I26 + I28
 
 function makeGroupPool(key, count, mat) {
   const meshes = [];
@@ -368,6 +371,18 @@ makeGroupPool("seeker", 12, seekerMat); // I19
 makeGroupPool("flyer", 10, flyerMat); // I20
 makeGroupPool("splitter", 6, splitterMat); // I24: parent only (children render as small drones)
 makeGroupPool("artillery", 8, artilleryMat); // I26: long-range gun barge pool
+makeGroupPool("carrier", 8, carrierMat); // I28: tanky convoy escort
+{ // I28: shield bubble child (child scale is relative to the group: world radius = shield.radius)
+  const bubGeo = new THREE.IcosahedronGeometry(1, 1);
+  const bubScale = CONFIG.enemies.carrier.shield.radius / CONFIG.enemies.carrier.radius;
+  for (const g of pools["carrier"].meshes) {
+    const bub = new THREE.Mesh(bubGeo, carrierBubbleMat);
+    bub.name = "vrCarrierBubble";
+    bub.scale.setScalar(bubScale);
+    bub.visible = false;
+    g.add(bub);
+  }
+}
 
 function setEnemyGLB(kind, object) {
   object.traverse((n) => {
@@ -640,6 +655,11 @@ function frame() {
       } else if (o.type === "artillery") { // I26: the aim-tele + the committed burst burn bright
         const tele = o.art && (o.art.tele > 0 || o.art.burst > 0);
         m.traverse((n) => { if (n.isMesh && (n.material === artilleryMat || n.material === artilleryTeleMat)) n.material = tele ? artilleryTeleMat : artilleryMat; });
+      } else if (o.type === "carrier") { // I28: the shield bubble tracks shield.hp
+        const sh = o.shield;
+        const up = !!(sh && sh.hp > 0);
+        carrierBubbleMat.opacity = up ? 0.09 + 0.05 * (0.5 + 0.5 * Math.sin(runTime * 3.0)) : 0.0;
+        m.traverse((n) => { if (n.name === "vrCarrierBubble") n.visible = up; });
       }
     } else {
       m.geometry = pickRockGeo(o);
