@@ -289,6 +289,7 @@ assets.onAsset((name, entry) => {
   else if (name === "bulwark") setEnemyGLB("bulwark", entry.object); // I40 (E:/Game I616 remaster: 7,408 t)
   else if (name === "hunter") setEnemyGLB("hunter", entry.object); // I41 (E:/Game ST-418 legacy: 3,366 t)
   else if (name === "sentry") setEnemyGLB("sentry", entry.object); // I42 (E:/Game E68 remaster: 2,934 t)
+  else if (name === "gunship") setEnemyGLB("gunship", entry.object); // I43 (E:/Game E84 remaster: 4,912 t)
   else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
@@ -384,6 +385,10 @@ const sentryMat = new THREE.MeshStandardMaterial({ color: 0x8a8f7a, roughness: 0
 const sentryBaseMat = new THREE.MeshStandardMaterial({ color: 0x3a3f34, roughness: 0.55, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x1a1a10, emissiveIntensity: 0.3 }); // I42: dark sage spar
 const sentryChargeMat = new THREE.MeshStandardMaterial({ color: 0x4a3a22, roughness: 0.4, metalness: 0.5, vertexColors: true, emissive: 0xff9a3d, emissiveIntensity: 0.5 }); // I42: charge-node glow (idle)
 const sentryChargeTeleMat = sentryChargeMat.clone(); sentryChargeTeleMat.emissiveIntensity = 2.4; // I42: charge/burst tele (the RM-safe cue)
+const gunshipHullMat = new THREE.MeshStandardMaterial({ color: 0x334550, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0xff9a3d, emissiveIntensity: 0.15 }); // I43: slate heavy-bomber hull
+const gunshipNacelleMat = new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.6, metalness: 0.4, flatShading: true, vertexColors: true, emissive: 0x1a1a10, emissiveIntensity: 0.3 }); // I43: engine nacelles
+const gunshipBayMat = new THREE.MeshStandardMaterial({ color: 0x4a3a22, roughness: 0.4, metalness: 0.5, vertexColors: true, emissive: 0xff9a3d, emissiveIntensity: 0.5 }); // I43: payload bay glow (idle)
+const gunshipBayTeleMat = gunshipBayMat.clone(); gunshipBayTeleMat.emissiveIntensity = 2.4; // I43: arm/fire tele (the RM-safe cue)
 
 function enemyProtoGeo(kind) {
   // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
@@ -399,11 +404,12 @@ function enemyProtoGeo(kind) {
   else if (kind === "bulwark") geo.scale(1.5, 1.5, 1.9); // I40: plated slab (armored wall)
   else if (kind === "hunter") geo.scale(1.9, 1.3, 0.7); // I41: dart w/ tall fins (the GLB breaks the silhouette)
   else if (kind === "sentry") geo.scale(1.5, 1.0, 1.4); // I42: turret platform (broad base + barrel)
+  else if (kind === "gunship") geo.scale(1.6, 1.1, 1.4); // I43: heavy bomber (broad hull + long nacelles)
   else geo.scale(2.3, 0.55, 0.55);
   unitSphereGeo(geo);
   return geo;
 }
-const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier"), phantom: enemyProtoGeo("phantom"), bulwark: enemyProtoGeo("bulwark"), hunter: enemyProtoGeo("hunter"), sentry: enemyProtoGeo("sentry") }; // I20 + I24 + I26 + I28 + I40 + I41 + I42
+const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier"), phantom: enemyProtoGeo("phantom"), bulwark: enemyProtoGeo("bulwark"), hunter: enemyProtoGeo("hunter"), sentry: enemyProtoGeo("sentry"), gunship: enemyProtoGeo("gunship") }; // I20 + I24 + I26 + I28 + I40 + I41 + I42 + I43
 
 function makeGroupPool(key, count, mat) {
   const meshes = [];
@@ -429,6 +435,7 @@ makeGroupPool("phantom", 8, phantomMat); // I40: cloak/ambush dart pool
 makeGroupPool("bulwark", 6, bulwarkMat); // I40: heavy armored enforcer pool
 makeGroupPool("hunter", 6, hunterMat); // I41: recon-stalker pool
 makeGroupPool("sentry", 6, sentryMat); // I42: deliberate squad-shooter pool
+makeGroupPool("gunship", 6, gunshipHullMat); // I43: slow heavy-bomber pool
 { // I28: shield bubble child (child scale is relative to the group: world radius = shield.radius)
   const bubGeo = new THREE.IcosahedronGeometry(1, 1);
   const bubScale = CONFIG.enemies.carrier.shield.radius / CONFIG.enemies.carrier.radius;
@@ -452,6 +459,9 @@ function setEnemyGLB(kind, object) {
     else if (kind === "sentry" && nm.indexOf("Charge") !== -1) n.material = sentryChargeMat; // I42: charge-glow node
     else if (kind === "sentry" && nm.indexOf("Base") !== -1) n.material = sentryBaseMat; // I42: dark sage spar
     else if (kind === "sentry") n.material = sentryMat; // I42: body (Barrel + Platform)
+    else if (kind === "gunship" && nm.indexOf("Nacelle") !== -1) n.material = gunshipNacelleMat; // I43: engine nacelles
+    else if (kind === "gunship" && nm.indexOf("Bay") !== -1) n.material = gunshipBayMat; // I43: payload bay (glows while armed)
+    else if (kind === "gunship") n.material = gunshipHullMat; // I43: hull
     else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : kind === "flyer" ? flyerMat : kind === "splitter" ? splitterMat : kind === "artillery" ? artilleryMat : kind === "carrier" ? carrierMat : kind === "phantom" ? phantomMat : kind === "bulwark" ? bulwarkMat : kind === "hunter" ? hunterMat : stingerBodyMat; // I20 + I24 + I26 + I28 + I29 + I40 + I41
   });
   const wrap = new THREE.Group();
@@ -651,7 +661,8 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   get bulwarkTele() { let t = 0, n = 0; for (const o of field.items) if (o.kind === "enemy" && o.type === "bulwark" && !o.dead) { n++; if (o.bw.tele > t) t = o.bw.tele; } return { n, t: Number(t.toFixed(3)) }; },
   get hunters() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "hunter" && !o.dead) a.push({ st: o.hu.st, charges: o.hu.charges, gap: Number((o.hu.az - flight.z).toFixed(1)) }); return { n: a.length, sts: a.map((h) => h.st), tele: a.some((h) => h.st === 2 || h.st === 3) }; }, // I41 smoke probe (debug-only)
   get sentries() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "sentry" && !o.dead) a.push({ st: o.sn.st, bursts: o.sn.bursts, gap: Number((o.z - flight.z).toFixed(1)) }); return { n: a.length, sts: a.map((s) => s.st), tele: a.some((s) => s.st === 2 || s.st === 3) }; }, // I42 smoke probe (debug-only)
-  spawn(type) { const r = new RNG(4040); return enemies.spawnEnemy(field, type, 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : flight.z - 10, r, 1); } }; // I38/I39/I40 smoke probe (debug-only)
+  get gunships() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "gunship" && !o.dead) a.push({ st: o.gs.st, bursts: o.gs.bursts, gap: Number((o.z - flight.z).toFixed(1)) }); return { n: a.length, sts: a.map((s) => s.st), tele: a.some((s) => s.st === 2 || s.st === 3) }; }, // I43 smoke probe (debug-only)
+  spawn(type) { const r = new RNG(4040); return enemies.spawnEnemy(field, type, 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : flight.z - 10, r, 1); } }; // I38/I39/I40 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; });
 let mouseFire = false;
 let lockHeld = false;
@@ -780,6 +791,9 @@ function frame() {
       } else if (o.type === "sentry") { // I42: the charge node burns bright while planted + bursting
         const tele = o.sn && (o.sn.st === 2 || o.sn.st === 3);
         m.traverse((n) => { if (!n.isMesh) return; if (n.material === sentryChargeMat || n.material === sentryChargeTeleMat) n.material = tele ? sentryChargeTeleMat : sentryChargeMat; });
+      } else if (o.type === "gunship") { // I43: the payload bay burns bright while arming + firing
+        const tele = o.gs && (o.gs.st === 2 || o.gs.st === 3);
+        m.traverse((n) => { if (!n.isMesh) return; if (n.material === gunshipBayMat || n.material === gunshipBayTeleMat) n.material = tele ? gunshipBayTeleMat : gunshipBayMat; });
       }
     } else {
       m.geometry = pickRockGeo(o);
