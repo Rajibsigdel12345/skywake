@@ -191,6 +191,7 @@ const goldenRockMat = new THREE.MeshStandardMaterial({ color: 0xffc94d, roughnes
 // visual extent = collision radius exactly. Procedural fallback until loaded.
 const glbRocks = { L: [null, null], M: [null, null], S: [null, null] };
 let glbComet = null;
+let glbGolden = null; // I23 (assets/golden_rock.glb - golden-veins rock for the I22 golden asteroid)
 
 function firstGeo(object) {
   let g = null;
@@ -209,6 +210,7 @@ function unitSphereGeo(geo) {
 }
 
 function pickRockGeo(o) {
+  if (o.golden) return glbGolden || procRock[o.size]; // I23 (procedural fallback until the GLB loads)
   const arr = glbRocks[o.size];
   if (arr) {
     const g = arr[o.variant % arr.length];
@@ -237,6 +239,7 @@ makePool("C", 6, procComet, cometMat);
 const assets = createAssetLoader();
 assets.onAsset((name, entry) => {
   if (!entry.ready) return;
+  if (DEBUG) console.log("asset ready " + name); // I23 probe: smoke counts distinct ready names
   if (name === "ship") setShipGLB(entry.object);
   else if (name === "rockL") glbRocks.L[0] = unitSphereGeo(firstGeo(entry.object));
   else if (name === "rockL_B") glbRocks.L[1] = unitSphereGeo(firstGeo(entry.object));
@@ -245,6 +248,7 @@ assets.onAsset((name, entry) => {
   else if (name === "rockS") glbRocks.S[0] = unitSphereGeo(firstGeo(entry.object));
   else if (name === "rockS_B") glbRocks.S[1] = unitSphereGeo(firstGeo(entry.object));
   else if (name === "rockComet") glbComet = unitSphereGeo(firstGeo(entry.object));
+  else if (name === "goldenRock") glbGolden = unitSphereGeo(firstGeo(entry.object)); // I23
   else if (name === "drone") setEnemyGLB("drone", entry.object);
   else if (name === "stinger") setEnemyGLB("stinger", entry.object);
   else if (name === "seeker") setEnemyGLB("seeker", entry.object); // I19 (assets/seeker.glb pending - procedural stand-in until a Blender art iteration)

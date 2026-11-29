@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -165,7 +165,7 @@ test("I4: comet ion gradient - warm verts 1058 / cool verts 152 EXACT", () => {
   assert.equal(d.cool, 152);
 });
 
-test("I21: all ten GLBs - EXT_meshopt_compression + byte caps", () => {
+test("I21: all eleven GLBs - EXT_meshopt_compression + byte caps", () => {
   const caps = {
     "ship.glb": 1890000,
     "asteroid_L.glb": 250000,
@@ -177,6 +177,7 @@ test("I21: all ten GLBs - EXT_meshopt_compression + byte caps", () => {
     "asteroid_comet.glb": 50500,
     "seeker.glb": 80000,
     "flyer.glb": 70000,
+    "golden_rock.glb": 120000, // I23 renegotiated WITH MEASUREMENT (measured 116,196 B; initial 95,000 cap assumed per-vertex export)
   };
   const d = all();
   for (const f of FILES) {
@@ -209,4 +210,13 @@ test("I21: flyer GLB - 2 nodes + tris EXACT (3,594 total) + body xspan 2.55 (+/-
   assert.ok(Math.abs(p["VR_Flyer_Body"].xspan - 2.55) / 2.55 < 0.02, "flyer body xspan drift");
   assert.equal(p["VR_Flyer_Body"].color, true);
   assert.equal(p["VR_Flyer_Dome"].color, true);
+});
+
+test("I23: golden_rock GLB - single node VR_GoldenRock + 1 prim + tris EXACT 6,380 + maxR 1.2368 (+/-2%) + COLOR_0", () => {
+  const d = all()["golden_rock.glb"];
+  assert.deepEqual(d.nodeNames, ["VR_GoldenRock"]);
+  assert.equal(d.prims.length, 1);
+  assert.equal(d.prims[0].tris, 6380);
+  assert.ok(Math.abs(d.prims[0].maxR - 1.2368) / 1.2368 < 0.02, "golden_rock maxR drift");
+  assert.equal(d.prims[0].color, true);
 });

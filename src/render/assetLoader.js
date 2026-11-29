@@ -21,6 +21,7 @@ const ASSETS = {
   seeker: "assets/seeker.glb",
   flyer: "assets/flyer.glb",
   boss: "assets/boss.glb",
+  goldenRock: "assets/golden_rock.glb", // I23
 };
 
 export function createAssetLoader() {
