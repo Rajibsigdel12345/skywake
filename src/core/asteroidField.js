@@ -1,0 +1,152 @@
+// Void Runner Flight - deterministic segmented world (Phase 2, doc 8.2/8.3).
+// Pure: no three.js, no DOM.
+//
+// The world is a pure function of one master seed. It is built from fixed z
+// segments (cfg.segmentLen units each). Segment k materializes when its end
+// enters the horizon ahead of the ship, ALWAYS in index order, from its own
+// per-segment RNG (segmentSeed(master, k)) - so a replayed run reproduces the
+// exact same world (doc 8.3).
+//
+// Fragmentation (Asteroids lineage): ramming an L spawns 2-3 M, an M spawns
+// 2 S, an S is destroyed with no children. Fragments inherit the parent
+// velocity plus a radial burst, drawn from a per-asteroid seeded RNG (so a
+// given ram splits the same way every time). Fragments are tagged frag=true:
+// they are a consequence of the player flying into a rock (the rock was seen),
+// so they are exempt from the spawn-fairness invariant.
+// Comets are fair: they spawn OUTSIDE the corridor and cross it, so they are
+// always seen before entering the flight volume.
+import { CONFIG } from "./config.js";
+import { RNG } from "./rng.js";
+import { segmentSeed } from "./segmentSeed.js";
+
+export class AsteroidField {
+  constructor(cfg = CONFIG.world) {
+    this.cfg = cfg;
+    this.reset(1);
+  }
+  reset(seed = 1) {
+    this.seed = seed >>> 0;
+    this.items = [];
+    this.nextId = 1;
+    this.nextSeg = 1; // segment 0 (z 0..segmentLen) is a safe opening stretch
+    return this;
+  }
+  radiusFor(size, r) {
+    return this.cfg.radius[size] * r.range(this.cfg.radiusJitter[0], this.cfg.radiusJitter[1]);
+  }
+  pickSize(r) {
+    const u = r.next(), m = this.cfg.sizeMix;
+    if (u < m.L) return "L";
+    if (u < m.L + m.M) return "M";
+    return "S";
+  }
+  makeAsteroid(cls, x, y, z, vx, vy, vz, r) {
+    const id = this.nextId++;
+    return {
+      id, kind: "asteroid", size: cls, x, y, z, vx, vy, vz,
+      radius: this.radiusFor(cls, r),
+      rot: r.range(0, Math.PI * 2),
+      spin: r.range(-this.cfg.spin, this.cfg.spin),
+      variant: r.chance(this.cfg.variantB) ? 1 : 0,
+      dead: false,
+      frag: false,
+      rng: new RNG(segmentSeed(this.seed, id)),
+    };
+  }
+  materialize(shipZ) {
+    const c = this.cfg;
+    const target = Math.floor((shipZ + c.horizon) / c.segmentLen);
+    while (this.nextSeg < target) this.spawnSegment(this.nextSeg++);
+  }
+  spawnSegment(k) {
+    const c = this.cfg;
+    const z0 = k * c.segmentLen;
+    const r = new RNG(segmentSeed(this.seed, k));
+    const count = r.int(c.asteroids[0], c.asteroids[1]);
+    for (let i = 0; i < count; i++) {
+      if (this.items.length >= c.maxConcurrent) break;
+      const cls = this.pickSize(r);
+      const u = r.next();
+      this.items.push(this.makeAsteroid(
+        cls,
+        r.range(-c.lateral.halfW, c.lateral.halfW),
+        r.range(-c.lateral.halfH, c.lateral.halfH),
+        z0 + c.segPad + u * (c.segmentLen - 2 * c.segPad),
+        r.range(-c.drift, c.drift),
+        r.range(-c.drift, c.drift),
+        -r.range(c.approach[0], c.approach[1]),
+        r
+      ));
+    }
+    if (k >= c.comet.firstSeg && r.chance(c.comet.chance)) {
+      const side = r.chance(0.5) ? 1 : -1;
+      this.items.push({
+        id: this.nextId++, kind: "comet", size: null,
+        x: side * (c.lateral.halfW + r.range(6, 14)),
+        y: r.range(-c.lateral.halfH, c.lateral.halfH),
+        z: z0 + r.range(c.segPad, c.segmentLen - c.segPad),
+        vx: -side * r.range(c.comet.cross[0], c.comet.cross[1]),
+        vy: 0,
+        vz: -r.range(c.comet.speed[0], c.comet.speed[1]),
+        radius: c.comet.radius,
+        rot: r.range(0, Math.PI * 2),
+        spin: r.range(-2, 2),
+        variant: 0,
+        dead: false,
+        rng: null,
+      });
+    }
+  }
+  fragment(o) {
+    const c = this.cfg;
+    const n = c.fragments[o.size];
+    if (!n || n[1] <= 0) return;
+    const childSize = o.size === "L" ? "M" : "S";
+    for (let i = 0; i < n[1]; i++) {
+      if (this.items.length >= c.hardCap) return;
+      const ang = o.rng.range(0, Math.PI * 2);
+      const burst = o.rng.range(c.fragBurst[0], c.fragBurst[1]);
+      const child = this.makeAsteroid(
+        childSize, o.x, o.y, o.z,
+        o.vx + Math.cos(ang) * burst,
+        o.vy + Math.sin(ang) * burst,
+        o.vz + o.rng.range(-1.5, 1.5),
+        o.rng
+      );
+      child.frag = true;
+      this.items.push(child);
+    }
+  }
+  /**
+   * Advance the world.
+   * @param {number} dt seconds
+   * @param {{x:number,y:number,z:number,radius:number}} ship
+   * @returns {Array<{item:object,kind:string}>} hazards that touched the ship this step
+   */
+  step(dt, ship) {
+    const c = this.cfg;
+    this.materialize(ship.z);
+    const hits = [];
+    // Iterate only the items present at the start of this step: fragments
+    // pushed during the pass become active next frame (no same-frame cascade).
+    const n = this.items.length;
+    for (let i = 0; i < n; i++) {
+      const o = this.items[i];
+      o.x += o.vx * dt;
+      o.y += o.vy * dt;
+      o.z += o.vz * dt;
+      o.rot += o.spin * dt;
+      const rs = o.radius + ship.radius;
+      const dx = o.x - ship.x, dy = o.y - ship.y;
+      if (dx * dx + dy * dy <= rs * rs && Math.abs(o.z - ship.z) <= rs) {
+        o.dead = true;
+        if (o.kind === "asteroid") this.fragment(o);
+        hits.push({ item: o, kind: o.kind });
+      } else if (o.z < ship.z - c.cullBehind) {
+        o.dead = true; // safely behind: recycle
+      }
+    }
+    this.items = this.items.filter((o) => !o.dead);
+    return hits;
+  }
+}

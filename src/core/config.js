@@ -1,6 +1,6 @@
-// Void Runner Flight - central config (Phase 1). One file, commented, data-driven
-// (convention carried from E:\Game). Forward-flight blocks only - NO arena values
-// (audit phase0-audit.md section 7.2: do not copy the old 107 KB config).
+// Void Runner Flight - central config. One file, commented, data-driven
+// (convention carried from E:\Game). Phase 2: forward-flight + the
+// deterministic segmented world. NO arena values (audit phase0-audit.md 7.2).
 export const CONFIG = Object.freeze({
   // doc 2.3 movement tuning list
   flight: {
@@ -15,7 +15,7 @@ export const CONFIG = Object.freeze({
     bounds: {
       halfW: 14,        // flight volume half-width (doc 2.2)
       halfH: 9,         // flight volume half-height
-      soft: 120,        // soft boundary force (doc 2.2: smooth forces, no clamps; must exceed lateral.accel so a full-throttle steer is held by force, not by the hard clamp)
+      soft: 120,        // soft boundary force (must exceed lateral.accel)
       ramp: 0.8,        // force ramps 0->1 between 80% and 100% of the half extent
     },
     bank: { maxDeg: 34, response: 6.0 }, // visual bank from lateral velocity (doc 2.1)
@@ -29,16 +29,32 @@ export const CONFIG = Object.freeze({
     bankResponse: 0.22, // camera shift per radian of bank (doc 3.3 subtle response)
     fov: 68,
   },
-  // Phase 1 test obstacles (forward-spawn pattern, audit fact 2)
-  obstacles: {
-    maxConcurrent: 36,
-    spawnEvery: [0.55, 0.95],  // s between spawns
-    spawnAhead: [45, 90],      // z distance in front of the ship at spawn
-    lateral: { halfW: 13, halfH: 8 },
-    speedToward: [16, 26],     // own approach speed toward the player (adds to closing)
-    drift: [0, 4],             // lateral/vertical drift speed
-    radius: [0.8, 2.2],
-    cullBehind: 24,            // remove once safely behind the player (doc 8.2 pooling)
+  // Phase 2 world: deterministic segments + asteroids + comets (doc 8.2)
+  world: {
+    segmentLen: 60,     // z length of one generation segment
+    horizon: 140,       // how far ahead the next segment end must be to materialize
+    cullBehind: 24,     // remove once safely behind the ship (doc 8.2 pooling)
+    segPad: 8,          // z padding inside a segment (hazards never at the seam)
+    lateral: { halfW: 13, halfH: 8 }, // spawning flight volume
+    asteroids: [6, 10], // asteroids per segment
+    maxConcurrent: 48,  // cap on live items while spawning a segment
+    hardCap: 96,        // absolute cap incl. fragments
+    sizeMix: { L: 0.18, M: 0.42 },    // S = remainder 0.40
+    radius: { L: 2.6, M: 1.5, S: 0.9 },
+    radiusJitter: [0.9, 1.1],
+    approach: [14, 22], // own approach speed toward the ship (adds to closing)
+    drift: 3,           // lateral/vertical drift speed
+    spin: 1.2,          // max spin
+    variantB: 0.25,     // chance of the _B material variant
+    fragments: { L: [2, 3], M: [2, 2], S: [0, 0] }, // ram children (min, max)
+    fragBurst: [3, 7],  // radial burst speed for fragments
+    comet: {
+      chance: 0.22,     // per-segment comet chance
+      firstSeg: 2,      // no comets in the opening stretch
+      speed: [26, 38],  // own approach speed
+      cross: [8, 14],   // lateral crossing speed (born outside the corridor)
+      radius: 1.2,
+    },
   },
-  ship: { radius: 1.4 },       // collision radius (lateral plane)
+  ship: { radius: 1.4 }, // collision radius (lateral plane)
 });

@@ -1,12 +1,14 @@
-// Void Runner Flight - Phase 1 entry: forward-flight prototype.
-// Bounded auto-forward flight + chase camera + test obstacles + soft-hit feedback.
-// Lean on purpose (audit risk 1: god-file relapse; target < 20 KB). World
-// segments, combat, and enemies land in later phases.
+// Void Runner Flight - Phase 2 entry: forward flight through a deterministic
+// asteroid/comet world. The ship auto-flies forward with 2-axis steering; the
+// world streams in fixed segments ahead and recycles behind; ramming an asteroid
+// fragments it (Asteroids lineage). Placeholder procedural rocks + comets render
+// now; the ship v10 + asteroid + comet GLB swap is I4 (zero dist bytes - the
+// assets are already migrated into dist/).
 import * as THREE from "three";
 import { CONFIG } from "./core/config.js";
 import { FlightController } from "./core/flight.js";
 import { CameraRig } from "./core/cameraRig.js";
-import { ObstacleField } from "./core/obstacleField.js";
+import { AsteroidField } from "./core/asteroidField.js";
 import { RNG } from "./core/rng.js";
 
 // ---------- renderer + scene ----------
@@ -51,7 +53,7 @@ const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
 stars.frustumCulled = false;
 scene.add(stars);
 
-// ---------- placeholder ship (the ship v10 GLB swap is the first art milestone) ----------
+// ---------- placeholder ship (the ship v10 GLB swap is I4) ----------
 function buildShip() {
   const g = new THREE.Group();
   const hull = new THREE.MeshStandardMaterial({ color: 0x9fb4c8, roughness: 0.45, metalness: 0.6 });
@@ -82,10 +84,8 @@ function buildShip() {
 const shipMesh = buildShip();
 scene.add(shipMesh);
 
-// ---------- obstacle pool (3 pre-displaced rock variants, 1 shared material) ----------
-const POOL = 40;
-const rockGeos = [];
-for (let v = 0; v < 3; v++) {
+// ---------- hazard pools (one geometry + material per size class / comet) ----------
+function rockGeo(v) {
   const geo = new THREE.IcosahedronGeometry(1, 1);
   const p = geo.attributes.position;
   const rr = new RNG(777 + v * 13);
@@ -96,23 +96,34 @@ for (let v = 0; v < 3; v++) {
     p.setXYZ(i, (x / l) * d, (y / l) * d, (z / l) * d);
   }
   geo.computeVertexNormals();
-  rockGeos.push(geo);
+  return geo;
 }
+const cometGeo = new THREE.OctahedronGeometry(1, 0);
+cometGeo.scale(0.7, 0.7, 2.4);
 const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8272, roughness: 0.95, metalness: 0.05 });
-const pool = [];
-for (let i = 0; i < POOL; i++) {
-  const m = new THREE.Mesh(rockGeos[i % 3], rockMat);
-  m.visible = false;
-  scene.add(m);
-  pool.push(m);
+const cometMat = new THREE.MeshStandardMaterial({ color: 0x1b3a55, emissive: 0x35c8ff, emissiveIntensity: 1.1, roughness: 0.4, metalness: 0.3 });
+const pools = {};
+function makePool(key, count, geo, mat) {
+  const meshes = [];
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(geo, mat);
+    m.visible = false;
+    scene.add(m);
+    meshes.push(m);
+  }
+  pools[key] = { meshes, free: meshes.map((_, i) => i), bound: new Map() };
 }
+makePool("L", 18, rockGeo(0), rockMat);
+makePool("M", 18, rockGeo(1), rockMat);
+makePool("S", 18, rockGeo(2), rockMat);
+makePool("C", 6, cometGeo, cometMat);
 
 // ---------- simulation ----------
 const SEED = (Date.now() % 1000000007) | 0;
-const rng = new RNG(SEED);
 const flight = new FlightController();
 const rig = new CameraRig();
-const field = new ObstacleField(rng);
+const field = new AsteroidField();
+field.reset(SEED);
 
 // ---------- HUD ----------
 function el(style) {
@@ -147,10 +158,9 @@ window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("blur", () => keys.clear());
 
 function restart() {
-  rng.reset(SEED); // deterministic restart: same seed -> same obstacle run
   flight.reset();
   rig.reset();
-  field.reset();
+  field.reset(SEED);
   flashOp = 0;
   paused = false;
   pauseOv.style.display = "none";
@@ -180,16 +190,25 @@ function frame() {
   camera.lookAt(rig.lookX, rig.lookY, rig.lookZ);
   shipMesh.position.set(flight.x, flight.y, flight.z);
   shipMesh.rotation.z = flight.bank;
-  const items = field.items;
-  for (let i = 0; i < POOL; i++) {
-    const o = items[i];
-    if (o) {
-      const m = pool[i];
-      m.visible = true;
-      m.position.set(o.x, o.y, o.z);
-      m.scale.setScalar(o.radius);
-      m.rotation.set(o.rot * 0.7, o.rot, 0);
-    } else pool[i].visible = false;
+  // bind hazards to pools by stable id (per-class geometry -> no 1:1 index map)
+  const seen = new Set();
+  for (const o of field.items) {
+    seen.add(o.id);
+    const p = pools[o.kind === "comet" ? "C" : o.size];
+    let idx = p.bound.get(o.id);
+    if (idx === undefined) { idx = p.free.pop(); if (idx === undefined) continue; p.bound.set(o.id, idx); }
+    const m = p.meshes[idx];
+    m.visible = true;
+    m.position.set(o.x, o.y, o.z);
+    m.scale.setScalar(o.radius);
+    if (o.kind === "comet") m.rotation.set(0, 0, o.rot * 0.3);
+    else m.rotation.set(o.rot * 0.7, o.rot, 0);
+  }
+  for (const key of Object.keys(pools)) {
+    const p = pools[key];
+    for (const [id, idx] of p.bound) {
+      if (!seen.has(id)) { p.meshes[idx].visible = false; p.bound.delete(id); p.free.push(idx); }
+    }
   }
   const cz = camera.position.z;
   let dirty = false;
@@ -202,7 +221,7 @@ function frame() {
     flashEl.style.opacity = String(flashOp);
     flashOp = Math.max(0, flashOp - dt * 1.6);
   }
-  hudTL.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1);
+  hudTL.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length;
   hudTR.textContent = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
   renderer.render(scene, camera);
 }
@@ -216,7 +235,7 @@ window.addEventListener("resize", () => {
 
 // Service worker in prod builds only (carried rule from the old main).
 {
-  const meta = document.querySelector('meta[name="vr-build"]');
+  const meta = document.querySelector("meta[name=vr-build]");
   if (meta && meta.content === "prod" && "serviceWorker" in navigator) {
     window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); });
   }
