@@ -32,6 +32,8 @@ app.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x04060f);
 const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, window.innerWidth / window.innerHeight, 0.1, 600);
+const _rollQ = new THREE.Quaternion(); // I39: world-z bank roll, premultiplied onto the lookAt pose
+const _rollAxis = new THREE.Vector3();
 
 // Skybox (fails soft to the background color).
 new THREE.TextureLoader().load(
@@ -127,6 +129,33 @@ function buildShip() {
   g.userData.light = light;
   return g;
 }
+
+// ---------- I39: cockpit frame - the ship's own canopy / console / nose around the FPV eye ----------
+// ~7 low-poly boxes in the cockpit-camera local space (eye = origin, looking down +z), reusing
+// the ship materials. Placed each frame as an exact copy of the cockpit camera transform (rigid,
+// zero lag by construction); hidden entirely in chase mode.
+function buildCockpitFrame() {
+  const g = new THREE.Group();
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    ensureWhiteColors(geo);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    g.add(m);
+    return m;
+  };
+  add(new THREE.BoxGeometry(3.4, 0.5, 1.5), hullMat, 0, -0.82, 1.25, -0.26, 0, 0); // nose deck band (in front of the eye: camera looks down world +z)
+  add(new THREE.BoxGeometry(2.3, 0.32, 0.7), darkMat, 0, -0.6, 0.95, -0.18, 0, 0); // instrument console (rises away from the pilot)
+  add(new THREE.BoxGeometry(2.2, 0.04, 0.5), cockpitMat, 0, -0.412, 1.0, -0.18, 0, 0); // glowing console edge (on the console top face; the console rises away from the pilot, so it reads as a diagonal lit trim)
+  add(new THREE.BoxGeometry(0.22, 1.6, 0.5), darkMat, -1.08, -0.05, 1.0, 0, 0, 0.5); // left canopy pillar
+  add(new THREE.BoxGeometry(0.22, 1.6, 0.5), darkMat, 1.08, -0.05, 1.0, 0, 0, -0.5); // right canopy pillar
+  add(new THREE.BoxGeometry(2.8, 0.14, 0.35), darkMat, 0, 0.56, 1.0, 0, 0, 0); // top header bar
+  g.visible = false;
+  return g;
+}
+const cockpitFrame = buildCockpitFrame();
+scene.add(cockpitFrame);
+
 const shipMesh = buildShip();
 scene.add(shipMesh);
 
@@ -526,6 +555,15 @@ bossHpBar.appendChild(bossHpFill);
 bossBanner.appendChild(bossHpBar);
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
 hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V view  -  R restart  -  ESC pause";
+// I39: cockpit crosshair (visible only in cockpit view - the FPV aiming reference)
+const crosshair = el("position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10;pointer-events:none;display:none;");
+crosshair.innerHTML =
+  '<div style="position:absolute;left:-15px;top:-1px;width:10px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
+  '<div style="position:absolute;left:5px;top:-1px;width:10px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
+  '<div style="position:absolute;top:-15px;left:-1px;width:2px;height:10px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
+  '<div style="position:absolute;top:5px;left:-1px;width:2px;height:10px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
+  '<div style="position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#dff4ff;box-shadow:0 0 6px #35c8ff;"></div>';
+
 const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
 pauseOv.textContent = "PAUSED - ESC TO RESUME";
 const goOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.7);font:700 34px Consolas,monospace;color:#ff5577;letter-spacing:.15em;text-shadow:0 2px 8px rgba(0,0,0,.9);");
@@ -559,6 +597,8 @@ function toggleView() {
   camera.fov = viewMode === "cockpit" ? CONFIG.camera.cockpit.fov : CONFIG.camera.fov;
   camera.updateProjectionMatrix();
   shipMesh.visible = viewMode !== "cockpit"; // the cockpit camera sits inside the hull
+  cockpitFrame.visible = viewMode === "cockpit"; // I39: the ship frame around the FPV eye
+  crosshair.style.display = viewMode === "cockpit" ? "block" : "none"; // I39: crosshair only in cockpit
 }
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
@@ -573,7 +613,7 @@ window.addEventListener("keydown", (e) => {
   keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
-if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, get shipVisible() { return shipMesh.visible; } }; // I38 smoke probe (debug-only)
+if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, get shipVisible() { return shipMesh.visible; }, get frameVisible() { return cockpitFrame.visible; }, get crosshairDisplay() { return crosshair.style.display; } }; // I38/I39 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; });
 let mouseFire = false;
 let lockHeld = false;
@@ -615,6 +655,7 @@ function frame() {
       up: keys.has("KeyW") || keys.has("ArrowUp"),
       down: keys.has("KeyS") || keys.has("ArrowDown"),
       boost: keys.has("ShiftLeft") || keys.has("ShiftRight"),
+      viewRoll: viewMode === "cockpit" ? -rig.roll : 0, // I39: view-relative steering (F3 applies R_worldz(-viewRoll) to the input; the fixed premultiply camera rotates the screen axes by +bank, so viewRoll = -bank)
     });
     const hits = field.step(dt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
     if (hits.length) flashOp = 1;
@@ -635,9 +676,16 @@ function frame() {
   // render side
   camera.position.set(rig.x, rig.y, rig.z);
   camera.lookAt(rig.lookX, rig.lookY, rig.lookZ);
-  camera.rotation.z = rig.roll; // I38: cockpit banks with the ship; chase roll is always 0
+  if (rig.roll !== 0) { _rollAxis.set(0, 0, 1); _rollQ.setFromAxisAngle(_rollAxis, rig.roll); camera.quaternion.premultiply(_rollQ); } // I39 FIX: bank = world-z roll premultiplied on the lookAt pose (I38 rotation.z write clobbered lookAt Euler z=-pi -> 180-deg view flip in both modes)
   shipMesh.position.set(flight.x, flight.y, flight.z);
   shipMesh.rotation.z = flight.bank;
+  if (viewMode === "cockpit") { // I39: rigid cockpit frame = exact copy of the cockpit camera transform
+    cockpitFrame.visible = true;
+    cockpitFrame.position.set(flight.x, flight.y + CONFIG.camera.cockpit.height, flight.z + CONFIG.camera.cockpit.z);
+    cockpitFrame.rotation.z = rig.roll;
+  } else if (cockpitFrame.visible) {
+    cockpitFrame.visible = false;
+  }
   // bind hazards to pools by stable id (per-class geometry -> no 1:1 index map)
   const seen = new Set();
   for (const o of field.items) {

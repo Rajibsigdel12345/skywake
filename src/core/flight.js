@@ -57,8 +57,20 @@ export class FlightController {
     const ix = clamp((input.left ? 1 : 0) - (input.right ? 1 : 0), -1, 1);
     const iy = clamp((input.up ? 1 : 0) - (input.down ? 1 : 0), -1, 1);
     const L = c.lateral, V = c.vertical;
-    this.vx += ix * L.accel * dt;
-    this.vy += iy * V.accel * dt;
+    let ax = ix * L.accel;
+    let ay = iy * V.accel;
+    const vr = input.viewRoll || 0; // I39: cockpit (FPV) camera roll, rad
+    if (vr !== 0) {
+      // The cockpit camera rolls with the bank, so screen up/right rotate in world space.
+      // Rotate the input acceleration by R_worldz(-viewRoll) (from the camera right/up
+      // axes); chase passes viewRoll 0 -> the arithmetic above stays bit-identical.
+      const cR = Math.cos(vr), sR = Math.sin(vr);
+      const rx = cR * ax + sR * ay;
+      const ry = -sR * ax + cR * ay;
+      ax = rx; ay = ry;
+    }
+    this.vx += ax * dt;
+    this.vy += ay * dt;
     const k = Math.exp(-L.damping * dt);
     this.vx *= k; this.vy *= k;
     const sp = Math.hypot(this.vx, this.vy);

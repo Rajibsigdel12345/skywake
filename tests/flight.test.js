@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FlightController } from "../src/core/flight.js";
+import { CONFIG } from "../src/core/config.js"; // I39
 
 const DT = 1 / 60;
 const STEP = (f, input, n = 1) => { for (let i = 0; i < n; i++) f.step(DT, input); };
@@ -119,4 +120,47 @@ test("determinism: identical input sequence -> identical state", () => {
     b.step(DT, s);
   }
   for (const k of ["x", "y", "z", "vx", "vy", "bank", "boostT", "boostCd"]) assert.equal(a[k], b[k]);
+});
+
+// I39: view-relative cockpit steering (input.viewRoll = the cockpit camera roll, rad)
+test("I39: viewRoll 0 is bit-identical to omitting the field", () => {
+  const f = new FlightController();
+  const g = new FlightController();
+  const seq = [ { right: true }, { up: true }, { right: true, up: true }, {}, { left: true, down: true }, { down: true }, { left: true, boost: true } ];
+  for (const inp of seq) {
+    f.step(DT, inp);
+    g.step(DT, Object.assign({}, inp, { viewRoll: 0 }));
+    for (const k of ["x", "y", "z", "vx", "vy", "bank", "boostT", "boostCd"]) assert.equal(f[k], g[k], k);
+  }
+});
+
+const FLAT = JSON.parse(JSON.stringify(CONFIG));
+FLAT.flight.lateral.damping = 0;
+FLAT.flight.vertical.damping = 0;
+FLAT.flight.bounds.halfW = 1e6;
+FLAT.flight.bounds.halfH = 1e6;
+
+test("I39: viewRoll +PI/2 - up steers toward world +x, no vertical", () => {
+  const f = new FlightController(FLAT);
+  f.step(DT, { up: true, viewRoll: Math.PI / 2 });
+  const V = CONFIG.flight.vertical.accel;
+  assert.ok(Math.abs(f.vx - V * DT) < 1e-12, "up at +90deg roll accelerates world +x");
+  assert.ok(Math.abs(f.vy) < 1e-12, "no vertical component");
+});
+
+test("I39: viewRoll -PI/2 - right steers toward world -y, no horizontal", () => {
+  const f = new FlightController(FLAT);
+  f.step(DT, { right: true, viewRoll: -Math.PI / 2 });
+  const L = CONFIG.flight.lateral.accel;
+  assert.ok(Math.abs(f.vy + L * DT) < 1e-12, "right at -90deg roll accelerates world -y");
+  assert.ok(Math.abs(f.vx) < 1e-12, "no horizontal component");
+});
+
+test("I39: viewRoll preserves input magnitude (orthogonal rotation)", () => {
+  const f = new FlightController(FLAT);
+  f.step(DT, { right: true, up: true, viewRoll: 0.5 });
+  const L = CONFIG.flight.lateral.accel, V = CONFIG.flight.vertical.accel;
+  const a0 = Math.hypot(L, V); // |a0| for the diagonal input
+  const a1 = Math.hypot(f.vx / DT, f.vy / DT);
+  assert.ok(Math.abs(a1 - a0) / a0 < 1e-12, "rotation preserves the input acceleration norm");
 });
