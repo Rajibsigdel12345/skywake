@@ -525,7 +525,7 @@ bossHpFill.style.cssText = "height:100%;width:100%;background:#ff8c3a;";
 bossHpBar.appendChild(bossHpFill);
 bossBanner.appendChild(bossHpBar);
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
-hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  R restart  -  ESC pause";
+hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V view  -  R restart  -  ESC pause";
 const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
 pauseOv.textContent = "PAUSED - ESC TO RESUME";
 const goOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.7);font:700 34px Consolas,monospace;color:#ff5577;letter-spacing:.15em;text-shadow:0 2px 8px rgba(0,0,0,.9);");
@@ -551,6 +551,15 @@ let hudWin = -1;
 let runTime = 0, bossKilled = false, wardenDownT = 0, goShown = false;
 let bestScore = 0;
 try { bestScore = Number(localStorage.getItem("voidrunner-flight.best")) || 0; } catch (e) { bestScore = 0; }
+// I38: view modes - chase (default) <-> cockpit (first-person, KeyV).
+let viewMode = "chase";
+function toggleView() {
+  viewMode = viewMode === "chase" ? "cockpit" : "chase";
+  rig.setMode(viewMode);
+  camera.fov = viewMode === "cockpit" ? CONFIG.camera.cockpit.fov : CONFIG.camera.fov;
+  camera.updateProjectionMatrix();
+  shipMesh.visible = viewMode !== "cockpit"; // the cockpit camera sits inside the hull
+}
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (e.code === "Escape") {
@@ -559,10 +568,12 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.code === "KeyR") { restart(); return; }
+  if (e.code === "KeyV") { toggleView(); return; } // I38: chase <-> cockpit
   if (e.code === "Space") e.preventDefault();
   keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
+if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, get shipVisible() { return shipMesh.visible; } }; // I38 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; });
 let mouseFire = false;
 let lockHeld = false;
@@ -624,6 +635,7 @@ function frame() {
   // render side
   camera.position.set(rig.x, rig.y, rig.z);
   camera.lookAt(rig.lookX, rig.lookY, rig.lookZ);
+  camera.rotation.z = rig.roll; // I38: cockpit banks with the ship; chase roll is always 0
   shipMesh.position.set(flight.x, flight.y, flight.z);
   shipMesh.rotation.z = flight.bank;
   // bind hazards to pools by stable id (per-class geometry -> no 1:1 index map)

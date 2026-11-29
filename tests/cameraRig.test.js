@@ -2,6 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CameraRig } from "../src/core/cameraRig.js";
+import { CONFIG } from "../src/core/config.js";
+const CONFIG_CAMERA = CONFIG.camera; // I38: cockpit offset/fov values
 
 const DT = 1 / 60;
 const ship = (x0 = 0) => ({ x: x0, y: 0, z: 0, bank: 0 });
@@ -62,4 +64,92 @@ test("determinism + reset", () => {
   for (const k of ["x", "y", "z", "lookX", "lookY", "lookZ"]) assert.equal(a[k], b[k]);
   a.reset();
   assert.equal(a.y, 7); assert.equal(a.z, -16); assert.equal(a.lookZ, 10);
+});
+
+// I38: cockpit (first-person) view mode + view-invariance proof.
+test("I38: cockpit is rigid - camera = ship + offset exactly, no lag, roll = bank", () => {
+  const r = new CameraRig();
+  r.setMode("cockpit");
+  const s1 = { x: 3.5, y: -2, z: 100, bank: 0.35 };
+  r.step(DT, s1);
+  const k = CONFIG_CAMERA.cockpit;
+  assert.equal(r.x, 3.5);
+  assert.equal(r.y, -2 + k.height);
+  assert.equal(r.z, 100 + k.z);
+  assert.equal(r.lookZ, 100 + k.lookAhead);
+  assert.equal(r.roll, 0.35);
+  // still rigid after many steps at speed + turning
+  for (let i = 0; i < 300; i++) { s1.x += 0.3; s1.z += 14 * DT; s1.bank = Math.sin(i * 0.05) * 0.6; r.step(DT, s1); }
+  assert.ok(Math.abs(r.x - s1.x) < 1e-9, "no x lag");
+  assert.ok(Math.abs(r.y - (s1.y + k.height)) < 1e-9, "no y lag");
+  assert.ok(Math.abs(r.z - (s1.z + k.z)) < 1e-9, "no z lag");
+  assert.equal(r.roll, Math.sin(299 * 0.05) * 0.6, "roll tracks bank exactly");
+});
+
+test("I38: setMode('cockpit') snaps the pose (first-person cut is instant)", () => {
+  const r = new CameraRig();
+  const s1 = { x: 1, y: 0, z: 50, bank: 0 };
+  for (let i = 0; i < 60; i++) { s1.z += 14 * DT; r.step(DT, s1); } // mid-chase, transient
+  r.setMode("cockpit");
+  r.step(DT, s1);
+  const k = CONFIG_CAMERA.cockpit;
+  assert.equal(r.x, 1);
+  assert.equal(r.y, k.height);
+  assert.equal(r.z, s1.z + k.z);
+});
+
+test("I38: toggling back to chase re-converges to the chase steady state", () => {
+  const r = new CameraRig();
+  const s1 = { x: 0, y: 0, z: 0, bank: 0 };
+  for (let i = 0; i < 300; i++) { s1.z += 14 * DT; r.step(DT, s1); }
+  r.setMode("cockpit");
+  for (let i = 0; i < 120; i++) { s1.z += 14 * DT; r.step(DT, s1); }
+  r.setMode("chase");
+  for (let i = 0; i < 600; i++) { s1.z += 14 * DT; r.step(DT, s1); } // 10 s >> 1/lambda
+  assert.ok(Math.abs(r.y - (s1.y + 7)) < 1e-3, "height re-converged");
+  assert.ok(r.z < s1.z - 16 && r.z > s1.z - 21, "pulled back behind the ship");
+  assert.ok(r.lookZ > s1.z, "looking ahead again");
+  assert.ok(Math.abs(r.roll) < 1e-6, "roll unwound");
+});
+
+test("I38: position invariance - the view is the same wherever the ship is (z=0 vs z=12345.7)", () => {
+  // Same input sequence, ships starting 12,345.7 units apart. The chase
+  // recurrence never sees the ship's absolute z, so the relative pose must
+  // match to machine precision once both have converged.
+  const a = new CameraRig(), b = new CameraRig();
+  const sa = { x: 0, y: 0, z: 0, bank: 0 };
+  const sb = { x: 0, y: 0, z: 12345.7, bank: 0 };
+  for (let i = 0; i < 1200; i++) {
+    sa.z += 14 * DT; sb.z += 14 * DT;
+    if (i > 600) { sa.bank = sb.bank = 0.3; sa.x = 2; sb.x = 2; }
+    a.step(DT, sa); b.step(DT, sb);
+  }
+  for (const k of ["x", "y", "z"]) {
+    const ra = a[k] - sa[k], rb = b[k] - sb[k];
+    assert.ok(Math.abs(ra - rb) < 1e-9, k + " relative pose identical at both positions");
+  }
+  const la = { x: a.lookX - sa.x, y: a.lookY - sa.y, z: a.lookZ - sa.z };
+  const lb = { x: b.lookX - sb.x, y: b.lookY - sb.y, z: b.lookZ - sb.z };
+  for (const k of ["x", "y", "z"]) assert.ok(Math.abs(la[k] - lb[k]) < 1e-9, "look " + k);
+  // and the camera -> ship view vector itself (what the player actually sees)
+  const va = [sa.x - a.x, sa.y - a.y, sa.z - a.z];
+  const vb = [sb.x - b.x, sb.y - b.y, sb.z - b.z];
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(va[i] - vb[i]) < 1e-9, "view vector " + i);
+});
+
+test("I38: reset preserves the mode; unknown mode throws", () => {
+  const r = new CameraRig();
+  r.setMode("cockpit");
+  r.reset();
+  const k = CONFIG_CAMERA.cockpit;
+  assert.equal(r.mode, "cockpit");
+  assert.equal(r.y, k.height);
+  assert.equal(r.z, k.z);
+  assert.equal(r.lookZ, k.lookAhead);
+  r.setMode("chase");
+  r.reset();
+  assert.equal(r.y, 7);
+  assert.equal(r.z, -16);
+  assert.equal(r.lookZ, 10);
+  assert.throws(() => r.setMode("orbit"));
 });

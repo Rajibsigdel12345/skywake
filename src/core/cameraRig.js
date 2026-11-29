@@ -1,24 +1,62 @@
-// Void Runner Flight - third-person chase camera rig (Phase 1, doc section 3).
-// Pure: no three.js, no DOM. A constant-rig exponential follower: at constant
+// Void Runner Flight - chase + cockpit camera rig (I38).
+// Pure: no three.js, no DOM.
+//
+// CHASE (I1, doc section 3): a constant-rig exponential follower: at constant
 // ship speed every offset converges to a constant and stays invariant (doc 3.6:
-// do not let camera movement make aiming unpredictable). The bank response is a
-// subtle lateral shift, less than a meter at full bank (doc 3.3).
+// do not let camera movement make aiming unpredictable). The z offset of the
+// ship never enters the recurrence, so the view is position-invariant by
+// construction (pinned in tests: two rigs at z=0 vs z=12345.7 match EXACT).
+// The bank response is a subtle lateral shift, less than a meter at full bank
+// (doc 3.3).
+//
+// COCKPIT (I38, first-person): a RIGID ship-attached camera - camera = ship +
+// cockpit offset exactly (no smoothing: a first-person camera must not lag the
+// ship), looking straight down the flight axis (+z) at a long lookAhead for a
+// stable aim picture, rolled by the ship's bank. Entering cockpit mode snaps
+// the pose (clean cut); leaving it returns to the chase recurrence, which
+// smoothly pulls the camera back behind the ship.
 import { CONFIG } from "./config.js";
 
 export class CameraRig {
   constructor(cfg = CONFIG) {
     this.cfg = cfg;
+    this.mode = "chase";
     this.reset();
   }
-  /** Reset to the rest pose: behind + above the ship, looking ahead. */
+  /** Reset to the rest pose of the CURRENT mode. Chase: behind + above the
+   *  ship, looking ahead. Cockpit: on the ship, looking down the nose. */
   reset() {
     const c = this.cfg.camera;
-    this.x = 0;
-    this.y = c.height;
-    this.z = -c.followDist;
-    this.lookX = 0;
-    this.lookY = 0;
-    this.lookZ = c.lookAhead;
+    if (this.mode === "cockpit") {
+      const k = c.cockpit;
+      this.x = 0;
+      this.y = k.height;
+      this.z = k.z;
+      this.lookX = 0;
+      this.lookY = 0;
+      this.lookZ = k.lookAhead;
+      this.roll = 0;
+    } else {
+      this.x = 0;
+      this.y = c.height;
+      this.z = -c.followDist;
+      this.lookX = 0;
+      this.lookY = 0;
+      this.lookZ = c.lookAhead;
+      this.roll = 0;
+    }
+    return this;
+  }
+  /** Switch view mode. 'cockpit' snaps the pose to the cockpit rest pose (a
+   *  first-person cut must be instant); 'chase' leaves the pose so the
+   *  recurrence below pulls the camera back smoothly. */
+  setMode(mode) {
+    if (mode !== "chase" && mode !== "cockpit") throw new Error("CameraRig.setMode: " + mode);
+    this.mode = mode;
+    if (mode === "cockpit") {
+      const k = this.cfg.camera.cockpit;
+      this.roll = 0; // roll tracks the ship's bank from the next step on
+    }
     return this;
   }
   /**
@@ -28,6 +66,19 @@ export class CameraRig {
    */
   step(dt, ship) {
     const c = this.cfg.camera;
+    if (this.mode === "cockpit") {
+      const k = c.cockpit;
+      // RIGID attachment (no smoothing, no bank shift - the whole frame rolls
+      // with the ship instead).
+      this.x = ship.x;
+      this.y = ship.y + k.height;
+      this.z = ship.z + k.z;
+      this.lookX = ship.x;
+      this.lookY = ship.y;
+      this.lookZ = ship.z + k.lookAhead;
+      this.roll = ship.bank;
+      return this;
+    }
     const bankShift = Math.sin(ship.bank) * c.bankResponse * c.followDist;
     const k = 1 - Math.exp(-c.smoothing * dt);
     this.x += (ship.x + bankShift * 0.5 - this.x) * k;
@@ -36,6 +87,7 @@ export class CameraRig {
     this.lookX += (ship.x + bankShift - this.lookX) * k;
     this.lookY += (ship.y - this.lookY) * k;
     this.lookZ += (ship.z + c.lookAhead - this.lookZ) * k;
+    this.roll += (0 - this.roll) * k; // unwind any cockpit roll on the way back
     return this;
   }
 }

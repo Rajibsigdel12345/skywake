@@ -28,6 +28,14 @@ export const CONFIG = Object.freeze({
     smoothing: 7.0,     // damper lambda (frame-rate independent exponential)
     bankResponse: 0.22, // camera shift per radian of bank (doc 3.3 subtle response)
     fov: 68,
+    // I38: cockpit (first-person) view - RIGID ship-attached camera (cameraRig.js);
+    // offsets are in the fitted ship frame (nose +z, x-span = SHIP_SPAN 3.6).
+    cockpit: {
+      height: 0.55,  // above ship center, inside the hull near the cockpit glass
+      z: 0.2,        // slightly forward of center
+      lookAhead: 16, // long focus: stable FPV aim picture
+      fov: 58,       // narrower than chase 68 for first-person focus
+    },
   },
   // Phase 2 world: deterministic segments + asteroids + comets (doc 8.2)
   world: {
