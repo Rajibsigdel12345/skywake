@@ -255,6 +255,7 @@ assets.onAsset((name, entry) => {
   else if (name === "flyer") setEnemyGLB("flyer", entry.object); // I20 (assets/flyer.glb pending - procedural stand-in until a Blender art iteration)
   else if (name === "splitter") setEnemyGLB("splitter", entry.object); // I24 (assets/splitter.glb pending - procedural stand-in until a Blender art iteration)
   else if (name === "artillery") setEnemyGLB("artillery", entry.object); // I26 (assets/artillery.glb pending - I27 Blender art pass)
+  else if (name === "carrier") setEnemyGLB("carrier", entry.object); // I29 (assets/carrier.glb - I28 procedural stand-in replaced)
   else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
@@ -390,7 +391,7 @@ function setEnemyGLB(kind, object) {
     ensureWhiteColors(n.geometry);
     const nm = n.name || "";
     if (kind === "stinger" && nm.indexOf("Core") !== -1) n.material = stingerCoreMat;
-    else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : kind === "flyer" ? flyerMat : kind === "splitter" ? splitterMat : kind === "artillery" ? artilleryMat : stingerBodyMat; // I20 + I24 + I26
+    else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : kind === "flyer" ? flyerMat : kind === "splitter" ? splitterMat : kind === "artillery" ? artilleryMat : kind === "carrier" ? carrierMat : stingerBodyMat; // I20 + I24 + I26 + I28 + I29
   });
   const wrap = new THREE.Group();
   wrap.add(object);

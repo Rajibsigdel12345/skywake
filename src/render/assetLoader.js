@@ -24,6 +24,7 @@ const ASSETS = {
   goldenRock: "assets/golden_rock.glb", // I23
   splitter: "assets/splitter.glb", // I25
   artillery: "assets/artillery.glb", // I27
+  carrier: "assets/carrier.glb", // I29
 };
 
 export function createAssetLoader() {

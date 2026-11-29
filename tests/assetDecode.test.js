@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -165,7 +165,7 @@ test("I4: comet ion gradient - warm verts 1058 / cool verts 152 EXACT", () => {
   assert.equal(d.cool, 152);
 });
 
-test("I21: all thirteen GLBs - EXT_meshopt_compression + byte caps", () => {
+test("I21: all fourteen GLBs - EXT_meshopt_compression + byte caps", () => {
   const caps = {
     "ship.glb": 1890000,
     "asteroid_L.glb": 250000,
@@ -180,6 +180,7 @@ test("I21: all thirteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "golden_rock.glb": 120000, // I23 renegotiated WITH MEASUREMENT (measured 116,196 B; initial 95,000 cap assumed per-vertex export)
     "splitter.glb": 120000, // I25 pre-registered cap (measured 57,580 B)
     "artillery.glb": 120000, // I27 pre-registered cap (measured 49,552 B; I27.1 rev A 49,504 B)
+    "carrier.glb": 120000, // I29 pre-registered cap (measured 50,320 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -241,4 +242,13 @@ test("I27: artillery GLB - single node VR_Artillery + 1 prim + tris EXACT 2,860 
   assert.ok(Math.abs(d.prims[0].xspan - 3.47) / 3.47 < 0.02, "artillery forward xspan drift");
   assert.ok(Math.abs(d.prims[0].zspan - 1.78) / 1.78 < 0.02, "artillery sponson-to-sponson zspan drift");
   assert.equal(d.prims[0].color, true);
+});test("I29: carrier GLB - single node VR_Carrier + 1 prim + tris EXACT 2,900 + forward xspan 2.50 (+/-2%) + side-armor zspan 1.70 (+/-2%) + COLOR_0", () => {
+  const d = all()["carrier.glb"];
+  assert.deepEqual(d.nodeNames, ["VR_Carrier"]);
+  assert.equal(d.prims.length, 1);
+  assert.equal(d.prims[0].tris, 2900);
+  assert.ok(Math.abs(d.prims[0].xspan - 2.50) / 2.50 < 0.02, "carrier forward xspan drift");
+  assert.ok(Math.abs(d.prims[0].zspan - 1.70) / 1.70 < 0.02, "carrier side-armor zspan drift");
+  assert.equal(d.prims[0].color, true);
 });
+
