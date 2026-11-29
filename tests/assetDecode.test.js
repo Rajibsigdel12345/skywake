@@ -1,0 +1,184 @@
+// I4 GLB decode pins (tests/assetDecode.test.js): node-side GLB parse + meshopt
+// decode of the eight flight assets (pattern: .evidence/I4/probe.cjs, E:\Game
+// tests/assetGlbs.test.js parseGlb). Pins the measured extents so a re-exported
+// GLB that drifts the ship-fit contract (wings x-span), the unit-sphere rock
+// normalization (maxR), or the comet head/tail axis (cx, warm/cool split) fails
+// here, not at runtime.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const requireCjs = createRequire(import.meta.url);
+const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "meshopt_decoder.cjs"));
+
+// the wasm decoder must be ready before any synchronous decodeGltfBuffer call
+await MeshoptDecoder.ready;
+
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb"];
+
+function parseGlb(file) {
+  const buf = readFileSync(join(root, "assets", file));
+  let off = 12, json = null, binOff = -1;
+  while (off < buf.length) {
+    const len = buf.readUInt32LE(off), type = buf.readUInt32LE(off + 4);
+    if (type === 0x4e4f534a) json = JSON.parse(buf.slice(off + 8, off + 8 + len).toString("utf8"));
+    else if (type === 0x004e4942) binOff = off + 8;
+    off += 8 + len;
+  }
+  const required = json.extensionsRequired || [];
+  let b0;
+  let logical = null;
+  if (required.includes("EXT_meshopt_compression")) {
+    let size = 0;
+    for (const bv of json.bufferViews || []) { const end = (bv.byteOffset || 0) + bv.byteLength; if (end > size) size = end; }
+    logical = Buffer.alloc(size);
+    for (const bv of json.bufferViews || []) {
+      const ext = bv.extensions && bv.extensions.EXT_meshopt_compression;
+      const base = bv.byteOffset || 0;
+      if (ext) {
+        const out = Buffer.alloc(ext.count * ext.byteStride);
+        MeshoptDecoder.decodeGltfBuffer(out, ext.count, ext.byteStride, buf.subarray(binOff + ext.byteOffset, binOff + ext.byteOffset + ext.byteLength), ext.mode, ext.filter || 0);
+        logical.set(out, base);
+      } else logical.set(buf.subarray(binOff + base, binOff + base + bv.byteLength), base);
+    }
+    b0 = 0;
+  } else b0 = binOff;
+  const prims = [];
+  for (const m of json.meshes || []) for (const p of m.primitives || []) {
+    const pa = json.accessors[p.attributes.POSITION];
+    const ia = p.indices !== undefined ? json.accessors[p.indices] : null;
+    const tris = Math.round((ia ? ia.count : pa.count) / 3);
+    const bv = json.bufferViews[pa.bufferView];
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, minZ = 1e9, maxZ = -1e9, maxR = 0;
+    for (let i = 0; i < pa.count; i++) {
+      const o = b0 + (bv.byteOffset || 0) + (pa.byteOffset || 0) + i * 12;
+      const x = logical.readFloatLE(o), y = logical.readFloatLE(o + 4), z = logical.readFloatLE(o + 8);
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      const r = x * x + y * y + z * z; if (r > maxR) maxR = r;
+    }
+    prims.push({ name: m.name || "?", tris, xspan: maxX - minX, yspan: maxY - minY, zspan: maxZ - minZ, cx: (minX + maxX) / 2, maxR: Math.sqrt(maxR), color: p.attributes.COLOR_0 !== undefined });
+  }
+  let warm = 0, cool = 0;
+  for (const m of json.meshes || []) for (const p of m.primitives || []) {
+    if (p.attributes.COLOR_0 === undefined) continue;
+    const ca = json.accessors[p.attributes.COLOR_0];
+    const cb = b0 + (json.bufferViews[ca.bufferView].byteOffset || 0) + (ca.byteOffset || 0);
+    for (let i = 0; i < ca.count; i++) {
+      const r = logical.readFloatLE(cb + i * 12), b = logical.readFloatLE(cb + i * 12 + 8);
+      if (r >= b - 1e-4) warm++; else cool++;
+    }
+  }
+  return { bytes: buf.length, required, nodeNames: (json.nodes || []).map((n) => n.name), prims, warm, cool };
+}
+
+let cache = null;
+function all() {
+  if (!cache) {
+    cache = {};
+    for (const f of FILES) cache[f] = parseGlb(f);
+  }
+  return cache;
+}
+
+function byName(d) {
+  const m = {};
+  for (const p of d.prims) m[p.name] = p;
+  return m;
+}
+
+test("I4: ship v10 GLB - 6 flat identity nodes + per-prim tris EXACT (90,321 total)", () => {
+  const d = all()["ship.glb"];
+  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Ship_Cockpit", "VR_Ship_Engine", "VR_Ship_Fin", "VR_Ship_Hull", "VR_Ship_Nozzle", "VR_Ship_Wings"].sort());
+  const p = byName(d);
+  assert.equal(p["VR_Ship_Cockpit"].tris, 6714);
+  assert.equal(p["VR_Ship_Engine"].tris, 19345);
+  assert.equal(p["VR_Ship_Fin"].tris, 8627);
+  assert.equal(p["VR_Ship_Hull"].tris, 32715);
+  assert.equal(p["VR_Ship_Nozzle"].tris, 6214);
+  assert.equal(p["VR_Ship_Wings"].tris, 16706);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 90321);
+});
+
+test("I4: ship v10 GLB - fit contract (wings x-span 4.0149 +/-2%, maxR 2.1219 +/-2%) + COLOR_0 on Hull/Wings only", () => {
+  const d = all()["ship.glb"];
+  const p = byName(d);
+  assert.ok(Math.abs(p["VR_Ship_Wings"].xspan - 4.0149) / 4.0149 < 0.02, "wings xspan drift");
+  let maxR = 0;
+  for (const q of d.prims) if (q.maxR > maxR) maxR = q.maxR;
+  assert.ok(Math.abs(maxR - 2.1219) / 2.1219 < 0.02, "ship maxR drift");
+  assert.equal(p["VR_Ship_Hull"].color, true);
+  assert.equal(p["VR_Ship_Wings"].color, true);
+  assert.equal(p["VR_Ship_Cockpit"].color, false);
+  assert.equal(p["VR_Ship_Engine"].color, false);
+  assert.equal(p["VR_Ship_Fin"].color, false);
+  assert.equal(p["VR_Ship_Nozzle"].color, false);
+});
+
+test("I4: asteroid L pair - 12,000 tris EXACT each, maxR 2.2 (+/-0.5%), COLOR_0", () => {
+  for (const f of ["asteroid_L.glb", "asteroid_L_B.glb"]) {
+    const d = all()[f];
+    assert.equal(d.prims.length, 1);
+    assert.equal(d.prims[0].tris, 12000);
+    assert.ok(Math.abs(d.prims[0].maxR - 2.2) / 2.2 < 0.005, f + " maxR drift");
+    assert.equal(d.prims[0].color, true);
+  }
+});
+
+test("I4: asteroid M pair - 4,000 tris EXACT each, maxR 1.3 (+/-0.5%), COLOR_0", () => {
+  for (const f of ["asteroid_M.glb", "asteroid_M_B.glb"]) {
+    const d = all()[f];
+    assert.equal(d.prims.length, 1);
+    assert.equal(d.prims[0].tris, 4000);
+    assert.ok(Math.abs(d.prims[0].maxR - 1.3) / 1.3 < 0.005, f + " maxR drift");
+    assert.equal(d.prims[0].color, true);
+  }
+});
+
+test("I4: asteroid S pair - 1,600 tris EXACT each, maxR 0.7 (+/-0.5%), COLOR_0", () => {
+  for (const f of ["asteroid_S.glb", "asteroid_S_B.glb"]) {
+    const d = all()[f];
+    assert.equal(d.prims.length, 1);
+    assert.equal(d.prims[0].tris, 1600);
+    assert.ok(Math.abs(d.prims[0].maxR - 0.7) / 0.7 < 0.005, f + " maxR drift");
+    assert.equal(d.prims[0].color, true);
+  }
+});
+
+test("I4: comet - 2,400 tris EXACT, head at -X (cx +0.6585 +/-2%), x-span 2.683 (+/-2%), maxR 2.0011 (+/-2%)", () => {
+  const d = all()["asteroid_comet.glb"];
+  assert.deepEqual(d.nodeNames, ["VR_Rock_Comet"]);
+  assert.equal(d.prims[0].tris, 2400);
+  assert.ok(Math.abs(d.prims[0].xspan - 2.683) / 2.683 < 0.02, "comet xspan drift");
+  assert.ok(Math.abs(d.prims[0].cx - 0.6585) / 0.6585 < 0.02, "comet cx drift (head/tail axis)");
+  assert.ok(Math.abs(d.prims[0].maxR - 2.0011) / 2.0011 < 0.02, "comet maxR drift");
+});
+
+test("I4: comet ion gradient - warm verts 1058 / cool verts 152 EXACT", () => {
+  const d = all()["asteroid_comet.glb"];
+  assert.equal(d.warm, 1058);
+  assert.equal(d.cool, 152);
+});
+
+test("I4: all eight GLBs - EXT_meshopt_compression + byte caps", () => {
+  const caps = {
+    "ship.glb": 1890000,
+    "asteroid_L.glb": 250000,
+    "asteroid_L_B.glb": 250000,
+    "asteroid_M.glb": 90000,
+    "asteroid_M_B.glb": 90000,
+    "asteroid_S.glb": 40000,
+    "asteroid_S_B.glb": 40000,
+    "asteroid_comet.glb": 50500,
+  };
+  const d = all();
+  for (const f of FILES) {
+    assert.ok(d[f].required.includes("EXT_meshopt_compression"), f + " not meshopt-compressed");
+    assert.ok(d[f].bytes <= caps[f], f + " over byte cap: " + d[f].bytes);
+  }
+});

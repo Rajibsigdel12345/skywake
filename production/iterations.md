@@ -1,4 +1,4 @@
-﻿# Void Runner Flight - iteration log
+# Void Runner Flight - iteration log
 
 ## I0 - bootstrap + copy-migration from E:\Game (2026-11-29)
 
@@ -58,3 +58,59 @@ Verify WITH MEASUREMENT:
 - Headless smoke (node-spawned Chrome --headless=new --virtual-time-budget=9000, single instance, killed after): EXIT 0, DOM 3,756 chars, canvas data-engine "three.js r187" at 762 x 428, HUD "Z 1 SPD 14.0 H 7" + BOOST READY + steer hints + pause overlay in the DOM, 0 CONSOLE lines (no errors, no NaN); the 5 ERROR lines in smoke.log are Chrome bootstrap noise (sandbox/registry access), not page console. Preview server (port 4173) killed after and verified free; 0 leftover smoke chrome processes.
 
 Next: I4 = GLB art milestone - swap the placeholder ship + procedural rocks/comets for the already-migrated meshopt GLBs (ship v10, asteroid L/M/S + B variants, comet) using the E:\Game assetLoader pattern (GLTFLoader + meshopt_decoder, both already vendored); expect ~zero dist-byte growth (assets already in dist); the smoke must prove the GLBs DECODE (no procedural fallback). I5 = Phase 2 close (gate-check + phase2-report.md).
+> ## I4 - Phase 2 GLB art milestone (2026-11-29)
+
+  Goal: void_runner_redesign.md section 9 Phase 2 art milestone - swap the placeholder ship + procedural
+rocks/comets for the already-migrated meshopt GLBs (ship v10, asteroid L/M/S + B variants, comet) using the
+E:\Game assetLoader pattern (GLTFLoader + meshopt decoder, both already vendored). The GLBs must prove they
+DECODE in the headless smoke (no procedural fallback), and node-side decode pins freeze the measured extents.
+
+  Changed:
+  - src/render/assetLoader.js (NEW 2,273 B): 8 assets {ship, rockL, rockM, rockS, rockL_B, rockM_B, rockS_B,
+rockComet}; GLTFLoader + setMeshoptDecoder; await MeshoptDecoder.ready in loadAll; onAsset replay callback;
+never-reject (console.warn "assetLoader: failed to load" + ready:false) so boot can never hang on a bad asset.
+  - src/main.js (REWRITTEN 15,715 B, was 10,014 B): ship swap setShipGLB(object) - disposes the procedural
+GEOMETRIES only (the four shared palette materials stay alive and are re-assigned to the GLB prims; deviation
+(i) below); traverse: ensureWhiteColors on every mesh + material by node name (Cockpit->cockpitMat, Wing/Fin
+->darkMat, Engine/Nozzle->glowMat, else hullMat, all vertexColors: true); wrap in Group, fit x-span =
+SHIP_SPAN 3.6, re-center, add to the shipBody sub-group; PointLight re-anchored to (0, 0, -size.z*s*0.5 - 0.3).
+Procedural ship parts moved into the shipBody sub-group (userData.body/light); procedural geos carry white
+vertex colors (identity multiplier, look unchanged pre-swap). Rocks: firstGeo(gltf.scene) -> unit-sphere geo
+(re-center on bbox center, computeBoundingSphere, scale by 1/radius), glbRocks[size] = [A, B]; bind loop
+m.geometry = glbRocks[o.size][o.variant % 2] || procRock[o.size], then m.scale.setScalar(o.radius) so visual
+extent == collision radius EXACTLY. Comet: same normalize -> glbComet, orientation
+setFromUnitVectors((-1,0,0), v) (model head is -X, warm verts; tail extends +X), identity quaternion when
+|v|^2 < 1e-6; module-scope tmpDir/NEG_X (no per-frame allocs). rockMat + vertexColors: true (color 0x8d8272
+kept); cometMat 0xcfd8e6 / roughness 0.5 / metalness 0.1 / vertexColors: true / emissive 0x2255cc @ 0.25 (the
+baked warm-head -> cool-tail ion gradient reads). Pools unchanged (18/18/18/6), initial geos = procedural
+(fallback until each GLB resolves). Boot: assets.loadAll().catch(noop) fire-and-forget; onAsset swaps each
+asset in as it resolves.
+  - tests/assetDecode.test.js (NEW 8,183 B, 8 tests): node-side GLB parse + meshopt decode (createRequire ->
+node_modules/meshoptimizer/meshopt_decoder.cjs, pattern .evidence/I4/probe.cjs); tris pinned EXACT per prim;
+ship fit contract (wings x-span 4.0149 +/-2%, maxR 2.1219 +/-2%, COLOR_0 on Hull/Wings only); rock maxR pinned
+(L 2.2 / M 1.3 / S 0.7, +/-0.5%); comet (cx +0.6585 +/-2%, x-span 2.683 +/-2%, maxR 2.0011 +/-2%, head at -X,
+warm 1058 / cool 152 verts EXACT); all eight carry EXT_meshopt_compression + byte caps (ship <= 1,890,000 B).
+Top-level await MeshoptDecoder.ready before the first synchronous decodeGltfBuffer (see the first-run failure
+below).
+  - DESIGN DECISIONS OF RECORD: (i) the swap disposes the procedural GEOMETRIES, not the shared materials -
+the GLB meshes receive those same four module-level materials; (ii) the runtime vertex-color attribute name
+is "color", NOT "COLOR_0" - three GLTFLoader maps glTF COLOR_0 to runtime "color"; the node-side pins check
+COLOR_0 at the glTF JSON level, the render code checks geo.hasAttribute("color").
+
+  Verify WITH MEASUREMENT:
+  - node --check on all three files PASS.
+  - npm test FIRST run 33/41: every I4 pin died with TypeError reading exports at meshopt_decoder.cjs:180 -
+the wasm decoder was not ready (no await) so the first decodeGltfBuffer threw and the memoized cache filled
+with nothing. Fix: top-level await MeshoptDecoder.ready in the test. Re-run npm test 41/41 PASS (33
+pre-existing + 8 I4, zero re-pins elsewhere).
+  - npm run build PASS: dist 6,593,161 B / 76 files (+3,561 B / +1 file over I3 6,589,600 B / 75 files), under
+the 7,400,000 B ceiling. Vendor dist-min pins EXACT: A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A /
+7FF9ACF50F006017.
+  - Headless smoke (node-spawned Chrome --headless=new --virtual-time-budget=9000, single instance, killed
+after): EXIT 0, DOM 3,756 chars, canvas data-engine "three.js r187", ASSET_LOAD_FAILURES 0 (all eight GLBs
+resolved - the decode proof), CONSOLE lines 0, NaN 0. Preview server (port 4173) killed after and verified
+free; 0 leftover smoke chrome processes.
+
+  Next: I5 = Phase 2 close - gate-check per void_runner_redesign.md section 9 Phase 2 exit criteria + the
+AGENTS.md phase gates; write production/phase2-report.md; then Phase 3 (hybrid combat vertical slice;
+weapons/shooting is the Phase 3 entry per the I1 audit verdicts in production/phase0-audit.md).

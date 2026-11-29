@@ -1,0 +1,68 @@
+// Void Runner Flight - asset loader (I4). Fire-and-forget async load of the
+// eight migrated GLBs (ship v10 + asteroid L/M/S + B silhouette variants +
+// comet) in assets/ with procedural fallback: the render layer starts
+// procedural and each asset swaps in (via onAsset) as it resolves. A failed
+// load warns and keeps the procedural stand-in - no boot gate (E:\Game I104
+// pattern, trimmed to the flight asset set).
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js"; // EXT_meshopt_compression (carried from E:\Game I609)
+
+const ASSETS = {
+  ship: "assets/ship.glb",
+  rockL: "assets/asteroid_L.glb",
+  rockM: "assets/asteroid_M.glb",
+  rockS: "assets/asteroid_S.glb",
+  rockL_B: "assets/asteroid_L_B.glb",
+  rockM_B: "assets/asteroid_M_B.glb",
+  rockS_B: "assets/asteroid_S_B.glb",
+  rockComet: "assets/asteroid_comet.glb",
+};
+
+export function createAssetLoader() {
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder); // decode the meshopt-compressed buffer views
+  const ready = {};
+  const listeners = [];
+
+  function notify(name, entry) {
+    for (const fn of listeners) fn(name, entry);
+  }
+
+  function loadOne(name, url) {
+    return new Promise((resolve) => {
+      loader.load(
+        url,
+        (gltf) => {
+          const entry = { object: gltf.scene, ready: true };
+          ready[name] = entry;
+          notify(name, entry);
+          resolve(entry);
+        },
+        undefined,
+        (err) => {
+          console.warn("assetLoader: failed to load " + url, err);
+          const entry = { object: null, ready: false };
+          ready[name] = entry;
+          notify(name, entry);
+          resolve(entry); // never reject: procedural fallback stays
+        }
+      );
+    });
+  }
+
+  async function loadAll() {
+    await MeshoptDecoder.ready; // wasm ready before the decode burst
+    return Promise.all(Object.keys(ASSETS).map((n) => loadOne(n, ASSETS[n])));
+  }
+
+  function onAsset(fn) {
+    listeners.push(fn);
+    for (const n of Object.keys(ready)) fn(n, ready[n]); // replay already-ready
+  }
+
+  function get(name) {
+    return ready[name] || null;
+  }
+
+  return { loadAll, onAsset, get, names: Object.keys(ASSETS) };
+}

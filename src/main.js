@@ -1,15 +1,18 @@
-// Void Runner Flight - Phase 2 entry: forward flight through a deterministic
-// asteroid/comet world. The ship auto-flies forward with 2-axis steering; the
-// world streams in fixed segments ahead and recycles behind; ramming an asteroid
-// fragments it (Asteroids lineage). Placeholder procedural rocks + comets render
-// now; the ship v10 + asteroid + comet GLB swap is I4 (zero dist bytes - the
-// assets are already migrated into dist/).
+// Void Runner Flight - Phase 2 core + I4 art: forward flight through a
+// deterministic asteroid/comet world. The ship auto-flies forward with
+// 2-axis steering; the world streams in fixed segments ahead and recycles
+// behind; ramming an asteroid fragments it (Asteroids lineage).
+// I4 (GLB art milestone): ship v10 + asteroid L/M/S (+ B silhouette variants)
+// + comet GLB swap (Blender, EXT_meshopt_compressed). Render starts procedural
+// and each asset swaps in as it resolves (assetLoader.js onAsset); a failed
+// load warns and keeps the procedural stand-in - no boot gate.
 import * as THREE from "three";
 import { CONFIG } from "./core/config.js";
 import { FlightController } from "./core/flight.js";
 import { CameraRig } from "./core/cameraRig.js";
 import { AsteroidField } from "./core/asteroidField.js";
 import { RNG } from "./core/rng.js";
+import { createAssetLoader } from "./render/assetLoader.js";
 
 // ---------- renderer + scene ----------
 const app = document.getElementById("app");
@@ -53,36 +56,104 @@ const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
 stars.frustumCulled = false;
 scene.add(stars);
 
-// ---------- placeholder ship (the ship v10 GLB swap is I4) ----------
+// ---------- ship (procedural stand-in + ship v10 GLB swap, I4) ----------
+// Model-space contract (parity with the E:\Game ship v10 GLB): nose = +Z (the
+// flight direction of travel), wings along X. The GLB is fitted so its x-span
+// equals SHIP_SPAN and re-centered on the origin; no rotation is applied.
+const SHIP_SPAN = 3.6;
+
+function ensureWhiteColors(geo) {
+  // The ship / rock / comet materials read vertex colors (three GLTFLoader
+  // maps the glTF COLOR_0 attribute to the runtime name "color"; Blender bakes
+  // per-vertex value fills on some primitives only). White (1,1,1) is the
+  // identity multiplier: primitives without a bake render at the material color.
+  if (geo.hasAttribute("color")) return;
+  const n = geo.attributes.position.count;
+  const c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { c[i * 3] = 1; c[i * 3 + 1] = 1; c[i * 3 + 2] = 1; }
+  geo.setAttribute("color", new THREE.BufferAttribute(c, 3));
+}
+
+const hullMat = new THREE.MeshStandardMaterial({ color: 0x9fb4c8, roughness: 0.45, metalness: 0.6, vertexColors: true });
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x3a4656, roughness: 0.6, metalness: 0.5, vertexColors: true });
+const cockpitMat = new THREE.MeshStandardMaterial({ color: 0x1b3a55, emissive: 0x35c8ff, emissiveIntensity: 1.6, roughness: 0.4, vertexColors: true });
+const glowMat = new THREE.MeshStandardMaterial({ color: 0x1b3a55, emissive: 0x35c8ff, emissiveIntensity: 1.6, roughness: 0.4, vertexColors: true });
+
 function buildShip() {
   const g = new THREE.Group();
-  const hull = new THREE.MeshStandardMaterial({ color: 0x9fb4c8, roughness: 0.45, metalness: 0.6 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x3a4656, roughness: 0.6, metalness: 0.5 });
-  const glow = new THREE.MeshStandardMaterial({ color: 0x1b3a55, emissive: 0x35c8ff, emissiveIntensity: 1.6, roughness: 0.4 });
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 2.6, 10), hull);
-  body.rotation.x = Math.PI / 2;
+  // I4: the procedural parts live in a shipBody sub-group so the GLB swap
+  // replaces the whole stand-in (the point light stays on the parent group).
+  const body = new THREE.Group();
   g.add(body);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.4, 10), hull);
-  nose.rotation.x = Math.PI / 2;
+  const bodyGeo = new THREE.CylinderGeometry(0.55, 0.75, 2.6, 10);
+  bodyGeo.rotateX(Math.PI / 2);
+  ensureWhiteColors(bodyGeo);
+  const bm = new THREE.Mesh(bodyGeo, hullMat);
+  body.add(bm);
+  const noseGeo = new THREE.ConeGeometry(0.55, 1.4, 10);
+  noseGeo.rotateX(Math.PI / 2);
+  ensureWhiteColors(noseGeo);
+  const nose = new THREE.Mesh(noseGeo, hullMat);
   nose.position.z = 2.0;
-  g.add(nose);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.12, 1.5), dark);
+  body.add(nose);
+  const wingGeo = new THREE.BoxGeometry(5.2, 0.12, 1.5);
+  ensureWhiteColors(wingGeo);
+  const wing = new THREE.Mesh(wingGeo, darkMat);
   wing.position.set(0, -0.1, 0.2);
-  g.add(wing);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.0, 1.2), dark);
+  body.add(wing);
+  const finGeo = new THREE.BoxGeometry(0.1, 1.0, 1.2);
+  ensureWhiteColors(finGeo);
+  const fin = new THREE.Mesh(finGeo, darkMat);
   fin.position.set(0, 0.7, -1.0);
-  g.add(fin);
-  const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.5, 10), glow);
-  eng.rotation.x = Math.PI / 2;
+  body.add(fin);
+  const engGeo = new THREE.CylinderGeometry(0.42, 0.5, 0.5, 10);
+  engGeo.rotateX(Math.PI / 2);
+  ensureWhiteColors(engGeo);
+  const eng = new THREE.Mesh(engGeo, glowMat);
   eng.position.z = -1.6;
-  g.add(eng);
+  body.add(eng);
   const light = new THREE.PointLight(0x46c8ff, 8, 18, 2);
   light.position.set(0, 0, -2.2);
   g.add(light);
+  g.userData.body = body;
+  g.userData.light = light;
   return g;
 }
 const shipMesh = buildShip();
 scene.add(shipMesh);
+
+// I4: swap the procedural stand-in for the ship v10 GLB. Disposes the
+// procedural geometries (the shared palette materials stay alive - they are
+// re-assigned to the GLB primitives below), maps the GLB node names onto the
+// in-code ship palette, fits to SHIP_SPAN (x), re-centers on the origin, and
+// re-anchors the engine point light behind the scaled hull.
+function setShipGLB(object) {
+  const body = shipMesh.userData.body;
+  while (body.children.length) {
+    const c = body.children[0];
+    body.remove(c);
+    if (c.geometry) c.geometry.dispose();
+  }
+  object.traverse((n) => {
+    if (!n.isMesh) return;
+    ensureWhiteColors(n.geometry);
+    const nm = n.name || "";
+    if (nm.indexOf("Cockpit") !== -1) n.material = cockpitMat;
+    else if (nm.indexOf("Wing") !== -1 || nm.indexOf("Fin") !== -1) n.material = darkMat;
+    else if (nm.indexOf("Engine") !== -1 || nm.indexOf("Nozzle") !== -1) n.material = glowMat;
+    else n.material = hullMat;
+  });
+  const wrap = new THREE.Group();
+  wrap.add(object);
+  const box = new THREE.Box3().setFromObject(object);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const s = SHIP_SPAN / size.x;
+  wrap.scale.setScalar(s);
+  wrap.position.set(-center.x * s, -center.y * s, -center.z * s);
+  body.add(wrap);
+  shipMesh.userData.light.position.set(0, 0, -size.z * s * 0.5 - 0.3);
+}
 
 // ---------- hazard pools (one geometry + material per size class / comet) ----------
 function rockGeo(v) {
@@ -96,12 +167,47 @@ function rockGeo(v) {
     p.setXYZ(i, (x / l) * d, (y / l) * d, (z / l) * d);
   }
   geo.computeVertexNormals();
+  ensureWhiteColors(geo);
   return geo;
 }
-const cometGeo = new THREE.OctahedronGeometry(1, 0);
-cometGeo.scale(0.7, 0.7, 2.4);
-const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8272, roughness: 0.95, metalness: 0.05 });
-const cometMat = new THREE.MeshStandardMaterial({ color: 0x1b3a55, emissive: 0x35c8ff, emissiveIntensity: 1.1, roughness: 0.4, metalness: 0.3 });
+const procRock = { L: rockGeo(0), M: rockGeo(1), S: rockGeo(2) };
+const procComet = new THREE.OctahedronGeometry(1, 0);
+procComet.scale(0.7, 0.7, 2.4);
+ensureWhiteColors(procComet);
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8272, roughness: 0.95, metalness: 0.05, vertexColors: true });
+const cometMat = new THREE.MeshStandardMaterial({ color: 0xcfd8e6, roughness: 0.5, metalness: 0.1, vertexColors: true, emissive: 0x2255cc, emissiveIntensity: 0.25 });
+
+// I4: normalized GLB rock geometries, per size class [variant A, variant B] -
+// re-centered + unit bounding sphere, so scale.setScalar(o.radius) renders the
+// visual extent = collision radius exactly. Procedural fallback until loaded.
+const glbRocks = { L: [null, null], M: [null, null], S: [null, null] };
+let glbComet = null;
+
+function firstGeo(object) {
+  let g = null;
+  object.traverse((n) => { if (g === null && n.isMesh) g = n.geometry; });
+  return g;
+}
+
+function unitSphereGeo(geo) {
+  const box = new THREE.Box3().setFromBufferAttribute(geo.attributes.position);
+  const c = box.getCenter(new THREE.Vector3());
+  geo.translate(-c.x, -c.y, -c.z);
+  geo.computeBoundingSphere();
+  const s = 1 / geo.boundingSphere.radius;
+  geo.scale(s, s, s);
+  return geo;
+}
+
+function pickRockGeo(o) {
+  const arr = glbRocks[o.size];
+  if (arr) {
+    const g = arr[o.variant % arr.length];
+    if (g) return g;
+  }
+  return procRock[o.size];
+}
+
 const pools = {};
 function makePool(key, count, geo, mat) {
   const meshes = [];
@@ -113,10 +219,25 @@ function makePool(key, count, geo, mat) {
   }
   pools[key] = { meshes, free: meshes.map((_, i) => i), bound: new Map() };
 }
-makePool("L", 18, rockGeo(0), rockMat);
-makePool("M", 18, rockGeo(1), rockMat);
-makePool("S", 18, rockGeo(2), rockMat);
-makePool("C", 6, cometGeo, cometMat);
+makePool("L", 18, procRock.L, rockMat);
+makePool("M", 18, procRock.M, rockMat);
+makePool("S", 18, procRock.S, rockMat);
+makePool("C", 6, procComet, cometMat);
+
+// ---------- GLB asset swap (I4, fire-and-forget; procedural until resolved) ----------
+const assets = createAssetLoader();
+assets.onAsset((name, entry) => {
+  if (!entry.ready) return;
+  if (name === "ship") setShipGLB(entry.object);
+  else if (name === "rockL") glbRocks.L[0] = unitSphereGeo(firstGeo(entry.object));
+  else if (name === "rockL_B") glbRocks.L[1] = unitSphereGeo(firstGeo(entry.object));
+  else if (name === "rockM") glbRocks.M[0] = unitSphereGeo(firstGeo(entry.object));
+  else if (name === "rockM_B") glbRocks.M[1] = unitSphereGeo(firstGeo(entry.object));
+  else if (name === "rockS") glbRocks.S[0] = unitSphereGeo(firstGeo(entry.object));
+  else if (name === "rockS_B") glbRocks.S[1] = unitSphereGeo(firstGeo(entry.object));
+  else if (name === "rockComet") glbComet = unitSphereGeo(firstGeo(entry.object));
+});
+assets.loadAll().catch(() => {});
 
 // ---------- simulation ----------
 const SEED = (Date.now() % 1000000007) | 0;
@@ -167,6 +288,8 @@ function restart() {
 }
 
 // ---------- loop ----------
+const NEG_X = new THREE.Vector3(-1, 0, 0); // comet model head axis
+const tmpDir = new THREE.Vector3();
 let last = performance.now() / 1000;
 function frame() {
   requestAnimationFrame(frame);
@@ -201,8 +324,17 @@ function frame() {
     m.visible = true;
     m.position.set(o.x, o.y, o.z);
     m.scale.setScalar(o.radius);
-    if (o.kind === "comet") m.rotation.set(0, 0, o.rot * 0.3);
-    else m.rotation.set(o.rot * 0.7, o.rot, 0);
+    if (o.kind === "comet") {
+      // I4: the comet model head is -X (warm verts), tail extends +X: align
+      // model -X with the velocity vector so it flies head-first.
+      m.geometry = glbComet || procComet;
+      tmpDir.set(o.vx, o.vy, o.vz);
+      if (tmpDir.lengthSq() > 1e-6) m.quaternion.setFromUnitVectors(NEG_X, tmpDir.normalize());
+      else m.quaternion.identity();
+    } else {
+      m.geometry = pickRockGeo(o);
+      m.rotation.set(o.rot * 0.7, o.rot, 0);
+    }
   }
   for (const key of Object.keys(pools)) {
     const p = pools[key];
