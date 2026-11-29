@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -165,7 +165,7 @@ test("I4: comet ion gradient - warm verts 1058 / cool verts 152 EXACT", () => {
   assert.equal(d.cool, 152);
 });
 
-test("I21: all seventeen GLBs - EXT_meshopt_compression + byte caps", () => {
+test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
   const caps = {
     "ship.glb": 1890000,
     "asteroid_L.glb": 250000,
@@ -184,6 +184,8 @@ test("I21: all seventeen GLBs - EXT_meshopt_compression + byte caps", () => {
     "stinger.glb": 90000, // I34 NEW cap (v1 57,100 B; v2 measured 67,752 B)
     "drone.glb": 90000, // I36 NEW cap (v1 61,272 B; v2 measured 70,024 B)
     "boss.glb": 260000, // I37 NEW cap (v1 79,996 B; v2 measured 202,216 B)
+    "enemy_phantom.glb": 320000, // I40 NEW cap (measured 299,136 B)
+    "enemy_bulwark.glb": 200000, // I40 NEW cap (measured 183,852 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -301,4 +303,38 @@ test("I37: warden boss v2 GLB - 3 flat identity nodes + per-prim tris EXACT (12,
   assert.equal(pp["VR_Boss_Hull"].color, true);
   assert.equal(pp["VR_Boss_Crown"].color, true);
   assert.equal(pp["VR_Boss_Core"].color, true);
+});
+
+test("I40: phantom v7 GLB - 4 flat identity nodes + per-prim tris EXACT (8,230 total) + hull footprint pins + COLOR_0", () => {
+  const d = all()["enemy_phantom.glb"];
+  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Hull", "VR_Nose", "VR_PodL", "VR_PodR"].sort());
+  const p = byName(d);
+  assert.equal(p["VR_Hull"].tris, 5418);
+  assert.equal(p["VR_Nose"].tris, 732);
+  assert.equal(p["VR_PodL"].tris, 1040);
+  assert.equal(p["VR_PodR"].tris, 1040);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8230);
+  assert.ok(Math.abs(p["VR_Hull"].xspan - 1.68) / 1.68 < 0.02, "phantom hull xspan drift");
+  assert.ok(Math.abs(p["VR_Hull"].yspan - 0.61) / 0.61 < 0.02, "phantom hull yspan drift");
+  assert.ok(Math.abs(p["VR_Hull"].zspan - 0.75) / 0.75 < 0.02, "phantom hull zspan drift");
+  assert.equal(p["VR_Hull"].color, true);
+  assert.equal(p["VR_Nose"].color, true);
+  assert.equal(p["VR_PodL"].color, true);
+  assert.equal(p["VR_PodR"].color, true);
+});
+
+test("I40: bulwark v3 GLB - 3 flat identity nodes + per-prim tris EXACT (7,408 total) + shield footprint pins + COLOR_0", () => {
+  const d = all()["enemy_bulwark.glb"];
+  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Core", "VR_Shield", "VR_Spine"].sort());
+  const p = byName(d);
+  assert.equal(p["VR_Core"].tris, 1122);
+  assert.equal(p["VR_Shield"].tris, 4146);
+  assert.equal(p["VR_Spine"].tris, 2140);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 7408);
+  assert.ok(Math.abs(p["VR_Shield"].yspan - 2.09) / 2.09 < 0.02, "bulwark shield yspan drift");
+  assert.ok(Math.abs(p["VR_Shield"].zspan - 2.19) / 2.19 < 0.02, "bulwark shield zspan drift");
+  assert.ok(Math.abs(p["VR_Spine"].xspan - 0.955) / 0.955 < 0.02, "bulwark spine xspan drift");
+  assert.equal(p["VR_Core"].color, true);
+  assert.equal(p["VR_Shield"].color, true);
+  assert.equal(p["VR_Spine"].color, true);
 });

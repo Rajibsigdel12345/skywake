@@ -38,6 +38,7 @@ export class Targeting {
       if (o.dead) continue;
       const dx = o.x - ship.x, dy = o.y - ship.y, dz = o.z - ship.z;
       if (dz <= 4) continue; // too close to the ship to lock
+      if (o.cloaked) continue; // I40: a cloaked phantom is invisible to the guns (flag only exists on phantoms -> existing types byte-identical)
       const dist = Math.hypot(dx, dy, dz);
       if (dist > c.range) continue;
       if (dz / dist < cosHalf) continue;

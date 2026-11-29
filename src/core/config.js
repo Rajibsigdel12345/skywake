@@ -92,11 +92,11 @@ export const CONFIG = Object.freeze({
     // doc 5.2 templates -> per-segment content: rocks/comets are multipliers
     // on the world base values; drone/stinger are per-segment spawn chances.
     budget: {
-      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0 }, // baseline
-      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0 }, // Asteroid Corridor: dense, pure
-      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0 }, // Comet Storm: fast environmental
-      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6,  seeker: 0.35,  flyer: 0.3, splitter: 0.35,  artillery: 0.3,  carrier: 0.3 }, // Fighter Formation: drone-led; I19 seekers from sector 2; I28 carrier from sector 4
-      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9,  seeker: 0.4,  flyer: 0.25, splitter: 0.3,  artillery: 0.25,  carrier: 0.25 }, // Ambush: stinger-led; I19 seekers from sector 2; I28 carrier from sector 4
+      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0,  phantom: 0.0,  bulwark: 0.0 }, // baseline
+      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0,  phantom: 0.0,  bulwark: 0.0 }, // Asteroid Corridor: dense, pure
+      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0,  phantom: 0.0,  bulwark: 0.0 }, // Comet Storm: fast environmental
+      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6,  seeker: 0.35,  flyer: 0.3, splitter: 0.35,  artillery: 0.3,  carrier: 0.3,  phantom: 0.25, bulwark: 0.2 }, // Fighter Formation: drone-led; I19 seekers from sector 2; I28 carrier from sector 4; I40 phantom from sector 3 + bulwark from sector 4
+      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9,  seeker: 0.4,  flyer: 0.25, splitter: 0.3,  artillery: 0.25,  carrier: 0.25, phantom: 0.3,  bulwark: 0.25 }, // Ambush: stinger-led; I19 seekers from sector 2; I28 carrier from sector 4; I40 phantom from sector 3 + bulwark from sector 4
     },
   },
   // Phase 3 combat (doc 4.1): twin-cannon primary first; targeting,
@@ -128,7 +128,7 @@ export const CONFIG = Object.freeze({
       behindCull: 12,   // behind the ship: gone
     },
     hp: { L: 3, M: 2, S: 1, comet: 2 },
-    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, seeker: 45, flyer: 55, splitter: 60, artillery: 70, carrier: 120, boss: 1000 }, // I17: the Warden; I20: the Flyer; I24: the Splitter; I26: the Artillery; I28: the Shield Carrier
+    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, seeker: 45, flyer: 55, splitter: 60, artillery: 70, carrier: 120, phantom: 80, bulwark: 150, boss: 1000 }, // I17: the Warden; I20: the Flyer; I24: the Splitter; I26: the Artillery; I28: the Shield Carrier
   },
   // Phase 3 targeting / lock-on (doc 4.2, I8): a forward cone independent
   // of the camera, RMB charge to lock, grace + hysteresis to maintain, and an
@@ -141,7 +141,7 @@ export const CONFIG = Object.freeze({
     chargeTime: 0.6,         // s of RMB hold to acquire a lock
     grace: 1.5,              // s of slack after the locked item leaves the maintenance cone
     maxDeflect: 0.14,        // rad (~8 deg), max aim-assist deflection from +Z
-    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, seeker: 1.2, flyer: 1.1, splitter: 1.3, artillery: 1.3, carrier: 1.2, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable); I26: the Artillery
+    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, seeker: 1.2, flyer: 1.1, splitter: 1.3, artillery: 1.3, carrier: 1.2, phantom: 1.1, bulwark: 1.4, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable); I26: the Artillery
   },
   // I17: the Warden mini-boss (vertical-slice step 8, doc 6): ONE major
   // threat occupying the space ahead of the ship. It holds a moving standoff
@@ -257,6 +257,30 @@ export const CONFIG = Object.freeze({
     },
     carrierSector: 4,   // I28 content ramp: shield carrier debuts in sector 4 (winIdx 38+ = z 6840+); sectors 0-3 byte-identical
     artillerySector: 3,  // I26 content ramp: artillery debuts in sector 3 (winIdx 28+ = z 5040+); sectors 0-2 byte-identical
+    phantom: { // I40 (design/i40-enemy-art-research.md): the Phantom - cloak/ambush. Job: "strikes from invisible, then is gone."
+      speed: [14, 18],     //   approach speed (seeker band; a moving ship can out-run the strike)
+      radius: 1.1,
+      hp: 2,
+      cloak: { //   FSM: st0 CLOAKED (opacity 0.07 shimmer, not a targeting candidate) -> st1 DECKLOAK
+        decloakGap: 55,    //     (emissive flash teleFlash s, targetable from frame 1) -> st2 STRIKE (one led
+        opacity: 0.07,     //     aimed bolt after aimTele s of aim-tele) -> st3 GONE (re-cloaked, flies away
+        teleFlash: 0.35,   //     ahead; field culls). Never fires twice.
+        aimTele: 0.4,
+        escape: 26,
+      },
+    },
+    phantomSector: 3,   // I40 content ramp: phantom debuts in sector 3 (winIdx 28+ = z 5040+); sectors 0-2 byte-identical
+    bulwark: { // I40 (design/i40-enemy-art-research.md): the Bulwark - enforcer. Job: "a slow armored wall
+      speed: [7, 10],     //   that comes straight at you and does not die fast." Straight cruise (drone-entry
+      radius: 2.0,        //   idiom, vx=vy=0) + one SLOW HEAVY led bolt per tele (artillery heavy-bolt idiom).
+      hp: 10,             //   biggest non-boss target (splitter 1.8); x sector 4 diff 1.45 = 15 hp
+      fireEvery: 3.5,     //   s between heavy-bolt telegraphs
+      range: 95,
+      tele: 0.4,          //   s of emissive telegraph before each bolt (readable pause)
+      boltSpeed: 24,      //   u/s - SLOW WIDE heavy bolts (dodgeable; lead-shotting matters)
+      boltRadius: 0.5,    //   per-bolt hit radius (the I26 heavy-bolt idiom)
+    },
+    bulwarkSector: 4,   // I40 content ramp: bulwark debuts in sector 4 (winIdx 38+ = z 6840+); sectors 0-3 byte-identical
     bullet: {
       speed: 34,        // aimed shot speed (lead-aimed at the ship)
       radius: 0.3,

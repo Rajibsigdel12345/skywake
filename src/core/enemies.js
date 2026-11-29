@@ -120,6 +120,24 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    // I40: the Phantom (design/i40-enemy-art-research.md: the documented E69
+    // cloak role gap). Drawn AFTER the carrier draw: the drone/stinger/seeker/
+    // flyer/splitter/artillery/carrier RNG stream is untouched; below the gate
+    // (sector < phantomSector) the draw is skipped entirely (byte-identical,
+    // the I19/I20/I24/I26/I28 pins stand).
+    if (b.phantom > 0 && b.sector >= c.phantomSector && r.chance(b.phantom)) {
+      this.spawnEnemy(field, "phantom",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
+    // I40: the Bulwark (enforcer/heavy tank; drawn AFTER the phantom draw).
+    if (b.bulwark > 0 && b.sector >= c.bulwarkSector && r.chance(b.bulwark)) {
+      this.spawnEnemy(field, "bulwark",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -186,13 +204,16 @@ export class EnemySystem {
       dead: false,
       frag: false,
       rot: 0, spin: 0, variant: 0,
-      fireCd: type === "drone" || type === "splitter" || type === "artillery" ? e.fireEvery : 0, // I24 + I26: splitter and artillery also fire (drone idiom)
+      fireCd: type === "drone" || type === "splitter" || type === "artillery" || type === "bulwark" ? e.fireEvery : 0, // I24 + I26 + I40: splitter/artillery/bulwark also fire (drone idiom)
       weavePhase: r.next() * Math.PI * 2,
       spd: type === "seeker" || type === "flyer" || type === "artillery" ? -vz : 0, // I19 + I20 + I26: approach magnitude (artillery holds ahead; -vz = its approach speed)
       fly: type === "flyer" ? { st: 0, dir: 0, passes: 0, shot: false, teleT: 0 } : null, // I20: strafe state machine
       splitterChild: false, // I24: true only for a splitter's released children (they never re-split)
 art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT: 0, fired: 0 } : null, // I26: hold/telegraph/burst state
       shield: type === "carrier" ? { hp: Math.max(1, Math.round(e.shield.hp * sc)), up: true } : null, // I28: shield generator state
+      ph: type === "phantom" ? { st: 0, teleT: 0, fired: false } : null, // I40: cloak FSM (st0 CLOAKED / st1 DECKLOAK / st2 STRIKE / st3 GONE)
+      bw: type === "bulwark" ? { tele: 0 } : null, // I40: heavy-bolt telegraph state
+      cloaked: type === "phantom", // I40: true while the cloak FSM says invisible (st0 / st3); targeting.js skips cloaked items
       rng: new RNG(segmentSeed(this.seed, id)),
     };
     field.items.push(o);
@@ -442,6 +463,72 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
           } else {
             o.vx = 0;
             o.vy = 0;
+          }
+        } else if (o.type === "phantom") {
+          // I40: the Phantom (cloak/ambush). st0 CLOAKED: straight approach
+          // (shimmer render, NOT a targeting candidate via o.cloaked). When the
+          // ahead-gap <= cloak.decloakGap -> st1 DECKLOAK: teleFlash s emissive
+          // flash, targetable from the first frame. st2 STRIKE: after aimTele s
+          // of aim-tele, ONE led aimed bolt (the drone lead form). st3 GONE:
+          // re-cloaked, vz -= escape (flies away ahead; the field culls it).
+          const e = c.phantom, ph = o.ph;
+          o.vx = 0;
+          o.vy = 0;
+          if (ph.st === 0) {
+            if (o.z - ship.z <= e.cloak.decloakGap) { ph.st = 1; ph.teleT = e.cloak.teleFlash; o.cloaked = false; }
+          } else if (ph.st === 1) {
+            ph.teleT -= dt;
+            if (ph.teleT <= 0) { ph.st = 2; ph.teleT = e.cloak.aimTele; }
+          } else if (ph.st === 2 && !ph.fired) {
+            ph.teleT -= dt;
+            if (ph.teleT <= 0) {
+              ph.fired = true;
+              const dx = ship.x - o.x, dy = ship.y - o.y, dz = ship.z - o.z;
+              const dist = Math.hypot(dx, dy, dz);
+              if (dist > 1 && this.bullets.length < c.bullet.max) {
+                // single-iteration linear lead (the drone-fire form)
+                const radial = (ship.vx * dx + ship.vy * dy + ship.vz * dz) / (dist || 1);
+                const closing = c.bullet.speed - radial;
+                const t = dist / (closing > 4 ? closing : c.bullet.speed);
+                const tx = ship.x + ship.vx * t - o.x;
+                const ty = ship.y + ship.vy * t - o.y;
+                const tz = ship.z + ship.vz * t - o.z;
+                const d2 = Math.hypot(tx, ty, tz) || 1;
+                const sp = c.bullet.speed / d2;
+                this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: tx * sp, vy: ty * sp, vz: tz * sp, life: c.bullet.life });
+              }
+              ph.st = 3;
+              o.vz -= e.cloak.escape;
+              o.cloaked = true;
+            }
+          }
+        } else if (o.type === "bulwark") {
+          // I40: the Bulwark (enforcer). Straight armored cruise (vx=vy=0, the
+          // drone-entry idiom) + one SLOW HEAVY led bolt per tele: fireCd counts
+          // down, the e.tele s emissive tele (o.bw.tele) must elapse, then the
+          // bolt flies (the I26 artillery heavy-bolt idiom: per-bolt speed + r).
+          const e = c.bulwark, bw = o.bw;
+          o.vx = 0;
+          o.vy = 0;
+          o.fireCd -= dt;
+          const dx = ship.x - o.x, dy = ship.y - o.y, dz = ship.z - o.z;
+          const dist = Math.hypot(dx, dy, dz);
+          if (bw.tele > 0) {
+            bw.tele -= dt;
+            if (bw.tele <= 0 && this.bullets.length < c.bullet.max) {
+              const radial = (ship.vx * dx + ship.vy * dy + ship.vz * dz) / (dist || 1);
+              const closing = e.boltSpeed - radial;
+              const t = dist / (closing > 4 ? closing : e.boltSpeed);
+              const tx = ship.x + ship.vx * t - o.x;
+              const ty = ship.y + ship.vy * t - o.y;
+              const tz = ship.z + ship.vz * t - o.z;
+              const d2 = Math.hypot(tx, ty, tz) || 1;
+              const sp = e.boltSpeed / d2;
+              this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: tx * sp, vy: ty * sp, vz: tz * sp, life: c.bullet.life, r: e.boltRadius });
+            }
+          } else if (o.fireCd <= 0 && dz > 4 && dz < e.range && dist < e.range && this.bullets.length < c.bullet.max) {
+            o.fireCd = e.fireEvery;
+            bw.tele = e.tele;
           }
         } else {
           o.vx = 0;

@@ -42,14 +42,21 @@ test("I28: budgetFor carries the carrier chance per template", () => {
 });
 
 test("I28: no carrier below the sector-4 gate, some above", () => {
+  // Each window gets a FRESH field: one long from-seg-1 run fills world.hardCap
+  // (96 items) and spawnEnemy silently returns null - with the I40 phantom/bulwark
+  // draws in-tree the old single-field above-window reached the cap before seg 114
+  // and every carrier spawn was dropped (I40 test fix, same shape as bulwark/phantom).
   let below = 0, above = 0;
   for (const seed of [1, 7, 42, 123, 777, 1000, 2024, 4242, 5555, 9999]) {
-    const field = new AsteroidField(); field.reset(seed);
-    const enemies = new EnemySystem(); enemies.reset(seed);
-    enemies.materialize(6700, field); // winIdx <= 37 (sector <= 3): no carrier
-    for (const o of field.items) if (o.kind === "enemy" && o.type === "carrier") below++;
-    enemies.materialize(7000, field); // +winIdx 38+ (sector 4, z 6840+): carrier from here
-    for (const o of field.items) if (o.kind === "enemy" && o.type === "carrier") above++;
+    const f1 = new AsteroidField(); f1.reset(seed);
+    const e1 = new EnemySystem(); e1.reset(seed);
+    e1.materialize(6700, f1); // winIdx <= 37 (sector <= 3): no carrier
+    for (const o of f1.items) if (o.kind === "enemy" && o.type === "carrier") below++;
+    const f2 = new AsteroidField(); f2.reset(seed);
+    const e2 = new EnemySystem(); e2.reset(seed);
+    e2.nextSeg = 114; // win 38 (the sector-4 gate) starts at seg 114
+    e2.materialize(7000, f2); // win 38-39 (sector 4), fresh window: no cap pressure
+    for (const o of f2.items) if (o.kind === "enemy" && o.type === "carrier") above++;
   }
   assert.equal(below, 0, "no carrier before the sector-4 gate");
   assert.ok(above >= 1, "carrier present past the gate (got " + above + ")");
