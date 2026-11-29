@@ -50,42 +50,43 @@ export class EnemySystem {
     // +100000 offset: a distinct stream from the asteroids' (no correlation).
     const r = new RNG(segmentSeed(this.seed, k + 100000));
     const b = budgetFor(this.seed, this.enc, k); // I12 encounter budget
+    const sc = b.diff || 1; // I14: sector difficulty scale (same RNG draws; only hp/speed shift)
     const zAt = () => z0 + w.segPad + r.next() * (w.segmentLen - 2 * w.segPad);
     if (r.chance(b.drone)) {
-      if (b.type === "formation") this.spawnV(field, r, zAt());             // I13 V formation
-      else if (b.type === "ambush") this.spawnFlankPair(field, r, zAt());   // I13 flank pair
+      if (b.type === "formation") this.spawnV(field, r, zAt(), sc);         // I13 V formation
+      else if (b.type === "ambush") this.spawnFlankPair(field, r, zAt(), sc); // I13 flank pair
       else this.spawnEnemy(field, "drone",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
-        zAt(), r);
+        zAt(), r, sc);
     }
     if (r.chance(b.stinger)) {
       if (b.type === "ambush") this.spawnEnemy(field, "stinger",
-        r.range(-2, 2), r.range(-2, 2), zAt(), r); // I13 corridor lurker (ambush signature)
+        r.range(-2, 2), r.range(-2, 2), zAt(), r, sc); // I13 corridor lurker (ambush signature)
       else this.spawnEnemy(field, "stinger",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
-        zAt(), r);
+        zAt(), r, sc);
     }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
-  spawnV(field, r, z) {
+  spawnV(field, r, z, sc = 1) { // I14: sector scale (defaults keep 3-arg test calls valid)
     const f = this.cfg.formations, w = this.world;
     const x0 = r.range(-(w.lateral.halfW - 3), w.lateral.halfW - 3);
     const y0 = r.range(-(w.lateral.halfH - 2), w.lateral.halfH - 2);
-    this.spawnEnemy(field, "drone", x0, y0, z, r);
-    this.spawnEnemy(field, "drone", x0 - f.vSpread, y0 + f.vRise, z + f.vGap, r);
-    this.spawnEnemy(field, "drone", x0 + f.vSpread, y0 - f.vRise, z + f.vGap, r);
+    this.spawnEnemy(field, "drone", x0, y0, z, r, sc);
+    this.spawnEnemy(field, "drone", x0 - f.vSpread, y0 + f.vRise, z + f.vGap, r, sc);
+    this.spawnEnemy(field, "drone", x0 + f.vSpread, y0 - f.vRise, z + f.vGap, r, sc);
   }
   /** I13: ambush flank pair - one drone near each corridor edge, straddling
    * the player's straight line, slightly z-staggered. */
-  spawnFlankPair(field, r, z) {
+  spawnFlankPair(field, r, z, sc = 1) { // I14: sector scale
     const f = this.cfg.formations;
     const side = r.next() < 0.5 ? 1 : -1;
     const y0 = r.range(-2, 2);
-    this.spawnEnemy(field, "drone", side * f.flank, y0, z, r);
-    this.spawnEnemy(field, "drone", -side * f.flank, -y0, z + f.flankDz, r);
+    this.spawnEnemy(field, "drone", side * f.flank, y0, z, r, sc);
+    this.spawnEnemy(field, "drone", -side * f.flank, -y0, z + f.flankDz, r, sc);
   }
   /** I13 safe-spawn: push (x, y) away from the nearest intruder until no
    * live field item is within safeSpawn.minU u of (x, y, z). Each pass pushes
@@ -113,8 +114,11 @@ export class EnemySystem {
     }
     return { x, y };
   }
-  /** Push one enemy into the field at a fixed spot (tests craft with this). */
-  spawnEnemy(field, type, x, y, z, r) {
+  /** Push one enemy into the field at a fixed spot (tests craft with this).
+   * I14: sc = sector difficulty scale - multiplies hp and speed only, from the
+   * SAME RNG draws (positions/counts unchanged; sc = 1 default keeps the
+   * 6-arg test calls byte-identical in behavior). */
+  spawnEnemy(field, type, x, y, z, r, sc = 1) {
     const e = this.cfg[type];
     if (field.items.length >= this.world.hardCap) return null;
     const p = this.safePos(field, x, y, z, r); // I13: nudge to a clear spot (never blocks)
@@ -123,9 +127,9 @@ export class EnemySystem {
     const o = {
       id, kind: "enemy", type, size: null,
       x, y, z,
-      vx: 0, vy: 0, vz: -r.range(e.speed[0], e.speed[1]),
+      vx: 0, vy: 0, vz: -r.range(e.speed[0] * sc, e.speed[1] * sc), // I14: sector-scaled speed
       radius: e.radius,
-      hp: e.hp,
+      hp: Math.max(1, Math.round(e.hp * sc)), // I14: sector-scaled hp (min 1)
       dead: false,
       frag: false,
       rot: 0, spin: 0, variant: 0,
@@ -135,6 +139,19 @@ export class EnemySystem {
     };
     field.items.push(o);
     return o;
+  }
+  /**
+   * I14: an enemy ramming the ship costs 1 player hp (hostile contact hurts;
+   * asteroid ram stays the designed FREE shatter - rocks are neutral). The
+   * caller (main.js) enforces one hit per frame by breaking after the first
+   * enemy ram in the frame's hit list.
+   * @returns {boolean} this.over (true once hp reaches 0; sticky)
+   */
+  ramDamage() {
+    if (this.over) return this.over;
+    this.hp--;
+    if (this.hp <= 0) { this.hp = 0; this.over = true; }
+    return this.over;
   }
   /**
    * Advance the enemies. Call AFTER field.step (enemies sit at this frame's
@@ -167,8 +184,15 @@ export class EnemySystem {
           const dist = Math.hypot(dx, dy, dz);
           if (o.fireCd <= 0 && dz > 4 && dz < c.drone.range && dist < c.drone.range && this.bullets.length < c.bullet.max) {
             o.fireCd = c.drone.fireEvery;
-            // single-iteration linear lead: aim at where the ship will be
-            const t = dist / c.bullet.speed;
+            // single-iteration linear lead: aim at where the ship will be.
+            // I14: radial-aware closing time - the ship recedes (or approaches)
+            // along the line of sight, so flight time = dist / (bulletSpeed -
+            // radial) not dist / bulletSpeed. The old form aimed 16 u short on
+            // a 56 u receding target (measured: second shots expired 3-5 u off);
+            // the guard handles a ship outrunning the bullet (boost + lateral).
+            const radial = (ship.vx * dx + ship.vy * dy + ship.vz * dz) / (dist || 1);
+            const closing = c.bullet.speed - radial;
+            const t = dist / (closing > 4 ? closing : c.bullet.speed);
             const tx = ship.x + ship.vx * t - o.x;
             const ty = ship.y + ship.vy * t - o.y;
             const tz = ship.z + ship.vz * t - o.z;

@@ -168,7 +168,9 @@ export class AsteroidField {
         o.dead = true;
         if (o.kind === "asteroid") this.fragment(o);
         hits.push({ item: o, kind: o.kind });
-      } else if (o.z < ship.z - c.cullBehind) {
+      } else if (o.z < ship.z - (o.kind === "enemy" ? Math.max(c.cullBehind, c.enemyCullBehind || c.cullBehind) : c.cullBehind)) {
+        // I14: enemy items use the longer enemyCullBehind (doc 6 fire arc);
+        // everything else pools at cullBehind (doc 8.2).
         o.dead = true; // safely behind: recycle
       }
     }

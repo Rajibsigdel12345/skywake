@@ -209,3 +209,54 @@ test("I13: every spawned enemy is >= safeSpawn.minU from any entity at spawn tim
   }
   assert.ok(spawns >= 5, "spawned enough to make this meaningful: " + spawns);
 });
+
+// ---------------------------------------------------------------------------
+// I14: per-sector difficulty scaling (doc 9: difficulty scaling)
+// ---------------------------------------------------------------------------
+
+test("I14: the sector diff table is exact, strictly increasing, 1.0 -> 1.6", () => {
+  const diffs = enc.sectors.map((s) => s.diff);
+  assert.deepEqual(diffs, [1.0, 1.15, 1.3, 1.45, 1.6]);
+  for (let i = 1; i < diffs.length; i++) assert.ok(diffs[i] > diffs[i - 1], "strictly increasing");
+});
+
+test("I14: budgetFor carries the sector diff per segment (sector 0 = 1.0 keeps all existing pins)", () => {
+  assert.equal(budgetFor(123, enc, 0).diff, 1.0);   // win 0 -> sector 0
+  assert.equal(budgetFor(123, enc, 23).diff, 1.0);  // last sector-0 segment (win 7)
+  assert.equal(budgetFor(123, enc, 24).diff, 1.15); // win 8 -> sector 1
+  assert.equal(budgetFor(123, enc, 60).diff, 1.3);  // win 20 -> sector 2
+  assert.equal(budgetFor(123, enc, 90).diff, 1.45); // win 30 -> sector 3
+  assert.equal(budgetFor(123, enc, 120).diff, 1.6); // win 40 -> sector 4
+});
+
+test("I14: spawnEnemy scales hp and speed by the sector diff (same RNG draws, min hp 1)", () => {
+  const e = new EnemySystem(); e.reset(13);
+  const f = new AsteroidField(); f.reset(13);
+  const d = e.spawnEnemy(f, "drone", 0, 0, 300, new RNG(50), 1.6);
+  assert.equal(d.hp, 3, "drone hp 2 x 1.6 -> round 3");
+  assert.ok(Math.abs(d.vz) >= 16 && Math.abs(d.vz) <= 22.4, "drone |vz| in [10,14] x 1.6: " + Math.abs(d.vz));
+  const st = e.spawnEnemy(f, "stinger", 1, 0, 400, new RNG(52), 1.6);
+  assert.equal(st.hp, 2, "stinger hp 1 x 1.6 -> round 2");
+  assert.ok(Math.abs(st.vz) >= 28.8 && Math.abs(st.vz) <= 41.6, "stinger |vz| in [18,26] x 1.6: " + Math.abs(st.vz));
+  // default sc = 1 stays identical to the pre-I14 behavior
+  const d0 = e.spawnEnemy(f, "drone", 0, 0, 500, new RNG(53));
+  assert.equal(d0.hp, 2, "unscaled drone hp");
+  assert.ok(Math.abs(d0.vz) >= 10 && Math.abs(d0.vz) <= 14, "unscaled |vz|: " + Math.abs(d0.vz));
+});
+
+test("I14: the natural wiring scales sector-1 spawns (seed 1, k 25 ambush flank pair, measured)", () => {
+  const f = new AsteroidField(); f.reset(1);
+  const e = new EnemySystem(); e.reset(1);
+  e.spawnSegment(25, f);
+  const drones = f.items.filter((o) => o.kind === "enemy" && o.type === "drone");
+  assert.equal(drones.length, 2, "the flank pair");
+  for (const d of drones) {
+    assert.equal(d.hp, 2, "drone hp 2 x 1.15 -> round 2");
+    assert.ok(Math.abs(d.vz) >= 11.5 && Math.abs(d.vz) <= 16.1, "|vz| in [10,14] x 1.15: " + Math.abs(d.vz));
+  }
+  // measured WITH probe (I14 post-wiring): -12.648 / -14.810
+  // (pre-wiring -10.999 / -12.878 x 1.15 - same RNG draws, scaled band)
+  const a = Math.abs(drones[0].vz), b = Math.abs(drones[1].vz);
+  assert.ok(Math.abs(a - 12.648) < 0.01 && Math.abs(b - 14.810) < 0.01,
+    "exact pin: " + a.toFixed(3) + " / " + b.toFixed(3));
+});

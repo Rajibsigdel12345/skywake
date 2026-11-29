@@ -59,7 +59,7 @@ test("I10: a drone's aimed shot converges on a static ship", () => {
   const s = setup(7);
   const ship = shipAt(0, 0, 0, 0, 0, 0);
   // just behind the ship (the firing geometry: the ship is ahead). The drone
-  // must be within behindCull (12) of the ship or the shot is culled at birth.
+  // must be within behindCull (60) of the ship or the shot is culled in flight.
   const d = s.enemies.spawnEnemy(s.field, "drone", 2, 2, -11, new RNG(9));
   d.fireCd = 0;
   let frames = -1;
@@ -74,8 +74,8 @@ test("I10: a drone's aimed shot converges on a static ship", () => {
 test("I10: three direct hits end the run (hp 0, over sticky)", () => {
   const s = setup(8);
   const ship = shipAt(0, 0, 0, 0, 0, 0);
-  // all three within behindCull (12) behind the ship or their shots are
-  // culled at birth
+  // all three within behindCull (60) behind the ship or their shots are
+  // culled in flight
   const spots = [[0, 0, -6], [1, 0, -9], [0, 1, -11]];
   for (let i = 0; i < 3; i++) {
     const d = s.enemies.spawnEnemy(s.field, "drone", spots[i][0], spots[i][1], spots[i][2], new RNG(20 + i));
@@ -126,8 +126,10 @@ test("I10: a stinger weaves laterally (vx sign changes)", () => {
 });
 
 test("I10: twin same-seed runs with enemies + enemy fire are frame-identical", () => {
-  // seed 777 measured: max 2 concurrent enemies, 1 live enemy bullet,
-  // 2 ship hits, no game over - the run exercises spawn/weave/fire/hit.
+  // seed 777 measured (I14 re-pin): max 8 concurrent enemies, 2 live enemy
+  // bullets, 3 ship hits, game over @ frame 1584 (26.4 s, hp 0) - the I14 fire
+  // arc (radial lead + enemyCullBehind 60) doubled the second shots; the pin is
+  // determinism (both runs identical), not the outcome.
   const run = (seed) => {
     const field = new AsteroidField();
     field.reset(seed);
@@ -162,4 +164,56 @@ test("I10: twin same-seed runs with enemies + enemy fire are frame-identical", (
   assert.equal(a.over, b.over, "over identical");
   assert.ok(a.maxE >= 2, "run had concurrent enemies: " + a.maxE);
   assert.ok(a.maxEb >= 1, "run had live enemy bullets: " + a.maxEb);
+});
+
+// ---------------------------------------------------------------------------
+// I14: enemy-fire arc (radial lead + cull pair), enemy ram, sector scaling
+// ---------------------------------------------------------------------------
+
+test("I14: a shot born 56 u behind the ship hits a cruising ship (radial lead + cull pair)", () => {
+  // The doc-6 fire arc: after the ship passes, the drone keeps its cadence
+  // (enemyCullBehind 60) and fires from ~56 u behind. The radial-aware lead
+  // uses closing time dist / (bulletSpeed - radial); the old flat dist/speed
+  // aimed ~16 u short on a 56 u receding target (measured: 2nd shots expired).
+  const s = setup(7);
+  const ship = shipAt(0, 0, 0, 0, 0, CONFIG.flight.forwardSpeed);
+  const d = s.enemies.spawnEnemy(s.field, "drone", 0, 0, -56, new RNG(9));
+  d.fireCd = 0; // fire immediately at the 56 u birth
+  let frames = -1;
+  for (let f = 0; f < 400; f++) {
+    ship.z += CONFIG.flight.forwardSpeed * DT;
+    s.field.step(DT, ship);
+    const ev = s.enemies.step(DT, ship, s.field);
+    if (ev.hits > 0) { frames = f + 1; break; }
+  }
+  // measured WITH probe: frame 164 (56 u at closing 34-14 = 20 u/s -> 168 f)
+  assert.ok(frames >= 90, "real flight time (not an instant hit): " + frames);
+  assert.ok(frames <= 180, "hit within 3 s of the 56 u birth: " + frames);
+  assert.equal(s.enemies.hp, CONFIG.enemies.playerHp - 1, "the ship took exactly 1 hit");
+  assert.ok(!s.field.items.some((o) => o.id === d.id), "the drone is culled at enemyCullBehind 60 (its bullet is independent)");
+});
+
+test("I14: ramDamage - 3 -> 2 -> 1 -> 0 with sticky over (enemy ram = 1 hp)", () => {
+  const e = new EnemySystem();
+  assert.equal(e.hp, 3);
+  assert.equal(e.ramDamage(), false);
+  assert.equal(e.hp, 2);
+  assert.equal(e.ramDamage(), false);
+  assert.equal(e.hp, 1);
+  assert.equal(e.ramDamage(), true); // third hit: game over
+  assert.equal(e.hp, 0);
+  assert.ok(e.over);
+  assert.equal(e.ramDamage(), true); // sticky
+  assert.equal(e.hp, 0, "hp stays 0");
+});
+
+test("I14: an enemy ramming the ship reports kind 'enemy' and dies (field.step path)", () => {
+  const s = setup(11);
+  const ship = shipAt(0, 0, 500, 0, 0, CONFIG.flight.forwardSpeed);
+  const d = s.enemies.spawnEnemy(s.field, "drone", 0, 0, 500, new RNG(12));
+  const hits = s.field.step(DT, ship);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].kind, "enemy");
+  assert.ok(d.dead, "the enemy is destroyed on ram");
+  assert.ok(!s.field.items.some((o) => o.id === d.id), "removed from the field");
 });

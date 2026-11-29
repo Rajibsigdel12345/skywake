@@ -471,6 +471,7 @@ function frame() {
     });
     const hits = field.step(dt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
     if (hits.length) flashOp = 1;
+    for (const h of hits) if (h.kind === "enemy") { enemies.ramDamage(); break; } // I14: hostile contact costs 1 hp (one per frame); asteroid rams stay free
     const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius };
     tg = targeting.step(dt, combatShip, field, { lock: lockHeld });
     const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space"), aim: tg.aim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });

@@ -34,6 +34,7 @@ export const CONFIG = Object.freeze({
     segmentLen: 60,     // z length of one generation segment
     horizon: 140,       // how far ahead the next segment end must be to materialize
     cullBehind: 24,     // remove once safely behind the ship (doc 8.2 pooling)
+    enemyCullBehind: 60, // I14: enemies linger further behind so a drone keeps its doc-6 fire arc (range 95 / fireEvery 2.0 -> a second shot ~56 u behind, ~2 shots per pass); other items keep cullBehind
     segPad: 8,          // z padding inside a segment (hazards never at the seam)
     lateral: { halfW: 13, halfH: 8 }, // spawning flight volume
     asteroids: [6, 10], // asteroids per segment
@@ -63,12 +64,14 @@ export const CONFIG = Object.freeze({
     firstWins: 2,      // opening stretch: plain corridors
     firstType: "formation",// the first post-intro window is ALWAYS this (first enemy contact ~seg 6, guaranteed for every seed)
     breather: { after: ["formation", "ambush"], type: "corridor" }, // I13: a heavy window is never followed by another heavy window (guaranteed breather)
-    sectors: [         // doc 5.1 - cumulative window counts, clamped at last
-      { name: "Outer Asteroid Belt",     wins: 8,  types: { corridor: 3, rockfield: 3, cometstorm: 1, formation: 3, ambush: 0 } },
-      { name: "Comet Graveyard",         wins: 10, types: { corridor: 1, rockfield: 2, cometstorm: 3, formation: 3, ambush: 2 } },
-      { name: "Abandoned Frontier",      wins: 10, types: { corridor: 1, rockfield: 2, cometstorm: 2, formation: 3, ambush: 3 } },
-      { name: "Enemy-Controlled Territory", wins: 10, types: { corridor: 1, rockfield: 1, cometstorm: 2, formation: 4, ambush: 4 } },
-      { name: "Mothership Territory",    wins: 10, types: { corridor: 1, rockfield: 1, cometstorm: 2, formation: 4, ambush: 4 } },
+    sectors: [         // doc 5.1 - cumulative window counts, clamped at last;
+      // I14: per-sector difficulty scale (doc 9 step: difficulty scaling) - the
+      // enemy spawner multiplies enemy hp and speed by diff (1.0 -> 1.6).
+      { name: "Outer Asteroid Belt",     wins: 8,  diff: 1.0,  types: { corridor: 3, rockfield: 3, cometstorm: 1, formation: 3, ambush: 0 } },
+      { name: "Comet Graveyard",         wins: 10, diff: 1.15, types: { corridor: 1, rockfield: 2, cometstorm: 3, formation: 3, ambush: 2 } },
+      { name: "Abandoned Frontier",      wins: 10, diff: 1.3,  types: { corridor: 1, rockfield: 2, cometstorm: 2, formation: 3, ambush: 3 } },
+      { name: "Enemy-Controlled Territory", wins: 10, diff: 1.45, types: { corridor: 1, rockfield: 1, cometstorm: 2, formation: 4, ambush: 4 } },
+      { name: "Mothership Territory",    wins: 10, diff: 1.6,  types: { corridor: 1, rockfield: 1, cometstorm: 2, formation: 4, ambush: 4 } },
     ],
     // doc 5.2 templates -> per-segment content: rocks/comets are multipliers
     // on the world base values; drone/stinger are per-segment spawn chances.
@@ -150,7 +153,7 @@ export const CONFIG = Object.freeze({
       life: 5.0,
       max: 24,
       aheadCull: 320,   // >= speed*life (170): life is the primary cull
-      behindCull: 12,
+      behindCull: 60,   // I14: was 12 (measured no-op in natural flow - the field cullBehind 24 removed the drone before its second shot; the real lever is world.enemyCullBehind, and this must cover the ~56 u second-shot birth)
     },
     safeSpawn: { minU: 14, tries: 4 }, // I13: no field entity within minU u of a fresh spawn; RNG-offset up to tries times, never blocks
     formations: { // I13: spatial placement in formation/ambush windows (u; z+ = further ahead of the ship)
