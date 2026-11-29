@@ -247,6 +247,7 @@ assets.onAsset((name, entry) => {
   else if (name === "drone") setEnemyGLB("drone", entry.object);
   else if (name === "stinger") setEnemyGLB("stinger", entry.object);
   else if (name === "seeker") setEnemyGLB("seeker", entry.object); // I19 (assets/seeker.glb pending - procedural stand-in until a Blender art iteration)
+  else if (name === "flyer") setEnemyGLB("flyer", entry.object); // I20 (assets/flyer.glb pending - procedural stand-in until a Blender art iteration)
   else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
@@ -319,6 +320,8 @@ const droneMat = new THREE.MeshStandardMaterial({ color: 0x5a7089, roughness: 0.
 const stingerBodyMat = new THREE.MeshStandardMaterial({ color: 0x54688a, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x22344d, emissiveIntensity: 0.35 });
 const stingerCoreMat = new THREE.MeshStandardMaterial({ color: 0x16324a, roughness: 0.35, metalness: 0.4, vertexColors: true, emissive: 0x37d5ff, emissiveIntensity: 1.4 });
 const seekerMat = new THREE.MeshStandardMaterial({ color: 0x7a4a55, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0xff5533, emissiveIntensity: 0.8 }); // I19: hot orange-red intercept signature
+const flyerMat = new THREE.MeshStandardMaterial({ color: 0x3f6a5a, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x33ff99, emissiveIntensity: 0.7 }); // I20: green strafe-fighter signature
+const flyerTeleMat = flyerMat.clone(); flyerTeleMat.emissiveIntensity = 2.2; // I20: aim-tele pulse (per-mesh swap, no allocation)
 
 function enemyProtoGeo(kind) {
   // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
@@ -326,11 +329,12 @@ function enemyProtoGeo(kind) {
   const geo = new THREE.OctahedronGeometry(1, 0);
   if (kind === "drone") geo.scale(1.6, 0.85, 0.85);
   else if (kind === "seeker") geo.scale(2.0, 0.9, 0.7); // I19: broad delta dart (distinct from the flat stinger)
+  else if (kind === "flyer") geo.scale(1.7, 1.3, 0.6); // I20: low-slung wide strafe fighter (broad wings, flat fuselage)
   else geo.scale(2.3, 0.55, 0.55);
   unitSphereGeo(geo);
   return geo;
 }
-const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker") };
+const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer") }; // I20
 
 function makeGroupPool(key, count, mat) {
   const meshes = [];
@@ -348,6 +352,7 @@ function makeGroupPool(key, count, mat) {
 makeGroupPool("drone", 12, droneMat);
 makeGroupPool("stinger", 12, stingerBodyMat);
 makeGroupPool("seeker", 12, seekerMat); // I19
+makeGroupPool("flyer", 10, flyerMat); // I20
 
 function setEnemyGLB(kind, object) {
   object.traverse((n) => {
@@ -355,7 +360,7 @@ function setEnemyGLB(kind, object) {
     ensureWhiteColors(n.geometry);
     const nm = n.name || "";
     if (kind === "stinger" && nm.indexOf("Core") !== -1) n.material = stingerCoreMat;
-    else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : stingerBodyMat; // I19
+    else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : kind === "flyer" ? flyerMat : stingerBodyMat; // I20
   });
   const wrap = new THREE.Group();
   wrap.add(object);
@@ -613,6 +618,10 @@ function frame() {
       tmpDir.set(o.vx, o.vy, o.vz);
       if (tmpDir.lengthSq() > 1e-9) m.quaternion.setFromUnitVectors(X_AXIS, tmpDir.normalize());
       else m.quaternion.identity();
+      if (o.type === "flyer") { // I20: the aim-tele burns bright (0.5 s aim-brake)
+        const tele = o.fly && o.fly.st === 1 && o.fly.teleT > 0;
+        m.traverse((n) => { if (n.isMesh && (n.material === flyerMat || n.material === flyerTeleMat)) n.material = tele ? flyerTeleMat : flyerMat; });
+      }
     } else {
       m.geometry = pickRockGeo(o);
       m.rotation.set(o.rot * 0.7, o.rot, 0);

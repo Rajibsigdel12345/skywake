@@ -78,6 +78,16 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    // I20: the Flyer (doc 6: "performs strafing attacks") - formation/ambush
+    // windows from sector 2 on (flyerSector), drawn AFTER the seeker draw:
+    // the drone/stinger/seeker RNG stream is untouched; below the gate the
+    // draw is skipped entirely (byte-identical, the Phase 4 + I19 pins stand).
+    if (b.flyer > 0 && b.sector >= c.flyerSector && r.chance(b.flyer)) {
+      this.spawnEnemy(field, "flyer",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -146,7 +156,8 @@ export class EnemySystem {
       rot: 0, spin: 0, variant: 0,
       fireCd: type === "drone" ? e.fireEvery : 0,
       weavePhase: r.next() * Math.PI * 2,
-      spd: type === "seeker" ? -vz : 0, // I19: the seeker's constant approach magnitude
+      spd: type === "seeker" || type === "flyer" ? -vz : 0, // I19: the seeker's approach magnitude (I20: the flyer's)
+      fly: type === "flyer" ? { st: 0, dir: 0, passes: 0, shot: false, teleT: 0 } : null, // I20: strafe state machine
       rng: new RNG(segmentSeed(this.seed, id)),
     };
     field.items.push(o);
@@ -221,6 +232,60 @@ export class EnemySystem {
               const k = dvl > cap ? cap / dvl : 1;
               o.vx += dvx * k; o.vy += dvy * k; o.vz += dvz * k;
             }
+          }
+        } else if (o.type === "flyer") {
+          // I20: the Flyer (doc 6: "performs strafing attacks"). State machine:
+          // 0 = entry (straight, telegraphed cruise), 1 = strafe (hold standoff
+          // band + lateral crosses, one telegraphed bolt per band entry),
+          // 2 = exit (fly away behind; the field culls at enemyCullBehind).
+          const e = c.flyer, f = o.fly;
+          const gap = o.z - ship.z;
+          if (f.st === 0 && gap <= e.hold.max) { f.st = 1; f.dir = o.x >= 0 ? -1 : 1; }
+          if (f.st === 1) {
+            // z: hold the standoff band (Warden idiom: proportional pull/push, capped)
+            const center = (e.hold.min + e.hold.max) / 2;
+            const pull = Math.max(-e.holdCap, Math.min(e.holdCap, (gap - center) * e.holdGain));
+            o.vz = ship.vz - pull; // I20 fix: corrective feedback (Warden idiom) - too far ahead slows, too close pushes
+            // lateral: strafe; aim-brake + telegraph + one bolt per band entry
+            const inBand = Math.abs(o.x) < e.fireBand;
+            if (inBand && !f.shot) {
+              if (f.teleT <= 0) f.teleT = e.tele; // enter the band: begin the aim-tele
+              else {
+                f.teleT -= dt;
+                if (f.teleT <= 0) { // tele elapsed: fire, once per crossing
+                  f.teleT = 0;
+                  f.shot = true;
+                  const dx = ship.x - o.x, dy = ship.y - o.y, dz = ship.z - o.z;
+                  const dist = Math.hypot(dx, dy, dz);
+                  if (dist > 1 && this.bullets.length < c.bullet.max) {
+                    // radial-aware linear lead (the drone-fire form)
+                    const radial = (ship.vx * dx + ship.vy * dy + ship.vz * dz) / (dist || 1);
+                    const closing = c.bullet.speed - radial;
+                    const t = dist / (closing > 4 ? closing : c.bullet.speed);
+                    const tx = ship.x + ship.vx * t - o.x;
+                    const ty = ship.y + ship.vy * t - o.y;
+                    const tz = ship.z + ship.vz * t - o.z;
+                    const d2 = Math.hypot(tx, ty, tz) || 1;
+                    const sp = c.bullet.speed / d2;
+                    this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: tx * sp, vy: ty * sp, vz: tz * sp, life: c.bullet.life });
+                  }
+                }
+              }
+              o.vx = f.dir * e.strafe * e.brake; // aim-brake while aiming
+            } else {
+              o.vx = f.dir * e.strafe;
+              if (!inBand) f.shot = false; // rearm on leaving the band
+            }
+            o.vy = 0;
+            // edge flip: one pass per edge-to-edge cross; exit after e.passes
+            const edge = this.world.lateral.halfW - 1;
+            if ((o.x >= edge && f.dir > 0) || (o.x <= -edge && f.dir < 0)) {
+              f.dir *= -1;
+              f.passes++;
+              if (f.passes >= e.passes) { f.st = 2; o.vz = -(o.spd + 8); }
+            }
+          } else if (f.st === 2) {
+            o.vz = -(o.spd + 8); // keep flying away; the field culls it behind
           }
         } else {
           o.vx = 0;

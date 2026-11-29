@@ -68,7 +68,7 @@ export function encounterFor(seed, enc, winIdx) {
  * window's type is constant across the window's segments, so a run reads
  * as distinct encounter "movements", not noise.
  * @returns {{type:string, sector:number, winIdx:number, winSeg:number,
- *            rocks:number, comets:number, drone:number, stinger:number,
+ *            rocks:number, comets:number, drone:number, stinger:number, seeker:number, flyer:number,
  *            diff:number}}
  */
 export function budgetFor(seed, enc, k) {
@@ -77,7 +77,7 @@ export function budgetFor(seed, enc, k) {
   const b = enc.budget[e.type];
   return {
     type: e.type, sector: e.sector, winIdx, winSeg: k - winIdx * enc.winSegs,
-    rocks: b.rocks, comets: b.comets, drone: b.drone, stinger: b.stinger, seeker: b.seeker, // I19
+    rocks: b.rocks, comets: b.comets, drone: b.drone, stinger: b.stinger, seeker: b.seeker, flyer: b.flyer, // I19 + I20
     diff: enc.sectors[e.sector].diff, // I14: sector difficulty scale (1.0 -> 1.6)
   };
 }
