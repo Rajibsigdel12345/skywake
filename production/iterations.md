@@ -114,3 +114,24 @@ free; 0 leftover smoke chrome processes.
   Next: I5 = Phase 2 close - gate-check per void_runner_redesign.md section 9 Phase 2 exit criteria + the
 AGENTS.md phase gates; write production/phase2-report.md; then Phase 3 (hybrid combat vertical slice;
 weapons/shooting is the Phase 3 entry per the I1 audit verdicts in production/phase0-audit.md).
+> ## I5 - Phase 2 close (2026-11-29)
+
+  Goal: close Phase 2 (void_runner_redesign.md section 9) - gate-check the exit criteria + the AGENTS.md
+quality bar, and write the doc-section-13 phase report.
+
+  Changed:
+  - production/phase2-report.md (NEW 5,024 B): the section-13 report - changed / reused / replaced,
+tests, performance, known bugs and risks, exit criteria verdicts (all four MET with the test evidence
+named), and the Phase 3 dependency list.
+
+  Verify WITH MEASUREMENT: docs-only iteration; npm test re-run 41/41 PASS; npm run build re-measured
+EXACT byte-identical 6,593,161 B / 76 files (vendor pins EXACT); no code touched, no smoke needed
+(no rendering change). Phase 2 exit criteria per section 9: obstacles spawn predictably (MET,
+twin-seed frame-identity + index-order materialization tests), collisions fair (MET, 40 u
+first-visibility invariant, frag exemption recorded in I3), fragments correct (MET, child-class +
+determinism tests), streaming bounded (MET, cull line + hard cap tests). Phase 2 CLOSED.
+
+  Next: Phase 3 = hybrid combat (vertical-slice gate, doc section 12) - forward twin-cannon primaries
+first, then forward-cone assisted targeting (distance + threat + alignment + occlusion + lock score),
+RMB lock-on, homing missiles; Combat/ subsystem is NEW, targeting space is the camera-independent
+forward half-space (doc section 3); asteroid damage/destruction extends the I3 ram-fragmentation path.
