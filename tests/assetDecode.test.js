@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -165,7 +165,7 @@ test("I4: comet ion gradient - warm verts 1058 / cool verts 152 EXACT", () => {
   assert.equal(d.cool, 152);
 });
 
-test("I4: all eight GLBs - EXT_meshopt_compression + byte caps", () => {
+test("I21: all ten GLBs - EXT_meshopt_compression + byte caps", () => {
   const caps = {
     "ship.glb": 1890000,
     "asteroid_L.glb": 250000,
@@ -175,10 +175,38 @@ test("I4: all eight GLBs - EXT_meshopt_compression + byte caps", () => {
     "asteroid_S.glb": 40000,
     "asteroid_S_B.glb": 40000,
     "asteroid_comet.glb": 50500,
+    "seeker.glb": 80000,
+    "flyer.glb": 70000,
   };
   const d = all();
   for (const f of FILES) {
     assert.ok(d[f].required.includes("EXT_meshopt_compression"), f + " not meshopt-compressed");
     assert.ok(d[f].bytes <= caps[f], f + " over byte cap: " + d[f].bytes);
   }
+});
+test("I21: seeker GLB - 3 flat identity nodes + per-prim tris EXACT (2,152 total) + +X-forward contract", () => {
+  const d = all()["seeker.glb"];
+  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Seeker_Engine", "VR_Seeker_Hull", "VR_Seeker_Wing"].sort());
+  const p = byName(d);
+  assert.equal(p["VR_Seeker_Hull"].tris, 884);
+  assert.equal(p["VR_Seeker_Wing"].tris, 912);
+  assert.equal(p["VR_Seeker_Engine"].tris, 356);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2152);
+  assert.ok(Math.abs(p["VR_Seeker_Hull"].xspan - 2.32) / 2.32 < 0.02, "seeker hull xspan drift (forward contract)");
+  assert.ok(Math.abs(p["VR_Seeker_Wing"].zspan - 2.67) / 2.67 < 0.02, "seeker wing span drift");
+  assert.equal(p["VR_Seeker_Hull"].color, true);
+  assert.equal(p["VR_Seeker_Wing"].color, true);
+  assert.equal(p["VR_Seeker_Engine"].color, true);
+});
+
+test("I21: flyer GLB - 2 nodes + tris EXACT (3,594 total) + body xspan 2.55 (+/-2%) + COLOR_0", () => {
+  const d = all()["flyer.glb"];
+  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Flyer_Body", "VR_Flyer_Dome"].sort());
+  const p = byName(d);
+  assert.equal(p["VR_Flyer_Body"].tris, 3164);
+  assert.equal(p["VR_Flyer_Dome"].tris, 430);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 3594);
+  assert.ok(Math.abs(p["VR_Flyer_Body"].xspan - 2.55) / 2.55 < 0.02, "flyer body xspan drift");
+  assert.equal(p["VR_Flyer_Body"].color, true);
+  assert.equal(p["VR_Flyer_Dome"].color, true);
 });
