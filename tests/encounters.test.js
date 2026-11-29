@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG } from "../src/core/config.js";
-import { budgetFor, sectorOf, encounterFor } from "../src/core/encounters.js";
+import { budgetFor, sectorOf, encounterFor, windowInfo } from "../src/core/encounters.js";
 import { AsteroidField } from "../src/core/asteroidField.js";
 import { EnemySystem } from "../src/core/enemies.js";
 import { RNG } from "../src/core/rng.js";
@@ -259,4 +259,44 @@ test("I14: the natural wiring scales sector-1 spawns (seed 1, k 25 ambush flank 
   const a = Math.abs(drones[0].vz), b = Math.abs(drones[1].vz);
   assert.ok(Math.abs(a - 12.648) < 0.01 && Math.abs(b - 14.810) < 0.01,
     "exact pin: " + a.toFixed(3) + " / " + b.toFixed(3));
+});
+
+// ---------- I15: windowInfo HUD readout ----------
+test("I15: windowInfo returns sector name + type matching encounterFor (all sector edges)", () => {
+  const enc = CONFIG.encounters, seed = 42;
+  const edges = [0, 7, 8, 17, 18, 27, 28, 37, 38, 47];
+  for (const w of edges) {
+    const e = encounterFor(seed, enc, w);
+    const wi = windowInfo(seed, enc, w);
+    assert.equal(wi.type, e.type);
+    assert.equal(wi.sector, e.sector);
+    assert.equal(wi.winIdx, w);
+    assert.equal(wi.sectorName, enc.sectors[e.sector].name);
+  }
+});
+test("I15: sector boundary at windows 8/18/28/38 flips the sector name", () => {
+  const enc = CONFIG.encounters, seed = 7;
+  const names = enc.sectors.map((s) => s.name);
+  assert.equal(windowInfo(seed, enc, 7).sectorName, names[0]);
+  assert.equal(windowInfo(seed, enc, 8).sectorName, names[1]);
+  assert.equal(windowInfo(seed, enc, 17).sectorName, names[1]);
+  assert.equal(windowInfo(seed, enc, 18).sectorName, names[2]);
+  assert.equal(windowInfo(seed, enc, 27).sectorName, names[2]);
+  assert.equal(windowInfo(seed, enc, 28).sectorName, names[3]);
+  assert.equal(windowInfo(seed, enc, 37).sectorName, names[3]);
+  assert.equal(windowInfo(seed, enc, 38).sectorName, names[4]);
+});
+test("I15: windowInfo is deterministic for a given seed (twin calls equal)", () => {
+  const enc = CONFIG.encounters;
+  for (const w of [0, 3, 12, 25, 41]) {
+    assert.deepEqual(windowInfo(99, enc, w), windowInfo(99, enc, w));
+  }
+});
+test("I15: winIdx-from-z mapping (floor(z/segmentLen)/winSegs) matches budgetFor.winIdx", () => {
+  const enc = CONFIG.encounters, sl = CONFIG.world.segmentLen;
+  for (const z of [0, 59.9, 60, 179.9, 180, 1439.9, 1440]) {
+    const k = Math.floor(z / sl);
+    const w = Math.floor(k / enc.winSegs);
+    assert.equal(budgetFor(5, enc, k).winIdx, w);
+  }
 });

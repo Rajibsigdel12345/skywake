@@ -81,3 +81,14 @@ export function budgetFor(seed, enc, k) {
     diff: enc.sectors[e.sector].diff, // I14: sector difficulty scale (1.0 -> 1.6)
   };
 }
+
+/**
+ * HUD-facing readout for a window (I15): the encounter's type plus the
+ * sector's display name. Pure; the HUD caches per winIdx, so the
+ * per-frame cost is one integer compare.
+ * @returns {{type:string, sector:number, sectorName:string, winIdx:number}}
+ */
+export function windowInfo(seed, enc, winIdx) {
+  const e = encounterFor(seed, enc, winIdx);
+  return { type: e.type, sector: e.sector, winIdx: e.winIdx, sectorName: enc.sectors[e.sector].name };
+}

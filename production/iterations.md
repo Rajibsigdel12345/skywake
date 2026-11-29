@@ -465,3 +465,13 @@ assist indicator.
 > **Build:** 6,612,347 B / 80 files (+467 B / 0, code-only; ceiling 7,400,000); vendor pins EXACT; headless smoke PASS (console 0-0, no NaN; E-count informational - headless page sits in MENU state).
 >
 > **Next:** I15 = HUD readability (sector + encounter name readout in hudTL) -> I16 = Phase 4 close report (model on production/phase3-report.md; exit criteria: encounters are varied, readable, deterministic for a given seed, and fair at the intended difficulty).
+
+## I15 - HUD readability: sector + encounter readout (2026-11-29)
+>
+> **Goal:** Phase 4 step 4 - make the encounter flow READABLE (phase exit criterion "readable"): the player sees at a glance where in the run they are (sector name) and which encounter template they are flying (type).
+>
+> **Changed:** src/core/encounters.js 4,194 B (+windowInfo(seed, enc, winIdx) = encounterFor + sectorName, pure; returns {type, sector, winIdx, sectorName}); src/main.js 27,376 B (hudTL split into wrapper + two rows: row 1 = the existing status line, row 2 = 12px readout; per frame winIdx = floor(floor(z/segmentLen)/winSegs), row 2 recomputed ONLY on window change - one integer compare per frame; R-restart safe: z resets to 0 and windows 0-1 are fixed corridor/sector 0, so even when wNow equals the stale cache the displayed string is identical); tests/encounters.test.js 14,083 B (+4 I15 pins: windowInfo matches encounterFor + sector name at all 10 sector-edge windows; sector name flips exactly at windows 8/18/28/38; twin-call determinism; winIdx-from-z mapping floor(floor(z/segmentLen)/winSegs) == budgetFor.winIdx at 7 z values).
+>
+> **Measured:** 94/94 (90 + 4 new); dist 6,613,007 B / 80 files (+660 B / 0, DOM/CSS-only; ceiling 7,400,000); vendor pins EXACT (three.module A65DE049A7F38B40 / three.core 7AB0784CD2532367 / three.webgpu F549248412C62B9A / three.tsl 7FF9ACF50F006017); headless smoke PASS (console 0-0, no NaN; row 2 at dump = "S1 OUTER ASTEROID BELT · CORRIDOR" = window 0 firstWins corridor in sector 0 - correct by construction; Z=1 informational - the virtual-time harness advances only ~9 sim frames, same convention as I14; sector-boundary correctness is unit-pinned at all four edges, so no long sim needed).
+>
+> **Next:** I16 = Phase 4 close report (model on production/phase3-report.md; exit criteria: encounters are varied, readable, deterministic for a given seed, and fair at the intended difficulty - citing the I12-I15 evidence).

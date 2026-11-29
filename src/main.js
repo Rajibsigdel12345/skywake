@@ -16,6 +16,7 @@ import { AsteroidField } from "./core/asteroidField.js";
 import { Combat } from "./core/combat.js";
 import { Targeting } from "./core/targeting.js";
 import { EnemySystem } from "./core/enemies.js";
+import { windowInfo } from "./core/encounters.js";
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
 
@@ -405,6 +406,11 @@ function el(style) {
   return d;
 }
 const hudTL = el("position:fixed;top:12px;left:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#cfe0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);");
+const hudTL1 = document.createElement("div");
+hudTL.appendChild(hudTL1);
+const hudTL2 = document.createElement("div");
+hudTL2.style.cssText = "font-size:12px;line-height:1.3;letter-spacing:.06em;color:rgba(170,205,255,.8);margin-top:2px;";
+hudTL.appendChild(hudTL2);
 const hudTR = el("position:fixed;top:12px;right:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#8fd0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:right;");
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
 hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  R restart  -  ESC pause";
@@ -418,6 +424,7 @@ const flashEl = document.getElementById("flash");
 const keys = new Set();
 let paused = false;
 let flashOp = 0;
+let hudWin = -1;
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (e.code === "Escape") {
@@ -593,7 +600,13 @@ function frame() {
     flashOp = Math.max(0, flashOp - dt * 1.6);
   }
   goOv.style.display = enemies.over ? "flex" : "none";
-  hudTL.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
+  hudTL1.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
+  const wNow = Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs);
+  if (wNow !== hudWin) {
+    hudWin = wNow;
+    const wi = windowInfo(field.seed, field.enc, wNow);
+    hudTL2.textContent = "S" + (wi.sector + 1) + " " + wi.sectorName.toUpperCase() + " \u00B7 " + wi.type.toUpperCase();
+  }
   let boost = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
   if (tg && tg.locked) boost = "LOCK   " + boost;
   boost = (combat.missileCd > 0 ? "M " + Math.max(0, combat.missileCd).toFixed(1) : "M OK") + "   " + boost;
