@@ -147,6 +147,15 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    // I42: the Sentry (deliberate squad shooter; drawn AFTER the hunter draw - last in
+    // spawnSegment; below the gate the draw is skipped entirely, so the
+    // I19/I20/I24/I26/I28/I40/I41 RNG streams are untouched, byte-identical).
+    if (b.sentry > 0 && b.sector >= c.sentrySector && r.chance(b.sentry)) {
+      this.spawnEnemy(field, "sentry",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -223,6 +232,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
       ph: type === "phantom" ? { st: 0, teleT: 0, fired: false } : null, // I40: cloak FSM (st0 CLOAKED / st1 DECKLOAK / st2 STRIKE / st3 GONE)
       bw: type === "bulwark" ? { tele: 0 } : null, // I40: heavy-bolt telegraph state
       hu: type === "hunter" ? { st: 0, t: 0, charges: e.maxCharges, ax: x, ay: y, az: z - e.anchorGap } : null, // I41: stalker FSM + anchor (post-safePos)
+      sn: type === "sentry" ? (() => { const r2 = new RNG(segmentSeed(this.seed, id + 70001)); return { st: 0, t: 0, held: false, exit: false, ang: r2.next() * Math.PI * 2, strafeDir: r2.next() < 0.5 ? -1 : 1, aim: Math.atan2(y, x), burst: 0, gapT: 0, firedBolts: 0, bursts: 0, age: 0 }; })() : null, // I42: squad-shooter FSM (RNG drawn at spawn, step is RNG-free)
       cloaked: type === "phantom", // I40: true while the cloak FSM says invisible (st0 / st3); targeting.js skips cloaked items
       rng: new RNG(segmentSeed(this.seed, id)),
     };
@@ -606,6 +616,46 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
               else hu.st = 1;
             }
           }
+        } else if (o.type === "sentry") {
+          // I42: the Sentry (deliberate squad shooter). st0 APPROACH (straight, closing)
+          // -> st1 HOLD (lateral orbit strafe + z standoff-band hold) -> st2 CHARGE (plant
+          // feet: vx=vy=0, hold range, barrel locked - the RM-safe cue) -> st3 BURST (3
+          // slow-wide bolts, middle dead-aimed, burstGap cadence) -> st4 COOLDOWN (orbit +
+          // range-hold). Loop st1..st4 up to maxBursts bursts then exit (fly behind; field
+          // culls). maxAge self-destruct. Deterministic: NO RNG in step.
+          const e42 = c.sentry, s42 = o.sn;
+          s42.age += dt;
+          const gap42 = o.z - ship.z; // ahead distance (positive = ahead of the ship)
+          const center42 = (e42.hold.min + e42.hold.max) / 2;
+          const pull42 = Math.max(-e42.holdCap, Math.min(e42.holdCap, (gap42 - center42) * e42.holdGain));
+          const cap42 = e42.strafeOmega * e42.strafeR; // tangential strafe cap (u/s)
+          const orbX42 = ship.x + Math.cos(s42.ang) * e42.strafeR;
+          const orbY42 = ship.y + Math.sin(s42.ang) * e42.strafeR * 0.6;
+          const doOrbit42 = (mul) => { s42.ang += s42.strafeDir * e42.strafeOmega * mul * dt; const cp42 = cap42 * mul; o.vx = Math.max(-cp42, Math.min(cp42, (orbX42 - o.x) * 3.0)); o.vy = Math.max(-cp42, Math.min(cp42, (orbY42 - o.y) * 3.0)); };
+          if (s42.exit) { o.vx = 0; o.vy = 0; o.vz = -(o.spd + 6); } // fly away behind; field culls
+          else if (s42.st === 0) { o.vx = 0; o.vy = 0; if (gap42 <= e42.hold.max) { s42.st = 1; s42.t = 0; s42.held = true; } }
+          else if (s42.st === 1) { o.vz = ship.vz - pull42; doOrbit42(1.0); s42.t += dt; if (s42.t >= e42.holdT) { s42.st = 2; s42.t = e42.tele; } }
+          else if (s42.st === 2) { o.vz = ship.vz - pull42; o.vx = 0; o.vy = 0; s42.t -= dt; if (s42.t <= 0) { s42.st = 3; s42.t = 0; s42.burst = e42.burst; s42.gapT = 0; s42.firedBolts = 0; } }
+          else if (s42.st === 3) {
+            o.vz = ship.vz - pull42; o.vx = 0; o.vy = 0;
+            if (s42.burst > 0 && s42.gapT <= 0) {
+              s42.burst--; s42.gapT = e42.burstGap; s42.firedBolts++;
+              if (this.bullets.length < c.bullet.max) {
+                const i42 = s42.firedBolts; const mid42 = (e42.burst - 1) / 2; const off42 = (i42 - 1 - mid42) * e42.boltSpread;
+                const dx42 = ship.x - o.x, dy42 = ship.y - o.y, dz42 = ship.z - o.z;
+                const dist42 = Math.hypot(dx42, dy42, dz42) || 1;
+                const radial42 = (ship.vx * dx42 + ship.vy * dy42 + ship.vz * dz42) / dist42;
+                const closing42 = e42.boltSpeed - radial42;
+                const t42 = dist42 / (closing42 > 4 ? closing42 : e42.boltSpeed);
+                const bx42 = ship.x + ship.vx * t42 - o.x, by42 = ship.y + ship.vy * t42 - o.y, bz42 = ship.z + ship.vz * t42 - o.z;
+                const L42 = Math.hypot(bx42, by42, bz42) || 1; const ux42 = bx42 / L42, uy42 = by42 / L42; const uz42 = bz42 / L42;
+                const co42 = Math.cos(off42), so42 = Math.sin(off42); const rx42 = ux42 * co42 - uy42 * so42; const ry42 = ux42 * so42 + uy42 * co42;
+                this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: rx42 * e42.boltSpeed, vy: ry42 * e42.boltSpeed, vz: uz42 * e42.boltSpeed, life: c.bullet.life, r: e42.boltRadius });
+              }
+            } else s42.gapT -= dt;
+            if (s42.burst <= 0) { s42.bursts++; if (s42.bursts >= e42.maxBursts) s42.exit = true; else { s42.st = 4; s42.t = e42.fire; } }
+          } else if (s42.st === 4) { o.vz = ship.vz - pull42; doOrbit42(1.0); s42.t -= dt; if (s42.t <= 0) { s42.st = 1; s42.t = 0; } }
+          if (!s42.exit && s42.age >= e42.maxAge) s42.exit = true;
         } else {
           o.vx = 0;
           o.vy = 0;

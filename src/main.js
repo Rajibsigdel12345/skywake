@@ -288,6 +288,7 @@ assets.onAsset((name, entry) => {
   else if (name === "phantom") setEnemyGLB("phantom", entry.object); // I40 (E:/Game I635 remaster: 8,230 t)
   else if (name === "bulwark") setEnemyGLB("bulwark", entry.object); // I40 (E:/Game I616 remaster: 7,408 t)
   else if (name === "hunter") setEnemyGLB("hunter", entry.object); // I41 (E:/Game ST-418 legacy: 3,366 t)
+  else if (name === "sentry") setEnemyGLB("sentry", entry.object); // I42 (E:/Game E68 remaster: 2,934 t)
   else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
@@ -379,6 +380,10 @@ const hunterMat = new THREE.MeshStandardMaterial({ color: 0x9c5a46, roughness: 0
 const hunterCoreMat = new THREE.MeshStandardMaterial({ color: 0x4a2a22, roughness: 0.4, metalness: 0.5, vertexColors: true, emissive: 0xff4a2a, emissiveIntensity: 0.6 }); // I41: dark threat-red core (stinger-core idiom)
 const hunterTeleMat = hunterMat.clone(); hunterTeleMat.emissive = new THREE.Color(0xff4a2a); hunterTeleMat.emissiveIntensity = 2.0; // I41: dash telegraph (readable pause)
 const hunterCoreTeleMat = hunterCoreMat.clone(); hunterCoreTeleMat.emissiveIntensity = 2.4; // I41: core tele
+const sentryMat = new THREE.MeshStandardMaterial({ color: 0x8a8f7a, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0xff9a3d, emissiveIntensity: 0.2 }); // I42: warm-sage squad-shooter signature (legacy palette)
+const sentryBaseMat = new THREE.MeshStandardMaterial({ color: 0x3a3f34, roughness: 0.55, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x1a1a10, emissiveIntensity: 0.3 }); // I42: dark sage spar
+const sentryChargeMat = new THREE.MeshStandardMaterial({ color: 0x4a3a22, roughness: 0.4, metalness: 0.5, vertexColors: true, emissive: 0xff9a3d, emissiveIntensity: 0.5 }); // I42: charge-node glow (idle)
+const sentryChargeTeleMat = sentryChargeMat.clone(); sentryChargeTeleMat.emissiveIntensity = 2.4; // I42: charge/burst tele (the RM-safe cue)
 
 function enemyProtoGeo(kind) {
   // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
@@ -393,11 +398,12 @@ function enemyProtoGeo(kind) {
   else if (kind === "phantom") geo.scale(2.2, 0.7, 0.5); // I40: narrow twin-pod dart (fast, flat, low)
   else if (kind === "bulwark") geo.scale(1.5, 1.5, 1.9); // I40: plated slab (armored wall)
   else if (kind === "hunter") geo.scale(1.9, 1.3, 0.7); // I41: dart w/ tall fins (the GLB breaks the silhouette)
+  else if (kind === "sentry") geo.scale(1.5, 1.0, 1.4); // I42: turret platform (broad base + barrel)
   else geo.scale(2.3, 0.55, 0.55);
   unitSphereGeo(geo);
   return geo;
 }
-const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier"), phantom: enemyProtoGeo("phantom"), bulwark: enemyProtoGeo("bulwark"), hunter: enemyProtoGeo("hunter") }; // I20 + I24 + I26 + I28 + I40 + I41
+const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier"), phantom: enemyProtoGeo("phantom"), bulwark: enemyProtoGeo("bulwark"), hunter: enemyProtoGeo("hunter"), sentry: enemyProtoGeo("sentry") }; // I20 + I24 + I26 + I28 + I40 + I41 + I42
 
 function makeGroupPool(key, count, mat) {
   const meshes = [];
@@ -422,6 +428,7 @@ makeGroupPool("carrier", 8, carrierMat); // I28: tanky convoy escort
 makeGroupPool("phantom", 8, phantomMat); // I40: cloak/ambush dart pool
 makeGroupPool("bulwark", 6, bulwarkMat); // I40: heavy armored enforcer pool
 makeGroupPool("hunter", 6, hunterMat); // I41: recon-stalker pool
+makeGroupPool("sentry", 6, sentryMat); // I42: deliberate squad-shooter pool
 { // I28: shield bubble child (child scale is relative to the group: world radius = shield.radius)
   const bubGeo = new THREE.IcosahedronGeometry(1, 1);
   const bubScale = CONFIG.enemies.carrier.shield.radius / CONFIG.enemies.carrier.radius;
@@ -442,6 +449,9 @@ function setEnemyGLB(kind, object) {
     if (kind === "stinger" && nm.indexOf("Core") !== -1) n.material = stingerCoreMat;
     else if (kind === "bulwark" && nm.indexOf("Core") !== -1) n.material = bulwarkCoreMat;
     else if (kind === "hunter" && nm.indexOf("Core") !== -1) n.material = hunterCoreMat; // I41: Core node
+    else if (kind === "sentry" && nm.indexOf("Charge") !== -1) n.material = sentryChargeMat; // I42: charge-glow node
+    else if (kind === "sentry" && nm.indexOf("Base") !== -1) n.material = sentryBaseMat; // I42: dark sage spar
+    else if (kind === "sentry") n.material = sentryMat; // I42: body (Barrel + Platform)
     else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : kind === "flyer" ? flyerMat : kind === "splitter" ? splitterMat : kind === "artillery" ? artilleryMat : kind === "carrier" ? carrierMat : kind === "phantom" ? phantomMat : kind === "bulwark" ? bulwarkMat : kind === "hunter" ? hunterMat : stingerBodyMat; // I20 + I24 + I26 + I28 + I29 + I40 + I41
   });
   const wrap = new THREE.Group();
@@ -640,7 +650,8 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   get phantoms() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "phantom" && !o.dead) a.push({ st: o.ph.st, cloaked: o.cloaked, fired: o.ph.fired }); return a; },
   get bulwarkTele() { let t = 0, n = 0; for (const o of field.items) if (o.kind === "enemy" && o.type === "bulwark" && !o.dead) { n++; if (o.bw.tele > t) t = o.bw.tele; } return { n, t: Number(t.toFixed(3)) }; },
   get hunters() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "hunter" && !o.dead) a.push({ st: o.hu.st, charges: o.hu.charges, gap: Number((o.hu.az - flight.z).toFixed(1)) }); return { n: a.length, sts: a.map((h) => h.st), tele: a.some((h) => h.st === 2 || h.st === 3) }; }, // I41 smoke probe (debug-only)
-  spawn(type) { const r = new RNG(4040); return enemies.spawnEnemy(field, type, 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : flight.z - 10, r, 1); } }; // I38/I39/I40 smoke probe (debug-only)
+  get sentries() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "sentry" && !o.dead) a.push({ st: o.sn.st, bursts: o.sn.bursts, gap: Number((o.z - flight.z).toFixed(1)) }); return { n: a.length, sts: a.map((s) => s.st), tele: a.some((s) => s.st === 2 || s.st === 3) }; }, // I42 smoke probe (debug-only)
+  spawn(type) { const r = new RNG(4040); return enemies.spawnEnemy(field, type, 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : flight.z - 10, r, 1); } }; // I38/I39/I40 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; });
 let mouseFire = false;
 let lockHeld = false;
@@ -766,6 +777,9 @@ function frame() {
           if (n.material === hunterCoreMat || n.material === hunterCoreTeleMat) n.material = tele ? hunterCoreTeleMat : hunterCoreMat;
           else if (n.material === hunterMat || n.material === hunterTeleMat) n.material = tele ? hunterTeleMat : hunterMat;
         });
+      } else if (o.type === "sentry") { // I42: the charge node burns bright while planted + bursting
+        const tele = o.sn && (o.sn.st === 2 || o.sn.st === 3);
+        m.traverse((n) => { if (!n.isMesh) return; if (n.material === sentryChargeMat || n.material === sentryChargeTeleMat) n.material = tele ? sentryChargeTeleMat : sentryChargeMat; });
       }
     } else {
       m.geometry = pickRockGeo(o);

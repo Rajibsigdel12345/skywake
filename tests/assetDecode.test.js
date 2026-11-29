@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -187,6 +187,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_phantom.glb": 320000, // I40 NEW cap (measured 299,136 B)
     "enemy_bulwark.glb": 200000, // I40 NEW cap (measured 183,852 B)
     "enemy_hunter.glb": 130000, // I41 NEW cap (measured 104,884 B)
+    "enemy_sentry.glb": 100000, // I42 NEW cap (measured 88,660 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -353,4 +354,19 @@ test("I41: hunter GLB - 3 flat identity nodes + per-prim tris EXACT (3,366 total
   assert.equal(p["VR_Hunter_Core"].color, true);
   assert.equal(p["VR_Hunter_Fin"].color, true);
   assert.equal(p["VR_Hunter_Hull"].color, true);
+});
+
+test("I42: sentry v1 GLB - 4 flat identity nodes + per-prim tris EXACT (2,934 total) + COLOR_0", () => {
+  const d = all()["enemy_sentry.glb"];
+  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Sentry_Barrel", "VR_Sentry_Base", "VR_Sentry_Charge", "VR_Sentry_Platform"].sort());
+  const p = byName(d);
+  assert.equal(p["VR_Sentry_Barrel"].tris, 582);
+  assert.equal(p["VR_Sentry_Base"].tris, 324);
+  assert.equal(p["VR_Sentry_Charge"].tris, 256);
+  assert.equal(p["VR_Sentry_Platform"].tris, 1772);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2934);
+  assert.equal(p["VR_Sentry_Barrel"].color, true);
+  assert.equal(p["VR_Sentry_Base"].color, true);
+  assert.equal(p["VR_Sentry_Charge"].color, true);
+  assert.equal(p["VR_Sentry_Platform"].color, true);
 });

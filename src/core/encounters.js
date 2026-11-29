@@ -77,7 +77,7 @@ export function budgetFor(seed, enc, k) {
   const b = enc.budget[e.type];
   return {
     type: e.type, sector: e.sector, winIdx, winSeg: k - winIdx * enc.winSegs,
-    rocks: b.rocks, comets: b.comets, drone: b.drone, stinger: b.stinger, seeker: b.seeker, flyer: b.flyer, splitter: b.splitter, artillery: b.artillery, carrier: b.carrier, phantom: b.phantom, bulwark: b.bulwark, hunter: b.hunter, // I19 + I20 + I24 + I26 + I28 + I40 + I41
+    rocks: b.rocks, comets: b.comets, drone: b.drone, stinger: b.stinger, seeker: b.seeker, flyer: b.flyer, splitter: b.splitter, artillery: b.artillery, carrier: b.carrier, phantom: b.phantom, bulwark: b.bulwark, hunter: b.hunter, sentry: b.sentry, // I19 + I20 + I24 + I26 + I28 + I40 + I41 + I42
     diff: enc.sectors[e.sector].diff, // I14: sector difficulty scale (1.0 -> 1.6)
   };
 }
