@@ -748,3 +748,20 @@ assist indicator.
 > **Frozen gates (pre-registered .evidence/I31/README.md) ALL PASS:** G1 npm test **167/167** (re-pin only, no new test). G2 build OK, vendor pins EXACT 4/4 (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017). G3 dist **7,030,320 B / 87 files** (+27,828 B vs 7,002,492 base - exactly the carrier v2 swap 78,148 - 50,320; within the pre-registered +40,000 B budget; headroom 369,680 B to the 7,400,000 ceiling). G4 SMOKE31 (CDP headless): asset ready **17 of 17** (carrier in the set, 1,533 ms), load failures 0, console 0/0, exceptions 0, NaN 0, engine OK, HUD score/hp/sector OK, GO hidden, PASS. G5 cleanup verified: port 4173 free, 0 chrome.exe, %TEMP%\vr-cdp-i31 removed.
 
 > **Next candidates:** (b) Warden boss redesign (behavior/design level - already renders boss.glb), or fleet-wide art polish (seeker/splitter/stinger deepen passes).
+
+
+## I32 - Splitter art pass v2 (I31 next candidate): deeper GLB remodel + contract re-pin
+
+> **Goal:** deepen the I25 splitter "swarm carrier + ejectable drones" (assets/splitter.glb) - 3,314 t / 57,580 B, single node VR_Splitter. Rebuild in Blender: bump body res, add pod nozzles/clamps/windows, ventral fin, rear engine nozzles + more greebles, keep the v1 union footprint (xspan ~2.38, zspan ~1.91) so setEnemyGLB unit-sphere normalization stays similar on screen. RE-PIN ONLY (no assetLoader/main.js change - splitter already wired at I25). Recipe = exact I25/I30/I31: build -> encode I609 -> decode probe -> contract re-pin -> frozen gates.
+
+> **Identity (v2, keeps v1):** fat ovoid carrier body (res 34,22 -> 40,26), nose taper; 2 CHILD PODS (left/right flanks, ejectable drones) now each with 3 armor boxes + aft NOZZLE + CLAMP BAND + window block (res 22,15 -> 24,16) - pods stay brightest luma (cores = identity); dorsal fin (9 boxes) + VENTRAL fin (3 boxes mirror) + nose cone + 2 rear ENGINE NOZZLES (xcyl) + housing + 2 side antenna pods; SPLIT SEAM RING (12 boxes around the y=0 division) + 4 rivet studs + 6 lower vents + 8 side greebles. Single node VR_Splitter, single prim, luma-baked COLOR_0 (pods brightest), violet at runtime.
+
+> **Note (process):** the YouTube MCP transport was down all session (search + doctor both 'Transport closed', persistent not transient). Design proceeded from the I25 v1 template + established swarm-carrier conventions - no invention beyond proven patterns.
+
+> **Measured:** build ALL_GATES_PASS - tris **4,356** band (2800, 5200) / RAD 1.755 target 1.80 +/-12% (union kept at v1 size) / build-space spans 2.34 x / 1.92 y / 1.7757 z / LUMA 0.30-0.978. Encode raw 112,408 -> **74,740 B** (x1.504, I609: INDICES for the index view + byteStride on ALL views + double-encode determinism + per-view lossless decode). Decode contract (WITH MEASUREMENT, probe32): nodeNames [VR_Splitter], prims 1, tris **4,356 EXACT**, glTF xspan 2.3400 / yspan 1.7757 / zspan 1.9200, COLOR_0 true, sha16 578A303CA04575AB.
+
+> **Re-pin (assetDecode.test.js, exact-string count===1, no new test):** I25 splitter contract test relabeled I32 - tris 3,314 -> **4,356 EXACT**, forward xspan 2.38 -> **2.34** (+/-2%), pod zspan 1.9075 -> **1.92** (+/-2%); cap comment + measured I32 rev B 74,740 B (cap 120,000 unchanged, v1 57,580 B). Test count stays 167.
+
+> **Frozen gates (pre-registered .evidence/I32/README.md) ALL PASS:** G1 npm test **167/167** (re-pin only, no new test). G2 build OK, vendor pins EXACT 4/4 (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017). G3 dist **7,047,480 B / 87 files** (+17,160 B vs 7,030,320 base - exactly the splitter v2 swap 74,740 - 57,580; within the pre-registered +40,000 B budget; headroom 352,520 B to the 7,400,000 ceiling). G4 SMOKE32 (CDP headless): asset ready **17 of 17** (splitter in the set, 2,040 ms), load failures 0, console 0/0, exceptions 0, NaN 0, engine OK, HUD score/hp/sector OK, GO hidden, PASS. G5 cleanup verified: port 4173 free, 0 chrome.exe, %TEMP%\vr-cdp-i32 removed.
+
+> **Next candidates:** (b) Warden boss redesign (behavior/design level - already renders warden.glb), or fleet-wide art polish (stinger 2-node / flyer 2-node / seeker 3-node deepen passes).
