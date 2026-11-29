@@ -81,7 +81,7 @@ export class Combat {
       if (hit) {
         b.splice(i, 1);
         ev.hits++;
-        field.damage(hit, bl.dmg, ev);
+        field.damage(hit, bl.dmg, ev, ship); // I24: ship for the Splitter child fairness clamp
       }
     }
     // I9: launch (Space). Aim direction (assist) or straight ahead.
@@ -128,7 +128,7 @@ export class Combat {
       if (hit) {
         ms.splice(i, 1);
         ev.hits++;
-        field.damage(hit, c.missile.dmg, ev);
+        field.damage(hit, c.missile.dmg, ev, ship); // I24: ship for the Splitter child fairness clamp
       }
     }
     for (const d of ev.destroyed) this.score += d.score;

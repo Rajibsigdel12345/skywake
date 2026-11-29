@@ -150,12 +150,13 @@ export class AsteroidField {
    * step, so fragments pushed here are active next frame - the same
    * index-capped semantics as the ram path.
    */
-  damage(o, dmg, ev) {
+  damage(o, dmg, ev, ship) { // I24: ship (optional) for the Splitter child fairness clamp
     const d = o.kind === "boss" ? dmg * (o.weakOpen ? CONFIG.boss.weakMult : 1) : dmg; // I17: x2 in the weak window
     o.hp -= d;
     if (o.hp > 0) return;
     o.dead = true;
     if (o.kind === "asteroid" && !o.golden) this.fragment(o); // I22: goldens never fragment
+    if (o.kind === "enemy" && o.type === "splitter" && this.enemies) this.enemies.spawnSplitterChildren(o, ship, this); // I24: release the swarm
     const s = CONFIG.combat.score;
     ev.destroyed.push({
       id: o.id, kind: o.kind, size: o.size,

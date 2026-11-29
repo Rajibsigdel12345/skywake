@@ -84,11 +84,11 @@ export const CONFIG = Object.freeze({
     // doc 5.2 templates -> per-segment content: rocks/comets are multipliers
     // on the world base values; drone/stinger are per-segment spawn chances.
     budget: {
-      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0 }, // baseline
-      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0 }, // Asteroid Corridor: dense, pure
-      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0 }, // Comet Storm: fast environmental
-      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6,  seeker: 0.35,  flyer: 0.3 }, // Fighter Formation: drone-led; I19 seekers from sector 2
-      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9,  seeker: 0.4,  flyer: 0.25 }, // Ambush: stinger-led; I19 seekers from sector 2
+      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0 }, // baseline
+      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0 }, // Asteroid Corridor: dense, pure
+      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0 }, // Comet Storm: fast environmental
+      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6,  seeker: 0.35,  flyer: 0.3, splitter: 0.35 }, // Fighter Formation: drone-led; I19 seekers from sector 2
+      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9,  seeker: 0.4,  flyer: 0.25, splitter: 0.3 }, // Ambush: stinger-led; I19 seekers from sector 2
     },
   },
   // Phase 3 combat (doc 4.1): twin-cannon primary first; targeting,
@@ -120,7 +120,7 @@ export const CONFIG = Object.freeze({
       behindCull: 12,   // behind the ship: gone
     },
     hp: { L: 3, M: 2, S: 1, comet: 2 },
-    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, seeker: 45, flyer: 55, boss: 1000 }, // I17: the Warden; I20: the Flyer
+    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, seeker: 45, flyer: 55, splitter: 60, boss: 1000 }, // I17: the Warden; I20: the Flyer; I24: the Splitter
   },
   // Phase 3 targeting / lock-on (doc 4.2, I8): a forward cone independent
   // of the camera, RMB charge to lock, grace + hysteresis to maintain, and an
@@ -133,7 +133,7 @@ export const CONFIG = Object.freeze({
     chargeTime: 0.6,         // s of RMB hold to acquire a lock
     grace: 1.5,              // s of slack after the locked item leaves the maintenance cone
     maxDeflect: 0.14,        // rad (~8 deg), max aim-assist deflection from +Z
-    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, seeker: 1.2, flyer: 1.1, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable)
+    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, seeker: 1.2, flyer: 1.1, splitter: 1.3, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable)
   },
   // I17: the Warden mini-boss (vertical-slice step 8, doc 6): ONE major
   // threat occupying the space ahead of the ship. It holds a moving standoff
@@ -174,6 +174,8 @@ export const CONFIG = Object.freeze({
       hp: 1,
       weaveAmp: 7,      // lateral weave speed (u/s), sinusoidal
       weaveFreq: 2.0,   // radians of weave phase per second
+      fireEvery: 2.0,   // I24: fire cadence - EXACTLY the former c.drone.fireEvery the else branch referenced (byte-identical behavior)
+      range: 95,        //   I24: fire range - EXACTLY the former c.drone.range (byte-identical)
     },
     seeker: { // I19 (doc 6: "intercepts the player's flight path"): predictive intercept.
       speed: [15, 21],  //   approach speed; closing ~29-35 u/s on a cruising ship
@@ -197,6 +199,25 @@ export const CONFIG = Object.freeze({
       tele: 0.5,          // s of aim-tele before each shot (render: emissive pulse)
     },
     flyerSector: 2,    // I20 content ramp: flyers debut with the seeker in sector 2 (winIdx 18+ = z 3240+); sector 1 stays the Warden's debut sector
+    splitter: { // I24 (doc 6 new enemy #4): a big slow target that releases 2 fast one-shot children on death (Asteroids L->M lineage).
+      speed: [9, 12],      //   slow-ish approach (a focusable target, closing ~23-26 on cruise)
+      radius: 1.8,         //   bigger than a drone (1.2) - a real target
+      hp: 4,               //   needs focus fire
+      fireEvery: 2.4,      //   telegraphed aimed shots (drone idiom)
+      range: 80,           //   only fires while the ship is this far ahead
+      split: {
+        children: 2,        // children released on death
+        childType: "drone", // reuse the drone AI (straight approach + aimed fire); never re-splits
+        childSpeed: [18, 26], // fast (stinger-band) chasers
+        childRadius: 0.9,   // small drones
+        childHp: 1,         // one-shot (Asteroids small)
+        minGap: 16,         // min z ahead of the ship for a child (fairness)
+        lateral: 3.0,       // lateral offset from the parent per child
+        burst: [2, 5],      // radial burst (z kept ahead by the minGap clamp)
+        maxConcurrent: 6,   // cap on live splitter children (Asteroids 26-cap lesson)
+      },
+    },
+    splitterSector: 3,  // I24 content ramp: splitters debut in sector 3 (winIdx 28+ = z 5040+); sectors 0-2 byte-identical
     bullet: {
       speed: 34,        // aimed shot speed (lead-aimed at the ship)
       radius: 0.3,

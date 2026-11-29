@@ -88,6 +88,17 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    // I24: the Splitter (doc 6 new enemy #4) - a big slow target that releases
+    // two fast one-shot children on death. Drawn AFTER the flyer draw: the
+    // drone/stinger/seeker/flyer RNG stream is untouched; below the gate
+    // (sector < splitterSector) the draw is skipped entirely (byte-identical,
+    // the Phase 4 + I19 + I20 pins stand).
+    if (b.splitter > 0 && b.sector >= c.splitterSector && r.chance(b.splitter)) {
+      this.spawnEnemy(field, "splitter",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -154,14 +165,59 @@ export class EnemySystem {
       dead: false,
       frag: false,
       rot: 0, spin: 0, variant: 0,
-      fireCd: type === "drone" ? e.fireEvery : 0,
+      fireCd: type === "drone" || type === "splitter" ? e.fireEvery : 0, // I24: the splitter also fires (drone idiom)
       weavePhase: r.next() * Math.PI * 2,
       spd: type === "seeker" || type === "flyer" ? -vz : 0, // I19: the seeker's approach magnitude (I20: the flyer's)
       fly: type === "flyer" ? { st: 0, dir: 0, passes: 0, shot: false, teleT: 0 } : null, // I20: strafe state machine
+      splitterChild: false, // I24: true only for a splitter's released children (they never re-split)
       rng: new RNG(segmentSeed(this.seed, id)),
     };
     field.items.push(o);
     return o;
+  }
+  /** I24: a weapon-killed Splitter releases its children (Asteroids lineage).
+   *  Children are type "drone" (drone AI + fire) tagged splitterChild - fast,
+   *  one-shot (hp 1), and can NEVER re-split (only type==="splitter" splits).
+   *  Spawned at the parent's position with a small radial burst + a per-child
+   *  lateral offset, z clamped to >= ship.z + minGap (a child never appears on
+   *  or behind the ship). A cap on live children (Asteroids' on-screen-cap
+   *  lesson) bounds the swarm. Uses the parent's rng so a given kill splits
+   *  identically every time. Returns the count actually spawned. */
+  spawnSplitterChildren(parent, ship, field) {
+    const sp = this.cfg.splitter.split;
+    let live = 0;
+    for (const o of field.items) if (!o.dead && o.kind === "enemy" && o.type === sp.childType && o.splitterChild) live++;
+    const room = Math.max(0, sp.maxConcurrent - live);
+    const n = Math.min(sp.children, room);
+    let spawned = 0;
+    for (let i = 0; i < n; i++) {
+      if (field.items.length >= this.world.hardCap) break;
+      const ang = parent.rng.range(0, Math.PI * 2);
+      const burst = parent.rng.range(sp.burst[0], sp.burst[1]);
+      const side = i === 0 ? 1 : -1;
+      const x = parent.x + Math.cos(ang) * burst + side * sp.lateral;
+      const y = parent.y + Math.sin(ang) * burst;
+      let z = parent.z + parent.rng.range(-1.5, 1.5);
+      if (ship) z = Math.max(z, ship.z + sp.minGap);
+      const id = this.nextId++;
+      const spd = parent.rng.range(sp.childSpeed[0], sp.childSpeed[1]);
+      field.items.push({
+        id, kind: "enemy", type: sp.childType, size: null,
+        x, y, z,
+        vx: Math.cos(ang) * burst * 0.5, vy: Math.sin(ang) * burst * 0.5, vz: -spd,
+        radius: sp.childRadius,
+        hp: sp.childHp,
+        dead: false,
+        frag: true,
+        rot: parent.rng.range(0, Math.PI * 2), spin: 0, variant: 0,
+        fireCd: this.cfg.drone.fireEvery * 0.5,
+        weavePhase: parent.rng.next() * Math.PI * 2,
+        spd: 0, fly: null, splitterChild: true,
+        rng: new RNG(segmentSeed(this.seed, id)),
+      });
+      spawned++;
+    }
+    return spawned;
   }
   /**
    * I14: an enemy ramming the ship costs 1 player hp (hostile contact hurts;
@@ -293,8 +349,8 @@ export class EnemySystem {
           o.fireCd -= dt;
           const dx = ship.x - o.x, dy = ship.y - o.y, dz = ship.z - o.z;
           const dist = Math.hypot(dx, dy, dz);
-          if (o.fireCd <= 0 && dz > 4 && dz < c.drone.range && dist < c.drone.range && this.bullets.length < c.bullet.max) {
-            o.fireCd = c.drone.fireEvery;
+          if (o.fireCd <= 0 && dz > 4 && dz < c[o.type].range && dist < c[o.type].range && this.bullets.length < c.bullet.max) { // I24: type-specific range/fireEvery (drone/stinger/splitter share the branch)
+            o.fireCd = c[o.type].fireEvery; // I24: type-specific cadence (drone 2.0 / stinger 2.0 / splitter 2.4)
             // single-iteration linear lead: aim at where the ship will be.
             // I14: radial-aware closing time - the ship recedes (or approaches)
             // along the line of sight, so flight time = dist / (bulletSpeed -
