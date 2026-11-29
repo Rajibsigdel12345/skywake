@@ -92,11 +92,11 @@ export const CONFIG = Object.freeze({
     // doc 5.2 templates -> per-segment content: rocks/comets are multipliers
     // on the world base values; drone/stinger are per-segment spawn chances.
     budget: {
-      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0,  phantom: 0.0,  bulwark: 0.0,  hunter: 0.0,  sentry: 0.0,  gunship: 0.0 }, // baseline
-      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0,  phantom: 0.0,  bulwark: 0.0,  hunter: 0.0,  sentry: 0.0,  gunship: 0.0 }, // Asteroid Corridor: dense, pure
-      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0,  phantom: 0.0,  bulwark: 0.0,  hunter: 0.0,  sentry: 0.0,  gunship: 0.0 }, // Comet Storm: fast environmental
-      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6,  seeker: 0.35,  flyer: 0.3, splitter: 0.35,  artillery: 0.3,  carrier: 0.3,  phantom: 0.25, bulwark: 0.2, hunter: 0.15, sentry: 0.15, gunship: 0.12 }, // Fighter Formation: drone-led; I19 seekers from sector 2; I28 carrier from sector 4; I40 phantom from sector 3 + bulwark from sector 4
-      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9,  seeker: 0.4,  flyer: 0.25, splitter: 0.3,  artillery: 0.25,  carrier: 0.25, phantom: 0.3,  bulwark: 0.25, hunter: 0.20, sentry: 0.20, gunship: 0.15 }, // Ambush: stinger-led; I19 seekers from sector 2; I28 carrier from sector 4; I40 phantom from sector 3 + bulwark from sector 4
+      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0,  phantom: 0.0,  bulwark: 0.0,  hunter: 0.0,  sentry: 0.0,  gunship: 0.0, hauler: 0.0 }, // baseline
+      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0,  phantom: 0.0,  bulwark: 0.0,  hunter: 0.0,  sentry: 0.0,  gunship: 0.0, hauler: 0.0 }, // Asteroid Corridor: dense, pure
+      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0,  seeker: 0.0,  flyer: 0.0, splitter: 0.0,  artillery: 0.0,  carrier: 0.0,  phantom: 0.0,  bulwark: 0.0,  hunter: 0.0,  sentry: 0.0,  gunship: 0.0, hauler: 0.0 }, // Comet Storm: fast environmental
+      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6,  seeker: 0.35,  flyer: 0.3, splitter: 0.35,  artillery: 0.3,  carrier: 0.3,  phantom: 0.25, bulwark: 0.2, hunter: 0.15, sentry: 0.15, gunship: 0.12, hauler: 0.10 }, // Fighter Formation: drone-led; I19 seekers from sector 2; I28 carrier from sector 4; I40 phantom from sector 3 + bulwark from sector 4
+      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9,  seeker: 0.4,  flyer: 0.25, splitter: 0.3,  artillery: 0.25,  carrier: 0.25, phantom: 0.3,  bulwark: 0.25, hunter: 0.20, sentry: 0.20, gunship: 0.15, hauler: 0.12 }, // Ambush: stinger-led; I19 seekers from sector 2; I28 carrier from sector 4; I40 phantom from sector 3 + bulwark from sector 4
     },
   },
   // Phase 3 combat (doc 4.1): twin-cannon primary first; targeting,
@@ -128,7 +128,7 @@ export const CONFIG = Object.freeze({
       behindCull: 12,   // behind the ship: gone
     },
     hp: { L: 3, M: 2, S: 1, comet: 2 },
-    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, seeker: 45, flyer: 55, splitter: 60, artillery: 70, carrier: 120, phantom: 80, bulwark: 150, hunter: 100, sentry: 200, gunship: 250, boss: 1000 }, // I17: the Warden; I20: the Flyer; I24: the Splitter; I26: the Artillery; I28: the Shield Carrier
+    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, seeker: 45, flyer: 55, splitter: 60, artillery: 70, carrier: 120, phantom: 80, bulwark: 150, hunter: 100, sentry: 200, gunship: 250, hauler: 300, boss: 1000 }, // I17: the Warden; I20: the Flyer; I24: the Splitter; I26: the Artillery; I28: the Shield Carrier
   },
   // Phase 3 targeting / lock-on (doc 4.2, I8): a forward cone independent
   // of the camera, RMB charge to lock, grace + hysteresis to maintain, and an
@@ -141,7 +141,7 @@ export const CONFIG = Object.freeze({
     chargeTime: 0.6,         // s of RMB hold to acquire a lock
     grace: 1.5,              // s of slack after the locked item leaves the maintenance cone
     maxDeflect: 0.14,        // rad (~8 deg), max aim-assist deflection from +Z
-    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, seeker: 1.2, flyer: 1.1, splitter: 1.3, artillery: 1.3, carrier: 1.2, phantom: 1.1, bulwark: 1.4, hunter: 1.3, sentry: 1.4, gunship: 1.5, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable); I26: the Artillery
+    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, seeker: 1.2, flyer: 1.1, splitter: 1.3, artillery: 1.3, carrier: 1.2, phantom: 1.1, bulwark: 1.4, hunter: 1.3, sentry: 1.4, gunship: 1.5, hauler: 1.4, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable); I26: the Artillery
   },
   // I17: the Warden mini-boss (vertical-slice step 8, doc 6): ONE major
   // threat occupying the space ahead of the ship. It holds a moving standoff
@@ -341,6 +341,25 @@ export const CONFIG = Object.freeze({
       maxAge: 30,           //   s: self-destruct (slow ship; can't pile up)
     },
     gunshipSector: 4,   // I43 content ramp: gunship debuts in sector 4 (winIdx 38+ = z 6840+); sectors 0-3 byte-identical
+    hauler: { // I44 (E:/Game ST-484/E69 legacy, forward-flight adaptation): the Hauler - slow armored ore truck.
+      speed: [8, 12],        //   approach speed (between gunship 6-9 and sentry 12-15; the plod is the hold, not the approach)
+      radius: 1.3,           //   broad truck hull (legacy 1.1; bigger than a drone 1.2)
+      hp: 8,                 //   tanky focus target (bulwark 10 ceiling; x sector 3 diff 1.45 ~ 11 hp)
+      hold: { min: 24, max: 38 }, // unloading standoff band AHEAD of the ship (u) - closer than sentry 34-50
+      holdGain: 1.2,
+      holdCap: 5,
+      plodAmp: 4.5,
+      plodOmega: 0.25,
+      plodT: 3.5,
+      tele: 0.4,             //   s: sponson-bay telegraph before each drop (RM-safe cue)
+      cargoSpeed: 12,        //   u/s - UNAIMED cargo drop, straight -z only; slowest projectile in the fleet
+      cargoRadius: 0.6,
+      unloadEvery: 4.0,
+      recoil: 0.35,
+      maxDrops: 4,
+      maxAge: 34,
+    },
+    haulerSector: 3,   // I44 content ramp: hauler debuts in sector 3 (winIdx 28+ = z 5040+); sectors 0-2 byte-identical
     sentrySector: 4,   // I42 content ramp: sentry debuts in sector 4 (winIdx 38+ = z 6840+); sectors 0-3 byte-identical
     bullet: {
       speed: 34,        // aimed shot speed (lead-aimed at the ship)

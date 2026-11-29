@@ -162,6 +162,12 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    if (b.hauler > 0 && b.sector >= c.haulerSector && r.chance(b.hauler)) { // I44: slow armored ore truck (sector 3+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+      this.spawnEnemy(field, "hauler",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -240,6 +246,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
       hu: type === "hunter" ? { st: 0, t: 0, charges: e.maxCharges, ax: x, ay: y, az: z - e.anchorGap } : null, // I41: stalker FSM + anchor (post-safePos)
       sn: type === "sentry" ? (() => { const r2 = new RNG(segmentSeed(this.seed, id + 70001)); return { st: 0, t: 0, held: false, exit: false, ang: r2.next() * Math.PI * 2, strafeDir: r2.next() < 0.5 ? -1 : 1, aim: Math.atan2(y, x), burst: 0, gapT: 0, firedBolts: 0, bursts: 0, age: 0 }; })() : null, // I42: squad-shooter FSM (RNG drawn at spawn, step is RNG-free)
       gs: type === "gunship" ? (() => { const r3 = new RNG(segmentSeed(this.seed, id + 80001)); return { st: 0, t: 0, exit: false, phase: r3.next() * Math.PI * 2, x0: x, y0: y, bolt: 0, bursts: 0, age: 0 }; })() : null, // I43: heavy-bomber FSM (RNG drawn at spawn, step is RNG-free)
+      hl: type === "hauler" ? (() => { const r4 = new RNG(segmentSeed(this.seed, id + 90001)); return { st: 0, t: 0, exit: false, phase: r4.next() * Math.PI * 2, x0: x, y0: y, drop: 0, drops: 0, age: 0 }; })() : null, // I44: ore-truck FSM (RNG drawn at spawn, step is RNG-free)
       cloaked: type === "phantom", // I40: true while the cloak FSM says invisible (st0 / st3); targeting.js skips cloaked items
       rng: new RNG(segmentSeed(this.seed, id)),
     };
@@ -701,6 +708,38 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
             if (s43.t <= 0) { s43.bursts++; if (s43.bursts >= e43.maxBursts) s43.exit = true; else { s43.st = 4; s43.t = e43.fire; } }
           } else if (s43.st === 4) { o.vz = ship.vz - pull43; doWeave43(); s43.t -= dt; if (s43.t <= 0) { s43.st = 1; s43.t = 0; } }
           if (!s43.exit && s43.age >= e43.maxAge) s43.exit = true;
+        } else if (o.type === "hauler") {
+          // I44: the Hauler (slow armored ore truck). st0 APPROACH (straight, inherited
+          // vz, closing) -> st1 PLOD (z-band proportional hold + a slow closed-form lateral
+          // plod around the spawn anchor, NO orbit) -> st2 ARM (planted: vx=vy=0, band hold -
+          // the sponson-bay tele cue) -> st3 UNLOAD (ONE UNAIMED cargo bolt straight down the
+          // corridor at exactly cargoSpeed, the only non-aimed projectile in the fleet). Loop
+          // st1..st3 up to maxDrops drops then exit (fly behind; field culls). maxAge
+          // self-destruct. Deterministic: NO RNG in step.
+          const e44 = c.hauler, s44 = o.hl;
+          s44.age += dt;
+          const gap44 = o.z - ship.z; // ahead distance (positive = ahead of the ship)
+          const center44 = (e44.hold.min + e44.hold.max) / 2;
+          const pull44 = Math.max(-e44.holdCap, Math.min(e44.holdCap, (gap44 - center44) * e44.holdGain));
+          const pX44 = s44.x0 + Math.sin(s44.phase + s44.age * e44.plodOmega) * e44.plodAmp;
+          const pY44 = s44.y0 + Math.cos(s44.phase + s44.age * e44.plodOmega * 0.8) * e44.plodAmp * 0.6;
+          const doPlod44 = () => { const cap44 = e44.plodAmp * e44.plodOmega + 2.0; o.vx = Math.max(-cap44, Math.min(cap44, (pX44 - o.x) * 3.0)); o.vy = Math.max(-cap44, Math.min(cap44, (pY44 - o.y) * 3.0)); };
+          if (s44.exit) { o.vx = 0; o.vy = 0; o.vz = -(o.spd + 6); } // fly away behind; field culls
+          else if (s44.st === 0) { o.vx = 0; o.vy = 0; if (gap44 <= e44.hold.max) { s44.st = 1; s44.t = e44.plodT; } }
+          else if (s44.st === 1) { o.vz = ship.vz - pull44; doPlod44(); s44.t -= dt; if (s44.t <= e44.tele) { s44.st = 2; s44.t = e44.tele; s44.drop = 1; } }
+          else if (s44.st === 2) { o.vz = ship.vz - pull44; o.vx = 0; o.vy = 0; s44.t -= dt; if (s44.t <= 0) { s44.st = 3; s44.t = e44.recoil; } }
+          else if (s44.st === 3) {
+            o.vz = ship.vz - pull44; o.vx = 0; o.vy = 0;
+            if (s44.drop > 0) {
+              s44.drop = 0;
+              if (this.bullets.length < c.bullet.max) {
+                this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, vz: -e44.cargoSpeed, life: c.bullet.life, r: e44.cargoRadius });
+              }
+            }
+            s44.t -= dt;
+            if (s44.t <= 0) { s44.drops++; if (s44.drops >= e44.maxDrops) s44.exit = true; else { s44.st = 1; s44.t = e44.unloadEvery; } }
+          }
+          if (!s44.exit && s44.age >= e44.maxAge) s44.exit = true;
         } else {
           o.vx = 0;
           o.vy = 0;

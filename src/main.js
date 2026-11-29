@@ -290,6 +290,7 @@ assets.onAsset((name, entry) => {
   else if (name === "hunter") setEnemyGLB("hunter", entry.object); // I41 (E:/Game ST-418 legacy: 3,366 t)
   else if (name === "sentry") setEnemyGLB("sentry", entry.object); // I42 (E:/Game E68 remaster: 2,934 t)
   else if (name === "gunship") setEnemyGLB("gunship", entry.object); // I43 (E:/Game E84 remaster: 4,912 t)
+  else if (name === "hauler") setEnemyGLB("hauler", entry.object); // I44 (E:/Game E69 remaster v4: 7,722 t)
   else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
@@ -389,6 +390,11 @@ const gunshipHullMat = new THREE.MeshStandardMaterial({ color: 0x334550, roughne
 const gunshipNacelleMat = new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.6, metalness: 0.4, flatShading: true, vertexColors: true, emissive: 0x1a1a10, emissiveIntensity: 0.3 }); // I43: engine nacelles
 const gunshipBayMat = new THREE.MeshStandardMaterial({ color: 0x4a3a22, roughness: 0.4, metalness: 0.5, vertexColors: true, emissive: 0xff9a3d, emissiveIntensity: 0.5 }); // I43: payload bay glow (idle)
 const gunshipBayTeleMat = gunshipBayMat.clone(); gunshipBayTeleMat.emissiveIntensity = 2.4; // I43: arm/fire tele (the RM-safe cue)
+const haulerHullMat = new THREE.MeshStandardMaterial({ color: 0x6e4a28, roughness: 0.55, metalness: 0.45, flatShading: true, vertexColors: true, emissive: 0x2a1808, emissiveIntensity: 0.25 }); // I44: umber ore-truck hull
+const haulerSponsonMat = new THREE.MeshStandardMaterial({ color: 0x3a2415, roughness: 0.6, metalness: 0.4, flatShading: true, vertexColors: true, emissive: 0x0f0a05, emissiveIntensity: 0.3 }); // I44: dark sponson rails
+const haulerHatchMat = new THREE.MeshStandardMaterial({ color: 0x8a5a26, roughness: 0.4, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0xffb45e, emissiveIntensity: 0.5 }); // I44: sponson-bay glow (idle)
+const haulerHatchTeleMat = haulerHatchMat.clone(); haulerHatchTeleMat.emissiveIntensity = 2.4; // I44: unloading tele (the RM-safe cue)
+const haulerStackMat = new THREE.MeshStandardMaterial({ color: 0x51402c, roughness: 0.7, metalness: 0.35, flatShading: true, vertexColors: true, emissive: 0x000000, emissiveIntensity: 0 }); // I44: cargo stack
 
 function enemyProtoGeo(kind) {
   // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
@@ -405,11 +411,12 @@ function enemyProtoGeo(kind) {
   else if (kind === "hunter") geo.scale(1.9, 1.3, 0.7); // I41: dart w/ tall fins (the GLB breaks the silhouette)
   else if (kind === "sentry") geo.scale(1.5, 1.0, 1.4); // I42: turret platform (broad base + barrel)
   else if (kind === "gunship") geo.scale(1.6, 1.1, 1.4); // I43: heavy bomber (broad hull + long nacelles)
+  else if (kind === "hauler") geo.scale(1.5, 1.1, 1.5); // I44: broad truck
   else geo.scale(2.3, 0.55, 0.55);
   unitSphereGeo(geo);
   return geo;
 }
-const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier"), phantom: enemyProtoGeo("phantom"), bulwark: enemyProtoGeo("bulwark"), hunter: enemyProtoGeo("hunter"), sentry: enemyProtoGeo("sentry"), gunship: enemyProtoGeo("gunship") }; // I20 + I24 + I26 + I28 + I40 + I41 + I42 + I43
+const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier"), phantom: enemyProtoGeo("phantom"), bulwark: enemyProtoGeo("bulwark"), hunter: enemyProtoGeo("hunter"), sentry: enemyProtoGeo("sentry"), gunship: enemyProtoGeo("gunship"), hauler: enemyProtoGeo("hauler") }; // I20 + I24 + I26 + I28 + I40 + I41 + I42 + I43 + I44
 
 function makeGroupPool(key, count, mat) {
   const meshes = [];
@@ -436,6 +443,7 @@ makeGroupPool("bulwark", 6, bulwarkMat); // I40: heavy armored enforcer pool
 makeGroupPool("hunter", 6, hunterMat); // I41: recon-stalker pool
 makeGroupPool("sentry", 6, sentryMat); // I42: deliberate squad-shooter pool
 makeGroupPool("gunship", 6, gunshipHullMat); // I43: slow heavy-bomber pool
+makeGroupPool("hauler", 6, haulerHullMat); // I44: slow armored ore-truck pool
 { // I28: shield bubble child (child scale is relative to the group: world radius = shield.radius)
   const bubGeo = new THREE.IcosahedronGeometry(1, 1);
   const bubScale = CONFIG.enemies.carrier.shield.radius / CONFIG.enemies.carrier.radius;
@@ -462,6 +470,10 @@ function setEnemyGLB(kind, object) {
     else if (kind === "gunship" && nm.indexOf("Nacelle") !== -1) n.material = gunshipNacelleMat; // I43: engine nacelles
     else if (kind === "gunship" && nm.indexOf("Bay") !== -1) n.material = gunshipBayMat; // I43: payload bay (glows while armed)
     else if (kind === "gunship") n.material = gunshipHullMat; // I43: hull
+    else if (kind === "hauler" && nm.indexOf("Hatch") !== -1) n.material = haulerHatchMat; // I44: sponson bay (glows while unloading)
+    else if (kind === "hauler" && nm.indexOf("Sponson") !== -1) n.material = haulerSponsonMat; // I44: dark sponsons
+    else if (kind === "hauler" && nm.indexOf("Stack") !== -1) n.material = haulerStackMat; // I44: cargo stack
+    else if (kind === "hauler") n.material = haulerHullMat; // I44: hull
     else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : kind === "flyer" ? flyerMat : kind === "splitter" ? splitterMat : kind === "artillery" ? artilleryMat : kind === "carrier" ? carrierMat : kind === "phantom" ? phantomMat : kind === "bulwark" ? bulwarkMat : kind === "hunter" ? hunterMat : stingerBodyMat; // I20 + I24 + I26 + I28 + I29 + I40 + I41
   });
   const wrap = new THREE.Group();
@@ -662,7 +674,8 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   get hunters() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "hunter" && !o.dead) a.push({ st: o.hu.st, charges: o.hu.charges, gap: Number((o.hu.az - flight.z).toFixed(1)) }); return { n: a.length, sts: a.map((h) => h.st), tele: a.some((h) => h.st === 2 || h.st === 3) }; }, // I41 smoke probe (debug-only)
   get sentries() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "sentry" && !o.dead) a.push({ st: o.sn.st, bursts: o.sn.bursts, gap: Number((o.z - flight.z).toFixed(1)) }); return { n: a.length, sts: a.map((s) => s.st), tele: a.some((s) => s.st === 2 || s.st === 3) }; }, // I42 smoke probe (debug-only)
   get gunships() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "gunship" && !o.dead) a.push({ st: o.gs.st, bursts: o.gs.bursts, gap: Number((o.z - flight.z).toFixed(1)) }); return { n: a.length, sts: a.map((s) => s.st), tele: a.some((s) => s.st === 2 || s.st === 3) }; }, // I43 smoke probe (debug-only)
-  spawn(type) { const r = new RNG(4040); return enemies.spawnEnemy(field, type, 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : flight.z - 10, r, 1); } }; // I38/I39/I40 smoke probe (debug-only)
+  get haulers() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "hauler" && !o.dead) a.push({ st: o.hl.st, drops: o.hl.drops, gap: Number((o.z - flight.z).toFixed(1)) }); return { n: a.length, sts: a.map((s) => s.st), tele: a.some((s) => s.st === 2 || s.st === 3) }; }, // I44 smoke probe (debug-only)
+  spawn(type) { const r = new RNG(4040); return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : flight.z - 10, r, 1); } }; // I38/I39/I40/I44 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; });
 let mouseFire = false;
 let lockHeld = false;
@@ -794,6 +807,9 @@ function frame() {
       } else if (o.type === "gunship") { // I43: the payload bay burns bright while arming + firing
         const tele = o.gs && (o.gs.st === 2 || o.gs.st === 3);
         m.traverse((n) => { if (!n.isMesh) return; if (n.material === gunshipBayMat || n.material === gunshipBayTeleMat) n.material = tele ? gunshipBayTeleMat : gunshipBayMat; });
+      } else if (o.type === "hauler") { // I44: the sponson bays burn bright while arming + unloading
+        const tele = o.hl && (o.hl.st === 2 || o.hl.st === 3);
+        m.traverse((n) => { if (!n.isMesh) return; if (n.material === haulerHatchMat || n.material === haulerHatchTeleMat) n.material = tele ? haulerHatchTeleMat : haulerHatchMat; });
       }
     } else {
       m.geometry = pickRockGeo(o);
