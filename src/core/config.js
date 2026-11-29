@@ -76,11 +76,11 @@ export const CONFIG = Object.freeze({
     // doc 5.2 templates -> per-segment content: rocks/comets are multipliers
     // on the world base values; drone/stinger are per-segment spawn chances.
     budget: {
-      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0 }, // baseline
-      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0 }, // Asteroid Corridor: dense, pure
-      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0 }, // Comet Storm: fast environmental
-      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6 }, // Fighter Formation: drone-led
-      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9 }, // Ambush: stinger-led
+      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0 }, // baseline
+      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0,  seeker: 0.0 }, // Asteroid Corridor: dense, pure
+      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0,  seeker: 0.0 }, // Comet Storm: fast environmental
+      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6,  seeker: 0.35 }, // Fighter Formation: drone-led; I19 seekers from sector 2
+      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9,  seeker: 0.4 }, // Ambush: stinger-led; I19 seekers from sector 2
     },
   },
   // Phase 3 combat (doc 4.1): twin-cannon primary first; targeting,
@@ -112,7 +112,7 @@ export const CONFIG = Object.freeze({
       behindCull: 12,   // behind the ship: gone
     },
     hp: { L: 3, M: 2, S: 1, comet: 2 },
-    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, boss: 1000 }, // I17: the Warden
+    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, seeker: 45, boss: 1000 }, // I17: the Warden
   },
   // Phase 3 targeting / lock-on (doc 4.2, I8): a forward cone independent
   // of the camera, RMB charge to lock, grace + hysteresis to maintain, and an
@@ -125,7 +125,7 @@ export const CONFIG = Object.freeze({
     chargeTime: 0.6,         // s of RMB hold to acquire a lock
     grace: 1.5,              // s of slack after the locked item leaves the maintenance cone
     maxDeflect: 0.14,        // rad (~8 deg), max aim-assist deflection from +Z
-    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable)
+    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, seeker: 1.2, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable)
   },
   // I17: the Warden mini-boss (vertical-slice step 8, doc 6): ONE major
   // threat occupying the space ahead of the ship. It holds a moving standoff
@@ -167,6 +167,14 @@ export const CONFIG = Object.freeze({
       weaveAmp: 7,      // lateral weave speed (u/s), sinusoidal
       weaveFreq: 2.0,   // radians of weave phase per second
     },
+    seeker: { // I19 (doc 6: "intercepts the player's flight path"): predictive intercept.
+      speed: [15, 21],  //   approach speed; closing ~29-35 u/s on a cruising ship
+      radius: 1.0,
+      hp: 1,
+      steer: 16,        // I19 round 1: 24 -> 16 WITH MEASUREMENT (dodge clearance 1.63 @ 24 = a hit; the 22 u/s oscillation flips every ~0.55 s and needs <~40 u/s^2 tracking - 16 caps the swing so a moving ship outruns it)
+      lockRange: 120,   //   fairness lever: the ship dodges at 22 u/s, so a MOVING ship outruns the steer; a parked one does not
+    },
+    seekerSector: 2,    // I19 content ramp: seekers debut in sector 2 (Abandoned Frontier, winIdx 18+ = z 3240+)
     bullet: {
       speed: 34,        // aimed shot speed (lead-aimed at the ship)
       radius: 0.3,

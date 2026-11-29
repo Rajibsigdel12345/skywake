@@ -246,6 +246,7 @@ assets.onAsset((name, entry) => {
   else if (name === "rockComet") glbComet = unitSphereGeo(firstGeo(entry.object));
   else if (name === "drone") setEnemyGLB("drone", entry.object);
   else if (name === "stinger") setEnemyGLB("stinger", entry.object);
+  else if (name === "seeker") setEnemyGLB("seeker", entry.object); // I19 (assets/seeker.glb pending - procedural stand-in until a Blender art iteration)
   else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
@@ -317,17 +318,19 @@ const X_AXIS = new THREE.Vector3(1, 0, 0); // enemy model forward axis
 const droneMat = new THREE.MeshStandardMaterial({ color: 0x5a7089, roughness: 0.45, metalness: 0.55, flatShading: true, vertexColors: true, emissive: 0x37d5ff, emissiveIntensity: 0.7 });
 const stingerBodyMat = new THREE.MeshStandardMaterial({ color: 0x54688a, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x22344d, emissiveIntensity: 0.35 });
 const stingerCoreMat = new THREE.MeshStandardMaterial({ color: 0x16324a, roughness: 0.35, metalness: 0.4, vertexColors: true, emissive: 0x37d5ff, emissiveIntensity: 1.4 });
+const seekerMat = new THREE.MeshStandardMaterial({ color: 0x7a4a55, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0xff5533, emissiveIntensity: 0.8 }); // I19: hot orange-red intercept signature
 
 function enemyProtoGeo(kind) {
   // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
   // the slot scale (== collision radius) sets the visual extent exactly.
   const geo = new THREE.OctahedronGeometry(1, 0);
   if (kind === "drone") geo.scale(1.6, 0.85, 0.85);
+  else if (kind === "seeker") geo.scale(2.0, 0.9, 0.7); // I19: broad delta dart (distinct from the flat stinger)
   else geo.scale(2.3, 0.55, 0.55);
   unitSphereGeo(geo);
   return geo;
 }
-const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger") };
+const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker") };
 
 function makeGroupPool(key, count, mat) {
   const meshes = [];
@@ -344,6 +347,7 @@ function makeGroupPool(key, count, mat) {
 }
 makeGroupPool("drone", 12, droneMat);
 makeGroupPool("stinger", 12, stingerBodyMat);
+makeGroupPool("seeker", 12, seekerMat); // I19
 
 function setEnemyGLB(kind, object) {
   object.traverse((n) => {
@@ -351,7 +355,7 @@ function setEnemyGLB(kind, object) {
     ensureWhiteColors(n.geometry);
     const nm = n.name || "";
     if (kind === "stinger" && nm.indexOf("Core") !== -1) n.material = stingerCoreMat;
-    else n.material = kind === "drone" ? droneMat : stingerBodyMat;
+    else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : stingerBodyMat; // I19
   });
   const wrap = new THREE.Group();
   wrap.add(object);

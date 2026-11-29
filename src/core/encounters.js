@@ -77,7 +77,7 @@ export function budgetFor(seed, enc, k) {
   const b = enc.budget[e.type];
   return {
     type: e.type, sector: e.sector, winIdx, winSeg: k - winIdx * enc.winSegs,
-    rocks: b.rocks, comets: b.comets, drone: b.drone, stinger: b.stinger,
+    rocks: b.rocks, comets: b.comets, drone: b.drone, stinger: b.stinger, seeker: b.seeker, // I19
     diff: enc.sectors[e.sector].diff, // I14: sector difficulty scale (1.0 -> 1.6)
   };
 }

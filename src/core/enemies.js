@@ -68,6 +68,16 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    // I19: the Seeker (doc 6) - formation/ambush windows from sector 2 on
+    // (seekerSector). Drawn AFTER the stinger draw: the drone/stinger RNG
+    // stream is untouched; below the gate the draw is skipped entirely
+    // (byte-identical behavior, the Phase 4 pins are untouched).
+    if (b.seeker > 0 && b.sector >= c.seekerSector && r.chance(b.seeker)) {
+      this.spawnEnemy(field, "seeker",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -124,10 +134,11 @@ export class EnemySystem {
     const p = this.safePos(field, x, y, z, r); // I13: nudge to a clear spot (never blocks)
     x = p.x; y = p.y;
     const id = this.nextId++;
+    const vz = -r.range(e.speed[0] * sc, e.speed[1] * sc); // I14: sector-scaled speed (I19: hoisted for the seeker's o.spd)
     const o = {
       id, kind: "enemy", type, size: null,
       x, y, z,
-      vx: 0, vy: 0, vz: -r.range(e.speed[0] * sc, e.speed[1] * sc), // I14: sector-scaled speed
+      vx: 0, vy: 0, vz,
       radius: e.radius,
       hp: Math.max(1, Math.round(e.hp * sc)), // I14: sector-scaled hp (min 1)
       dead: false,
@@ -135,6 +146,7 @@ export class EnemySystem {
       rot: 0, spin: 0, variant: 0,
       fireCd: type === "drone" ? e.fireEvery : 0,
       weavePhase: r.next() * Math.PI * 2,
+      spd: type === "seeker" ? -vz : 0, // I19: the seeker's constant approach magnitude
       rng: new RNG(segmentSeed(this.seed, id)),
     };
     field.items.push(o);
@@ -185,6 +197,31 @@ export class EnemySystem {
           o.weavePhase += e.weaveFreq * dt;
           o.vx = e.weaveAmp * Math.sin(o.weavePhase);
           o.vy = 0; // stays on its lane; the weave is purely lateral
+        } else if (o.type === "seeker") {
+          // I19: predictive intercept (doc 6). Beyond lockRange it cruises
+          // straight (telegraphed); inside it leads the ship (one-iteration
+          // linear lead, the drone-fire form) and caps how fast its velocity
+          // can change (steer u/s^2) - a moving ship outruns the steer, a
+          // parked one does not (fairness, measured in tests/seeker.test.js).
+          const e = c.seeker;
+          const dxs = ship.x - o.x, dys = ship.y - o.y, dzs = o.z - ship.z;
+          const dist = Math.hypot(dxs, dys, dzs);
+          if (dzs > 0 && dist < e.lockRange) {
+            const t = dist / Math.max(6, o.spd + 14); // closing on a cruising ship (14 = flight.forwardSpeed)
+            const tx = ship.x + ship.vx * t - o.x;
+            const ty = ship.y + ship.vy * t - o.y;
+            const tz = ship.z + ship.vz * t - o.z;
+            const dl = Math.hypot(tx, ty, tz) || 1;
+            const dvx = (o.spd * tx) / dl - o.vx;
+            const dvy = (o.spd * ty) / dl - o.vy;
+            const dvz = (o.spd * tz) / dl - o.vz;
+            const dvl = Math.hypot(dvx, dvy, dvz);
+            const cap = e.steer * dt;
+            if (dvl > 1e-9) {
+              const k = dvl > cap ? cap / dvl : 1;
+              o.vx += dvx * k; o.vy += dvy * k; o.vz += dvz * k;
+            }
+          }
         } else {
           o.vx = 0;
           o.vy = 0;
