@@ -211,3 +211,51 @@ range ~90), candidate scoring = alignment + proximity + threat (L 1.0 / M 0.7 / 
 occlusion, RMB 0.6 s charge to lock, 1.5 s grace, 1.3x hysteresis cone for maintenance, aim assist
 deflecting bullet velocity at most 8 degrees toward the locked target; render the lock marker +
 assist indicator.
+
+> ## I8 - Phase 3 targeting + lock-on (2026-11-29)
+
+  Goal: forward-cone target selection + RMB charge-to-lock + aim assist (Phase 3 vertical slice,
+  doc section 9 exit: target selection understandable, lock-on reliable).
+
+  Changed:
+  - src/core/targeting.js NEW 5,563 B (pure core: forward cone dz>4 / dist<=90 / alignment
+    cos(0.35) candidates; score = 2.0*align + 1.5*(1-dist/range) + threat - 1.5/occluder with
+    angular occlusion test; step state machine: 0.6 s charge to acquire, 1.3x hysteresis cone +
+    1.15x range maintain, 1.5 s grace drop, re-entry resets grace; aim clamp maxDeflect 0.14 rad
+    via sin-law projection f=sin(a)/sin(ang) so the deflection is exact at the clamp)
+  - tests/targeting.test.js NEW 8,604 B (9 tests: cone membership, acquire, hold+hysteresis+
+    grace drop, grace re-entry, occlusion -1.5 EXACT, lock picks clear over occluded, aim
+    clamp+null, assist integration [locked off-axis kill a straight fire misses], twin-run
+    determinism snapshot)
+  - src/core/config.js 3,701 -> 4,467 B (+CONFIG.targeting: range 90 / halfAngle 0.35 /
+    hysteresis 1.3 / rangeHysteresis 1.15 / chargeTime 0.6 / grace 1.5 / maxDeflect 0.14 /
+    threat L 1.0 M 0.7 S 0.5 comet 0.8)
+  - src/core/combat.js 2,984 -> 3,193 B (input.aim unit-vector support: bullet velocity = ship
+    velocity + aim*95; null aim = byte-identical old path, pinned by pre-existing I6 tests)
+  - src/main.js 19,210 -> 20,822 B (9 patches: import + instance, RMB lockHeld state (down/up/
+    blur), targeting.reset() on restart, per-frame tg = targeting.step(...) feeding aim into
+    combat.step, lockRing 0xff5577 + chargeRing 0x8fd0ff tori, ring binding [lockRing at
+    locked item lookAt-camera scale radius*1.35+0.3; chargeRing at tg.best while charging
+    scale *(1+(1-charge)*1.5)], HUD boost line LOCK, hint RMB lock-on)
+
+  Verify WITH MEASUREMENT: npm test 57/57 PASS (48 pre-I8 + 9 targeting, first run); npm run
+  build PASS dist 6,600,518 B / 78 files (+3,477 B / +1 file vs I7 6,597,041 / 77; the +3,477
+  equals targeting.js exactly - minified diff of the other four edits nets to zero), vendor
+  pins EXACT A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017 +
+  decoder D428E73A000057C6 29,256 B raw; node --check PASS on main.js; headless smoke PASS
+  (engine three.js r187, asset failures 0, console lines 0, NaN 0, HUD SCORE OK, autofire
+  B 2 in DOM, RMB lock-on hint in DOM; self-contained .evidence/I8/smoke8.cjs killed server
+  + chrome on exit, port 4173 LISTENING 0 + chrome procs 0 verified)
+
+  Two deviations from the pre-session plan (measured, final):
+  1. M5b shadow bug: the per-frame step was written as a const redeclaration inside the
+  !paused block while the render side reads the outer let tg = null - the rings would never
+  bind; applied as assignment (tg = targeting.step(...)), no redeclaration.
+  2. Test 6 occluder moved (0,0,3) -> (0,0,4): with the real RNG(1) jittered radii (rS
+  0.922873 / rM 1.538122 / rL 2.666078) a rock at z=3 occludes the far candidate (0.266252
+  rad > threshold), but at z=4 it is itself out of the cone (dz>4 boundary) and the
+  threshold = asin(0.922873/4)+asin(0.922873/57.0088) = 0.232816+0.016189 = 0.249005 < 0.266252
+  (margin 0.017) - clear candidate B scores 2.9794 vs occluded A 1.6667, lock picks B.
+
+  Next: I9 = homing missiles (Space launch, cd 1.2 s, speed ~70, life 4 s, dmg 3, target =
+  locked item || best candidate || straight, turn-rate-limited seek, render cone + trail).

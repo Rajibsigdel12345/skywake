@@ -75,5 +75,18 @@ export const CONFIG = Object.freeze({
     hp: { L: 3, M: 2, S: 1, comet: 2 },
     score: { L: 50, M: 25, S: 10, comet: 75 },
   },
+  // Phase 3 targeting / lock-on (doc 4.2, I8): a forward cone independent
+  // of the camera, RMB charge to lock, grace + hysteresis to maintain, and an
+  // aim assist clamped to maxDeflect from forward.
+  targeting: {
+    range: 90,               // max candidate distance
+    halfAngle: 0.35,         // rad, forward cone half angle
+    hysteresis: 1.3,         // maintenance cone = halfAngle x hysteresis
+    rangeHysteresis: 1.15,   // maintenance range multiplier
+    chargeTime: 0.6,         // s of RMB hold to acquire a lock
+    grace: 1.5,              // s of slack after the locked item leaves the maintenance cone
+    maxDeflect: 0.14,        // rad (~8 deg), max aim-assist deflection from +Z
+    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8 },
+  },
   ship: { radius: 1.4 }, // collision radius (lateral plane)
 });

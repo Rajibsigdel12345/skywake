@@ -12,6 +12,7 @@ import { FlightController } from "./core/flight.js";
 import { CameraRig } from "./core/cameraRig.js";
 import { AsteroidField } from "./core/asteroidField.js";
 import { Combat } from "./core/combat.js";
+import { Targeting } from "./core/targeting.js";
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
 
@@ -287,6 +288,14 @@ function spawnMuzzle() {
   }
 }
 
+// ---------- lock marker (I8) ----------
+const lockRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 24), new THREE.MeshBasicMaterial({ color: 0xff5577 }));
+lockRing.visible = false;
+scene.add(lockRing);
+const chargeRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.04, 6, 24), new THREE.MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, opacity: 0.8 }));
+chargeRing.visible = false;
+scene.add(chargeRing);
+
 // ---------- simulation ----------
 const SEED = (Date.now() % 1000000007) | 0;
 const flight = new FlightController();
@@ -294,6 +303,7 @@ const rig = new CameraRig();
 const field = new AsteroidField();
 field.reset(SEED);
 const combat = new Combat();
+const targeting = new Targeting();
 const Q = new URLSearchParams(location.search);
 const AUTOFIRE = Q.get("autofire") === "1";
 const DEBUG = Q.get("debug") === "1";
@@ -308,7 +318,7 @@ function el(style) {
 const hudTL = el("position:fixed;top:12px;left:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#cfe0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);");
 const hudTR = el("position:fixed;top:12px;right:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#8fd0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:right;");
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
-hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire  -  R restart  -  ESC pause";
+hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire  -  RMB lock-on  -  R restart  -  ESC pause";
 const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
 pauseOv.textContent = "PAUSED - ESC TO RESUME";
 const flashEl = document.getElementById("flash");
@@ -329,10 +339,11 @@ window.addEventListener("keydown", (e) => {
   keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
-window.addEventListener("blur", () => keys.clear());
+window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; });
 let mouseFire = false;
-renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 0) mouseFire = true; });
-window.addEventListener("mouseup", (e) => { if (e.button === 0) mouseFire = false; });
+let lockHeld = false;
+renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 0) mouseFire = true; if (e.button === 2) lockHeld = true; });
+window.addEventListener("mouseup", (e) => { if (e.button === 0) mouseFire = false; if (e.button === 2) lockHeld = false; });
 renderer.domElement.addEventListener("mouseleave", () => { mouseFire = false; });
 renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault()); // prep for I8 RMB lock-on
 
@@ -341,6 +352,7 @@ function restart() {
   rig.reset();
   field.reset(SEED);
   combat.reset();
+  targeting.reset();
   flashOp = 0;
   paused = false;
   pauseOv.style.display = "none";
@@ -355,6 +367,7 @@ function frame() {
   const now = performance.now() / 1000;
   const dt = Math.min(now - last, 1 / 30);
   last = now;
+  let tg = null;
   if (!paused) {
     flight.step(dt, {
       left: keys.has("KeyA") || keys.has("ArrowLeft"),
@@ -365,7 +378,9 @@ function frame() {
     });
     const hits = field.step(dt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
     if (hits.length) flashOp = 1;
-    const ev = combat.step(dt, { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius }, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") });
+    const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius };
+    tg = targeting.step(dt, combatShip, field, { lock: lockHeld });
+    const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space"), aim: tg.aim });
     if (ev.shots > 0) spawnMuzzle();
     for (const d of ev.destroyed) spawnSpark(d.x, d.y, d.z);
     rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank });
@@ -429,6 +444,24 @@ function frame() {
     const mz = CONFIG.combat.cannon.muzzle;
     s.m.position.set(flight.x + s.side * mz.x, flight.y + mz.y, flight.z + mz.z);
   }
+  let lockO = null;
+  if (tg && tg.lockedId !== null) {
+    for (const o of field.items) { if (o.id === tg.lockedId && !o.dead) { lockO = o; break; } }
+  }
+  if (lockO) {
+    lockRing.visible = true;
+    lockRing.position.set(lockO.x, lockO.y, lockO.z);
+    lockRing.lookAt(camera.position);
+    lockRing.scale.setScalar(lockO.radius * 1.35 + 0.3);
+  } else {
+    lockRing.visible = false;
+    if (tg && tg.best && lockHeld && tg.charge > 0 && tg.lockedId === null) {
+      chargeRing.visible = true;
+      chargeRing.position.set(tg.best.x, tg.best.y, tg.best.z);
+      chargeRing.lookAt(camera.position);
+      chargeRing.scale.setScalar((tg.best.radius * 1.35 + 0.3) * (1 + (1 - tg.charge) * 1.5));
+    } else chargeRing.visible = false;
+  }
   const cz = camera.position.z;
   let dirty = false;
   for (let i = 0; i < STARS; i++) {
@@ -442,6 +475,7 @@ function frame() {
   }
   hudTL.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills;
   let boost = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
+  if (tg && tg.locked) boost = "LOCK   " + boost;
   if (DEBUG) boost = "B " + combat.bullets.length + "   " + boost;
   hudTR.textContent = boost;
   renderer.render(scene, camera);

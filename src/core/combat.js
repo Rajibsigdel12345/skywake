@@ -27,7 +27,7 @@ export class Combat {
    * @param {number} dt seconds
    * @param {{x:number,y:number,z:number,vx:number,vy:number,vz:number}} ship
    * @param {import("./asteroidField.js").AsteroidField} field
-   * @param {{fire?:boolean}} input
+   * @param {{fire?:boolean, aim?:{{x:number,y:number,z:number}}|null}} input  // I8 assist dir (unit, +Z forward)
    * @returns {{shots:number,hits:number,destroyed:Array}}
    */
   step(dt, ship, field, input) {
@@ -42,9 +42,9 @@ export class Combat {
           x: ship.x + sx * c.cannon.muzzle.x,
           y: ship.y + c.cannon.muzzle.y,
           z: ship.z + c.cannon.muzzle.z,
-          vx: ship.vx,
-          vy: ship.vy,
-          vz: ship.vz + c.cannon.speed,
+          vx: ship.vx + (input.aim ? input.aim.x * c.cannon.speed : 0),
+          vy: ship.vy + (input.aim ? input.aim.y * c.cannon.speed : 0),
+          vz: ship.vz + c.cannon.speed * (input.aim ? input.aim.z : 1),
           dmg: c.cannon.dmg,
           life: c.bullets.life,
         });
