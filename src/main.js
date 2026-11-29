@@ -17,6 +17,7 @@ import { Combat } from "./core/combat.js";
 import { Targeting } from "./core/targeting.js";
 import { EnemySystem } from "./core/enemies.js";
 import { WardenRun } from "./core/boss.js"; // I17
+import { runSummary } from "./core/runStats.js"; // I18
 import { windowInfo } from "./core/encounters.js";
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
@@ -486,8 +487,18 @@ const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
 hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  R restart  -  ESC pause";
 const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
 pauseOv.textContent = "PAUSED - ESC TO RESUME";
-const goOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.7);font:700 34px Consolas,monospace;color:#ff5577;letter-spacing:.15em;text-shadow:0 2px 8px rgba(0,0,0,.9);");
-goOv.textContent = "GAME OVER  -  R TO RESTART";
+const goOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.7);font:700 34px Consolas,monospace;color:#ff5577;letter-spacing:.15em;text-shadow:0 2px 8px rgba(0,0,0,.9);");
+const goTitle = document.createElement("div");
+goTitle.style.cssText = "font:700 34px Consolas,monospace;color:#ff5577;letter-spacing:.15em;";
+goTitle.textContent = "RUN OVER";
+const goStats = document.createElement("div");
+goStats.style.cssText = "margin-top:16px;font:600 15px/1.8 Consolas,monospace;color:#cfe0ff;text-align:center;letter-spacing:.08em;white-space:pre-line;";
+const goHint = document.createElement("div");
+goHint.style.cssText = "margin-top:20px;font:600 14px Consolas,monospace;color:rgba(207,224,255,.7);letter-spacing:.25em;";
+goHint.textContent = "R TO RESTART";
+goOv.appendChild(goTitle);
+goOv.appendChild(goStats);
+goOv.appendChild(goHint);
 const flashEl = document.getElementById("flash");
 
 // ---------- input + restart ----------
@@ -495,6 +506,10 @@ const keys = new Set();
 let paused = false;
 let flashOp = 0;
 let hudWin = -1;
+// I18: run stats + end-of-run score summary state
+let runTime = 0, bossKilled = false, wardenDownT = 0, goShown = false;
+let bestScore = 0;
+try { bestScore = Number(localStorage.getItem("voidrunner-flight.best")) || 0; } catch (e) { bestScore = 0; }
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (e.code === "Escape") {
@@ -523,6 +538,7 @@ function restart() {
   targeting.reset();
   enemies.reset(SEED);
   warden.reset(SEED); // I17
+  runTime = 0; bossKilled = false; wardenDownT = 0; goShown = false; // I18: per-run summary state (bestScore persists)
   flashOp = 0;
   paused = false;
   pauseOv.style.display = "none";
@@ -540,6 +556,7 @@ function frame() {
   last = now;
   let tg = null;
   if (!paused && !enemies.over) {
+    runTime += dt; // I18: run clock (frozen while paused or over)
     flight.step(dt, {
       left: keys.has("KeyA") || keys.has("ArrowLeft"),
       right: keys.has("KeyD") || keys.has("ArrowRight"),
@@ -556,7 +573,7 @@ function frame() {
     if (ev.shots > 0) spawnMuzzle();
     for (const d of ev.destroyed) {
       spawnSpark(d.x, d.y, d.z);
-      if (d.kind === "boss") for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spawnSpark(d.x + Math.cos(a) * 2.5, d.y + Math.sin(a) * 2.5, d.z); } // I17 kill ring
+      if (d.kind === "boss") { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spawnSpark(d.x + Math.cos(a) * 2.5, d.y + Math.sin(a) * 2.5, d.z); } bossKilled = true; wardenDownT = 1.8; } // I17 kill ring + I18 down beat
     }
     const eEv = enemies.step(dt, combatShip, field);
     if (eEv.hits > 0) flashOp = 1;
@@ -689,11 +706,26 @@ function frame() {
     flashOp = Math.max(0, flashOp - dt * 1.6);
   }
   goOv.style.display = enemies.over ? "flex" : "none";
+  if (enemies.over && !goShown) { // I18: end-of-run score summary (once per run; sim halts on over so values are frozen)
+    goShown = true;
+    const sum = runSummary({ z: flight.z, score: combat.score, kills: combat.kills, time: runTime, bossKilled, best: bestScore, seed: field.seed, enc: field.enc });
+    if (sum.newBest) { bestScore = sum.best; try { localStorage.setItem("voidrunner-flight.best", String(bestScore)); } catch (e) {} }
+    goStats.textContent = "SCORE " + sum.score + (sum.newBest ? "   * NEW BEST *" : "   BEST " + sum.best) +
+      "\nDISTANCE " + sum.distance + "   SECTOR S" + sum.sector + " " + sum.sectorName.toUpperCase() +
+      "\nTIME " + sum.time + "   KILLS " + sum.kills +
+      "\n" + (sum.bossKilled ? "WARDEN DESTROYED" : "WARDEN INTACT");
+  }
+  if (!paused) wardenDownT = Math.max(0, wardenDownT - dt); // I18: down-beat decay
   hudTL1.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
-  { // I17: Warden banner (ahead -> phase + hp bar -> hidden on death)
+  { // I17: Warden banner (ahead -> phase + hp bar -> I18 WARDEN DESTROYED beat -> hidden)
     const b = warden.warden;
-    if (warden.status === "ahead" || (warden.status === "active" && b && !b.dead)) {
+    if (wardenDownT > 0) {
       bossBanner.style.display = "block";
+      bossHpBar.style.display = "none";
+      bossLabel.textContent = "WARDEN DESTROYED";
+    } else if (warden.status === "ahead" || (warden.status === "active" && b && !b.dead)) {
+      bossBanner.style.display = "block";
+      bossHpBar.style.display = "block";
       if (!b) { bossLabel.textContent = "WARDEN AHEAD"; bossHpFill.style.width = "100%"; }
       else { bossLabel.textContent = "WARDEN  PHASE " + b.phase; bossHpFill.style.width = (100 * b.hp / b.maxHp).toFixed(1) + "%"; }
     } else bossBanner.style.display = "none";
