@@ -112,7 +112,7 @@ export const CONFIG = Object.freeze({
       behindCull: 12,   // behind the ship: gone
     },
     hp: { L: 3, M: 2, S: 1, comet: 2 },
-    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35 },
+    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, boss: 1000 }, // I17: the Warden
   },
   // Phase 3 targeting / lock-on (doc 4.2, I8): a forward cone independent
   // of the camera, RMB charge to lock, grace + hysteresis to maintain, and an
@@ -125,7 +125,27 @@ export const CONFIG = Object.freeze({
     chargeTime: 0.6,         // s of RMB hold to acquire a lock
     grace: 1.5,              // s of slack after the locked item leaves the maintenance cone
     maxDeflect: 0.14,        // rad (~8 deg), max aim-assist deflection from +Z
-    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9 }, // I10: enemy kinds
+    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9, boss: 1.5 }, // I10: enemy kinds + I17: the Warden (lockable, missile-targetable)
+  },
+  // I17: the Warden mini-boss (vertical-slice step 8, doc 6): ONE major
+  // threat occupying the space ahead of the ship. It holds a moving standoff
+  // (never culled, never caught), attacks in telegraphed patterns (barrage /
+  // sweep / ring), runs 3 phases, and its Core has a weak cycle - a DAMAGE
+  // WINDOW (x2 while open), never invincible armor (fairness rule).
+  boss: {
+    atZ: 1500,        // boss anchor z (t ~ 107 s @ 14 u/s, sector 1 'Comet Graveyard')
+    aheadZ: 160,      // 'WARDEN AHEAD' banner from ship.z >= atZ - aheadZ
+    enterZ: 120,      // spawn when ship.z >= atZ - enterZ, at z = atZ + 20
+    standoff: 50,     // holds 50 u ahead of the ship (a moving wall)
+    enterClose: 14,   // u/s the gap closes during entry (boss decelerates)
+    hp: 60,
+    radius: 3.0,
+    weakMult: 2,      // damage x2 while weakOpen (else x1)
+    weak: { closed: 4.0, tele: 1.0, open: 3.0 }, // s per state (8 s cycle)
+    barrage: { tele: 1.2, burst: [3, 4, 5], cd: [4.5, 3.5, 3.0], spread: 0.06 }, // per-phase burst size / cooldown; rad per fan step
+    sweep: { tele: 1.0, x: 11, every: [7.0, 6.0, 5.0], time: [3.0, 2.4, 2.0] }, // corridor half-cross (inside halfW 14)
+    ring: { every: 6.0, count: 8, from: 3, speed: 26, back: 18 }, // phase 3+: even x-y plane bolts, -z component toward the ship
+    boltSpeed: 34,    // barrage bolt speed (the I14 drone speed: proven dodgeable)
   },
   // I10: test enemies (doc 6: Mine Drone / Stinger adapted for forward flight)
   enemies: {

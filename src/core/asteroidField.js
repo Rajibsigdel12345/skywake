@@ -132,7 +132,8 @@ export class AsteroidField {
    * index-capped semantics as the ram path.
    */
   damage(o, dmg, ev) {
-    o.hp -= dmg;
+    const d = o.kind === "boss" ? dmg * (o.weakOpen ? CONFIG.boss.weakMult : 1) : dmg; // I17: x2 in the weak window
+    o.hp -= d;
     if (o.hp > 0) return;
     o.dead = true;
     if (o.kind === "asteroid") this.fragment(o);
@@ -140,7 +141,7 @@ export class AsteroidField {
     ev.destroyed.push({
       id: o.id, kind: o.kind, size: o.size,
       x: o.x, y: o.y, z: o.z,
-      score: o.kind === "comet" ? s.comet : o.kind === "enemy" ? s[o.type] : s[o.size], // I10
+      score: o.kind === "comet" ? s.comet : o.kind === "enemy" ? s[o.type] : o.kind === "boss" ? s.boss : s[o.size], // I10 + I17
     });
   }
   /**
@@ -158,6 +159,7 @@ export class AsteroidField {
     const n = this.items.length;
     for (let i = 0; i < n; i++) {
       const o = this.items[i];
+      if (o.kind === "boss") continue; // I17: the Warden owns its motion (WardenRun.step); never culled
       o.x += o.vx * dt;
       o.y += o.vy * dt;
       o.z += o.vz * dt;

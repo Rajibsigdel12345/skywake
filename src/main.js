@@ -16,6 +16,7 @@ import { AsteroidField } from "./core/asteroidField.js";
 import { Combat } from "./core/combat.js";
 import { Targeting } from "./core/targeting.js";
 import { EnemySystem } from "./core/enemies.js";
+import { WardenRun } from "./core/boss.js"; // I17
 import { windowInfo } from "./core/encounters.js";
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
@@ -244,6 +245,7 @@ assets.onAsset((name, entry) => {
   else if (name === "rockComet") glbComet = unitSphereGeo(firstGeo(entry.object));
   else if (name === "drone") setEnemyGLB("drone", entry.object);
   else if (name === "stinger") setEnemyGLB("stinger", entry.object);
+  else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
 
@@ -377,6 +379,63 @@ for (let i = 0; i < CONFIG.enemies.bullet.max; i++) {
   eBulletsPool.push(m);
 }
 
+// ---------- Warden mini-boss (I17) ----------
+// Procedural stand-in (jittered icosa hull + octahedron core facing the ship
+// at -Z + torus crown) until assets/boss.glb swaps in via setBossGLB.
+const bossHullMat = new THREE.MeshStandardMaterial({ color: 0x51486b, flatShading: true, vertexColors: true });
+const bossCrownMat = new THREE.MeshStandardMaterial({ color: 0x3a3352, flatShading: true, vertexColors: true });
+const bossCoreMat = new THREE.MeshStandardMaterial({ color: 0x1a1424, emissive: 0xff8c3a, emissiveIntensity: 0.15, vertexColors: true });
+function buildBossStandIn() {
+  const g = new THREE.Group();
+  const r = new RNG(4242);
+  const hullGeo = new THREE.IcosahedronGeometry(1, 1);
+  const pos = hullGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setXYZ(i,
+      pos.getX(i) * (0.9 + r.next() * 0.25),
+      pos.getY(i) * 0.85 * (0.9 + r.next() * 0.25),
+      pos.getZ(i) * 0.9 * (0.9 + r.next() * 0.25));
+  }
+  hullGeo.computeVertexNormals();
+  g.add(new THREE.Mesh(hullGeo, bossHullMat));
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), bossCoreMat);
+  core.scale.set(1, 1, 1.4);
+  core.position.z = -0.95; // faces the approaching ship
+  g.add(core);
+  const crown = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.09, 6, 18), bossCrownMat);
+  crown.rotation.x = Math.PI / 2;
+  crown.position.y = 0.85;
+  g.add(crown);
+  return g;
+}
+const bossMesh = buildBossStandIn();
+bossMesh.visible = false;
+scene.add(bossMesh);
+function setBossGLB(object) {
+  object.rotation.y = Math.PI; // GLB Core sits at model +Z (bbox probe); the ship approaches from -Z
+  object.traverse((n) => {
+    if (!n.isMesh) return;
+    ensureWhiteColors(n.geometry);
+    const nm = n.name || "";
+    if (nm.indexOf("Core") !== -1) n.material = bossCoreMat;
+    else if (nm.indexOf("Crown") !== -1) n.material = bossCrownMat;
+    else n.material = bossHullMat;
+  });
+  for (const child of [...bossMesh.children]) { // procedural stand-in out
+    if (child.isMesh) child.geometry.dispose();
+    bossMesh.remove(child);
+  }
+  const wrap = new THREE.Group();
+  wrap.add(object);
+  const box = new THREE.Box3().setFromObject(object);
+  const center = box.getCenter(new THREE.Vector3());
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  const s = 1 / sphere.radius;
+  wrap.scale.setScalar(s);
+  wrap.position.set(-center.x * s, -center.y * s, -center.z * s);
+  bossMesh.add(wrap);
+}
+
 // ---------- lock marker (I8) ----------
 const lockRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 24), new THREE.MeshBasicMaterial({ color: 0xff5577 }));
 lockRing.visible = false;
@@ -394,6 +453,7 @@ field.reset(SEED);
 const combat = new Combat();
 const targeting = new Targeting();
 const enemies = new EnemySystem();
+const warden = new WardenRun(SEED); // I17: the Warden mini-boss
 const Q = new URLSearchParams(location.search);
 const AUTOFIRE = Q.get("autofire") === "1";
 const DEBUG = Q.get("debug") === "1";
@@ -412,6 +472,16 @@ const hudTL2 = document.createElement("div");
 hudTL2.style.cssText = "font-size:12px;line-height:1.3;letter-spacing:.06em;color:rgba(170,205,255,.8);margin-top:2px;";
 hudTL.appendChild(hudTL2);
 const hudTR = el("position:fixed;top:12px;right:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#8fd0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:right;");
+const bossBanner = el("position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;text-align:center;"); // I17
+const bossLabel = document.createElement("div");
+bossLabel.style.cssText = "font:700 16px Consolas,monospace;color:#ffcf8f;letter-spacing:.25em;text-shadow:0 1px 3px rgba(0,0,0,.8);";
+bossBanner.appendChild(bossLabel);
+const bossHpBar = document.createElement("div");
+bossHpBar.style.cssText = "width:220px;height:5px;margin:4px auto 0;background:rgba(255,255,255,.15);";
+const bossHpFill = document.createElement("div");
+bossHpFill.style.cssText = "height:100%;width:100%;background:#ff8c3a;";
+bossHpBar.appendChild(bossHpFill);
+bossBanner.appendChild(bossHpBar);
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
 hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  R restart  -  ESC pause";
 const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
@@ -452,6 +522,7 @@ function restart() {
   combat.reset();
   targeting.reset();
   enemies.reset(SEED);
+  warden.reset(SEED); // I17
   flashOp = 0;
   paused = false;
   pauseOv.style.display = "none";
@@ -483,9 +554,13 @@ function frame() {
     tg = targeting.step(dt, combatShip, field, { lock: lockHeld });
     const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space"), aim: tg.aim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
     if (ev.shots > 0) spawnMuzzle();
-    for (const d of ev.destroyed) spawnSpark(d.x, d.y, d.z);
+    for (const d of ev.destroyed) {
+      spawnSpark(d.x, d.y, d.z);
+      if (d.kind === "boss") for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spawnSpark(d.x + Math.cos(a) * 2.5, d.y + Math.sin(a) * 2.5, d.z); } // I17 kill ring
+    }
     const eEv = enemies.step(dt, combatShip, field);
     if (eEv.hits > 0) flashOp = 1;
+    warden.step(dt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17
     rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank });
   }
   // render side
@@ -496,7 +571,7 @@ function frame() {
   // bind hazards to pools by stable id (per-class geometry -> no 1:1 index map)
   const seen = new Set();
   for (const o of field.items) {
-    if (o.dead) continue;
+    if (o.dead || o.kind === "boss") continue; // I17: the Warden renders via its own mesh (below)
     seen.add(o.id);
     const p = o.kind === "enemy" ? pools[o.type] : pools[o.kind === "comet" ? "C" : o.size];
     let idx = p.bound.get(o.id);
@@ -527,6 +602,20 @@ function frame() {
     for (const [id, idx] of p.bound) {
       if (!seen.has(id)) { p.meshes[idx].visible = false; p.bound.delete(id); p.free.push(idx); }
     }
+  }
+  // I17: the Warden - dedicated mesh; core emissive tracks the weak cycle
+  {
+    const b = warden.warden;
+    if (b && !b.dead) {
+      bossMesh.visible = true;
+      bossMesh.position.set(b.x, b.y, b.z);
+      bossMesh.rotation.y += dt * 0.3;
+      bossMesh.scale.setScalar(b.radius);
+      let ei = 0.15;
+      if (b.weakState === "open") ei = 1.0;
+      else if (b.weakState === "tele") ei = 0.15 + 0.85 * (1 - b.weakT / CONFIG.boss.weak.tele);
+      bossCoreMat.emissiveIntensity = ei + b.hitFlash;
+    } else bossMesh.visible = false;
   }
   for (let i = 0; i < bulletsPool.length; i++) {
     const b = combat.bullets[i];
@@ -601,6 +690,14 @@ function frame() {
   }
   goOv.style.display = enemies.over ? "flex" : "none";
   hudTL1.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
+  { // I17: Warden banner (ahead -> phase + hp bar -> hidden on death)
+    const b = warden.warden;
+    if (warden.status === "ahead" || (warden.status === "active" && b && !b.dead)) {
+      bossBanner.style.display = "block";
+      if (!b) { bossLabel.textContent = "WARDEN AHEAD"; bossHpFill.style.width = "100%"; }
+      else { bossLabel.textContent = "WARDEN  PHASE " + b.phase; bossHpFill.style.width = (100 * b.hp / b.maxHp).toFixed(1) + "%"; }
+    } else bossBanner.style.display = "none";
+  }
   const wNow = Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs);
   if (wNow !== hudWin) {
     hudWin = wNow;

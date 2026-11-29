@@ -153,6 +153,15 @@ export class EnemySystem {
     if (this.hp <= 0) { this.hp = 0; this.over = true; }
     return this.over;
   }
+  /** I17: push a boss bolt into the shared enemy bullet pool (same 24-slot
+   *  pool, physics, cull and ship hit test as drone bolts). Returns false if
+   *  the pool is full (the bolt is dropped, never a hard failure). */
+  spawnBossBolt(x, y, z, vx, vy, vz) {
+    const c = this.cfg;
+    if (this.bullets.length >= c.bullet.max) return false;
+    this.bullets.push({ x, y, z, vx, vy, vz, life: c.bullet.life });
+    return true;
+  }
   /**
    * Advance the enemies. Call AFTER field.step (enemies sit at this frame's
    * integrated positions) so the aim math sees fresh coordinates.

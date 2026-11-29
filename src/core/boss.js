@@ -1,0 +1,213 @@
+﻿// Void Runner Flight - Warden mini-boss (Phase 5, I17; doc 6 boss design).
+// Pure: no three.js, no DOM. Deterministic given (seed, ship path, dt
+// sequence) - no RNG draws at all: every pattern comes from config + the
+// ship's path, so a twin run is frame-identical by construction.
+//
+// The Warden is the slice's mini-boss (vertical-slice step 8): ONE major
+// threat occupying the space ahead of the ship. Design rules (doc 6, adapted
+// from the E:\Game campaignBoss reference to forward flight):
+//  - it never sits still with a big hp bar: it holds a moving standoff ahead
+//    of the ship (a wall you cannot fly past, cannot catch, cannot escape)
+//    and attacks in readable, telegraphed patterns;
+//  - patterns: an aimed barrage (the I14 radial-lead formula generalized to
+//    any origin, fanned in yaw), a lateral sweep across the corridor, and a
+//    radial ring (phase 3);
+//  - three phases (hpFrac <= 0.66 -> 2, <= 0.33 -> 3): faster cadence,
+//    bigger bursts, the ring unlocks;
+//  - the Core runs a weak cycle closed -> telegraph -> open. The weak point
+//    is a DAMAGE WINDOW (x2 while open), never invincible armor: the boss
+//    can always be damaged, the open window just pays double (fairness).
+//
+// The Warden IS its field item (kind "boss"): WardenRun pushes it into
+// field.items, so combat hit tests, targeting/lock-on and missile seeking
+// reach it through the shared items array. AsteroidField.step skips kind
+// "boss" (the Warden owns its motion) and the boss is never behind-culled.
+import { CONFIG } from "./config.js";
+
+const BOSS_ID = 10000000; // id namespace above the enemies' (1e6)
+
+export class Warden {
+  constructor(x, y, z, cfg = CONFIG.boss) {
+    const c = cfg;
+    this.cfg = c;
+    this.id = BOSS_ID;
+    this.kind = "boss";
+    this.type = null;
+    this.size = null;
+    this.x = x; this.y = y; this.z = z;
+    this.vx = 0; this.vy = 0; this.vz = 0;
+    this.radius = c.radius;
+    this.hp = c.hp;
+    this.maxHp = c.hp;
+    this.rot = 0; this.spin = 0; this.variant = 0;
+    this.dead = false;
+    this.frag = false;
+    this.hitFlash = 0;
+    this.state = "entering"; // no attacks until the standoff is reached
+    this.phase = 1;
+    this.weakState = "closed";
+    this.weakT = c.weak.closed;
+    this.barrageCd = c.barrage.cd[0];
+    this.barrageTele = 0; // > 0 while the barrage telegraph runs
+    this.sweepCd = c.sweep.every[0];
+    this.sweepTele = 0;
+    this.sweepT = 0;       // > 0 while crossing
+    this.sweepDur = c.sweep.time[0];
+    this.sweepFrom = 0;
+    this.sweepTo = 0;
+    this.sweepAlt = -1;    // first sweep crosses to +x
+    this.ringCd = c.ring.every;
+  }
+  get weakOpen() { return this.weakState === "open"; }
+  /**
+   * Advance the boss. The boss owns its motion (AsteroidField.step skips it).
+   * @param {number} dt seconds
+   * @param {{x:number,y:number,z:number,vx:number,vy:number,vz:number,radius:number}} ship
+   * @param {(x:number,y:number,z:number,vx:number,vy:number,vz:number)=>void} fire bolt callback (enemy bullet pool)
+   */
+  step(dt, ship, fire) {
+    const c = this.cfg;
+    this.hitFlash = Math.max(0, this.hitFlash - dt * 4);
+    const dist = this.z - ship.z;
+    if (this.state === "entering") {
+      // The gap closes at exactly enterClose u/s: the boss decelerates toward
+      // the ship, so even a boosting ship closes at enterClose (measured:
+      // 140 u -> 50 u in 90/14 = 6.43 s).
+      this.vz = ship.vz - c.enterClose;
+    } else {
+      const D = c.standoff;
+      // Hold the standoff: proportional pull (behind) / push (ahead) with a
+      // 12 u/s cap and a +-4 u deadband. The boss can never be caught - a
+      // boosting ship (22.4 u/s) only shrinks the gap while the push-away
+      // response catches up, and the pull never overruns (the correction is
+      // proportional to the violation).
+      if (dist > D + 4) this.vz = ship.vz - Math.min(12, (dist - D) * 0.5);
+      else if (dist < D - 4) this.vz = ship.vz + Math.min(12, (D - dist) * 0.5);
+      else this.vz = ship.vz;
+    }
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.z += this.vz * dt;
+    if (this.state === "entering") {
+      if (this.z - ship.z <= c.standoff) this.state = "active";
+      return; // entry: no attacks, no weak cycle (a readable arrival)
+    }
+    // ---- active ----
+    // weak cycle: closed -> tele (glow ramp) -> open (x2 dmg) -> closed ...
+    this.weakT -= dt;
+    if (this.weakT <= 0) {
+      if (this.weakState === "closed") { this.weakState = "tele"; this.weakT = c.weak.tele; }
+      else if (this.weakState === "tele") { this.weakState = "open"; this.weakT = c.weak.open; }
+      else { this.weakState = "closed"; this.weakT = c.weak.closed; }
+    }
+    // phases by hp fraction (the ring resets its cadence when it unlocks)
+    const frac = this.hp / this.maxHp;
+    if (this.phase === 1 && frac <= 0.66) this.phase = 2;
+    if (this.phase === 2 && frac <= 0.33) { this.phase = 3; this.ringCd = c.ring.every; }
+    const pi = this.phase - 1;
+    // barrage: cooldown -> telegraph -> aimed fan burst
+    if (this.barrageTele > 0) {
+      this.barrageTele -= dt;
+      if (this.barrageTele <= 0) {
+        this.burst(ship, c.barrage.burst[pi], c.barrage.spread, c.boltSpeed, fire);
+        this.barrageCd = c.barrage.cd[pi];
+      }
+    } else {
+      this.barrageCd -= dt;
+      if (this.barrageCd <= 0) this.barrageTele = c.barrage.tele;
+    }
+    // sweep: cooldown -> telegraph -> linear cross to +-sweep.x, alternating
+    if (this.sweepT > 0) {
+      this.sweepT -= dt;
+      const f = Math.min(1, 1 - this.sweepT / this.sweepDur);
+      this.x = this.sweepFrom + (this.sweepTo - this.sweepFrom) * f;
+      if (this.sweepT <= 0) {
+        this.x = this.sweepTo; // exact landing (no dt quantization drift)
+        this.sweepCd = c.sweep.every[pi];
+      }
+    } else if (this.sweepTele > 0) {
+      this.sweepTele -= dt;
+      if (this.sweepTele <= 0) {
+        this.sweepAlt = -this.sweepAlt;
+        this.sweepTo = this.sweepAlt * c.sweep.x;
+        this.sweepFrom = this.x;
+        this.sweepDur = c.sweep.time[pi];
+        this.sweepT = this.sweepDur;
+      }
+    } else {
+      this.sweepCd -= dt;
+      if (this.sweepCd <= 0) this.sweepTele = c.sweep.tele;
+    }
+    // ring: phase 3 only - 8 even bolts across the corridor
+    if (this.phase >= c.ring.from) {
+      this.ringCd -= dt;
+      if (this.ringCd <= 0) {
+        this.ringCd = c.ring.every;
+        for (let i = 0; i < c.ring.count; i++) {
+          const th = (i / c.ring.count) * Math.PI * 2;
+          fire(this.x, this.y, this.z,
+            Math.cos(th) * c.ring.speed, Math.sin(th) * c.ring.speed, -c.ring.back);
+        }
+      }
+    }
+  }
+  /** Telegraphed aimed fan: the I14 radial-lead formula generalized to any
+   *  origin, with a small yaw spread around the aim axis (readable). */
+  burst(ship, n, spread, sp, fire) {
+    const dx = ship.x - this.x, dy = ship.y - this.y, dz = ship.z - this.z;
+    const dist = Math.hypot(dx, dy, dz) || 1;
+    const d0x = dx / dist, d0y = dy / dist, d0z = dz / dist;
+    const radial = ship.vx * d0x + ship.vy * d0y + ship.vz * d0z;
+    const closing = sp - radial;
+    const t = dist / (closing > 4 ? closing : sp);
+    // aim at the predicted ship point, then fan around the aim axis (yaw)
+    let ax = ship.x + ship.vx * t - this.x;
+    let ay = ship.y + ship.vy * t - this.y;
+    let az = ship.z + ship.vz * t - this.z;
+    const al = Math.hypot(ax, ay, az) || 1;
+    ax /= al; ay /= al; az /= al;
+    for (let i = 0; i < n; i++) {
+      const ang = (i - (n - 1) / 2) * spread;
+      const co = Math.cos(ang), si = Math.sin(ang);
+      fire(this.x, this.y, this.z,
+        (ax * co + az * si) * sp,
+        ay * sp,
+        (-ax * si + az * co) * sp);
+    }
+  }
+}
+
+export class WardenRun {
+  constructor(seed, cfg = CONFIG.boss) {
+    this.cfg = cfg;
+    this.reset(seed);
+  }
+  reset(seed = 1) {
+    this.seed = seed >>> 0;
+    this.status = "none"; // none -> ahead -> active -> clear
+    this.warden = null;
+    return this;
+  }
+  /**
+   * Advance the boss lifecycle.
+   * @param {number} dt seconds
+   * @param {{x:number,y:number,z:number,vx:number,vy:number,vz:number}} ship
+   * @param {import("./asteroidField.js").AsteroidField} field (the warden is pushed into field.items)
+   * @param {(x:number,y:number,z:number,vx:number,vy:number,vz:number)=>void} fire bolt callback
+   * @returns {string} this.status
+   */
+  step(dt, ship, field, fire) {
+    const c = this.cfg;
+    if (this.status === "none" && ship.z >= c.atZ - c.aheadZ) this.status = "ahead";
+    if (this.status === "ahead" && ship.z >= c.atZ - c.enterZ) {
+      this.warden = new Warden(0, 0, c.atZ + 20, c);
+      field.items.push(this.warden);
+      this.status = "active";
+    }
+    if (this.status === "active" && this.warden) {
+      if (this.warden.dead) this.status = "clear";
+      else this.warden.step(dt, ship, fire);
+    }
+    return this.status;
+  }
+}
