@@ -2,6 +2,8 @@
 // deterministic asteroid/comet world. The ship auto-flies forward with
 // 2-axis steering; the world streams in fixed segments ahead and recycles
 // behind; ramming an asteroid fragments it (Asteroids lineage).
+// I10 (test enemies): Mine Drone (aimed lead shots) + Stinger (weaving,
+// ram-only) stream in with the world; 3 HP, one hit per frame, R restart.
 // I4 (GLB art milestone): ship v10 + asteroid L/M/S (+ B silhouette variants)
 // + comet GLB swap (Blender, EXT_meshopt_compressed). Render starts procedural
 // and each asset swaps in as it resolves (assetLoader.js onAsset); a failed
@@ -13,6 +15,7 @@ import { CameraRig } from "./core/cameraRig.js";
 import { AsteroidField } from "./core/asteroidField.js";
 import { Combat } from "./core/combat.js";
 import { Targeting } from "./core/targeting.js";
+import { EnemySystem } from "./core/enemies.js";
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
 
@@ -238,6 +241,8 @@ assets.onAsset((name, entry) => {
   else if (name === "rockS") glbRocks.S[0] = unitSphereGeo(firstGeo(entry.object));
   else if (name === "rockS_B") glbRocks.S[1] = unitSphereGeo(firstGeo(entry.object));
   else if (name === "rockComet") glbComet = unitSphereGeo(firstGeo(entry.object));
+  else if (name === "drone") setEnemyGLB("drone", entry.object);
+  else if (name === "stinger") setEnemyGLB("stinger", entry.object);
 });
 assets.loadAll().catch(() => {});
 
@@ -301,6 +306,76 @@ for (let i = 0; i < MISSILE_MAX; i++) {
   missilesPool.push(m);
 }
 
+// ---------- enemy pools + enemy bullets (I10) ----------
+// Enemy slots are Groups (the stinger GLB has two nodes: body + core).
+// userData.body = procedural stand-in until the GLB swap replaces it.
+const X_AXIS = new THREE.Vector3(1, 0, 0); // enemy model forward axis
+const droneMat = new THREE.MeshStandardMaterial({ color: 0x5a7089, roughness: 0.45, metalness: 0.55, flatShading: true, vertexColors: true, emissive: 0x37d5ff, emissiveIntensity: 0.7 });
+const stingerBodyMat = new THREE.MeshStandardMaterial({ color: 0x54688a, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x22344d, emissiveIntensity: 0.35 });
+const stingerCoreMat = new THREE.MeshStandardMaterial({ color: 0x16324a, roughness: 0.35, metalness: 0.4, vertexColors: true, emissive: 0x37d5ff, emissiveIntensity: 1.4 });
+
+function enemyProtoGeo(kind) {
+  // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
+  // the slot scale (== collision radius) sets the visual extent exactly.
+  const geo = new THREE.OctahedronGeometry(1, 0);
+  if (kind === "drone") geo.scale(1.6, 0.85, 0.85);
+  else geo.scale(2.3, 0.55, 0.55);
+  unitSphereGeo(geo);
+  return geo;
+}
+const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger") };
+
+function makeGroupPool(key, count, mat) {
+  const meshes = [];
+  for (let i = 0; i < count; i++) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(procEnemy[key], mat);
+    g.add(body);
+    g.userData.body = body;
+    g.visible = false;
+    scene.add(g);
+    meshes.push(g);
+  }
+  pools[key] = { meshes, free: meshes.map((_, i) => i), bound: new Map() };
+}
+makeGroupPool("drone", 12, droneMat);
+makeGroupPool("stinger", 12, stingerBodyMat);
+
+function setEnemyGLB(kind, object) {
+  object.traverse((n) => {
+    if (!n.isMesh) return;
+    ensureWhiteColors(n.geometry);
+    const nm = n.name || "";
+    if (kind === "stinger" && nm.indexOf("Core") !== -1) n.material = stingerCoreMat;
+    else n.material = kind === "drone" ? droneMat : stingerBodyMat;
+  });
+  const wrap = new THREE.Group();
+  wrap.add(object);
+  const box = new THREE.Box3().setFromObject(object);
+  const center = box.getCenter(new THREE.Vector3());
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  const s = 1 / sphere.radius;
+  wrap.scale.setScalar(s);
+  wrap.position.set(-center.x * s, -center.y * s, -center.z * s);
+  const p = pools[kind];
+  for (const m of p.meshes) {
+    m.remove(m.userData.body); // procedural stand-in; shared geo - no dispose
+    m.add(wrap.clone(true));
+  }
+}
+
+// Enemy bullets: stretched octahedra, Z-axis-aligned like the player bullets.
+const eBulletGeo = new THREE.OctahedronGeometry(0.3, 0);
+eBulletGeo.scale(1, 1, 1.8);
+const eBulletMat = new THREE.MeshBasicMaterial({ color: 0xff6655 });
+const eBulletsPool = [];
+for (let i = 0; i < CONFIG.enemies.bullet.max; i++) {
+  const m = new THREE.Mesh(eBulletGeo, eBulletMat);
+  m.visible = false;
+  scene.add(m);
+  eBulletsPool.push(m);
+}
+
 // ---------- lock marker (I8) ----------
 const lockRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 24), new THREE.MeshBasicMaterial({ color: 0xff5577 }));
 lockRing.visible = false;
@@ -317,6 +392,7 @@ const field = new AsteroidField();
 field.reset(SEED);
 const combat = new Combat();
 const targeting = new Targeting();
+const enemies = new EnemySystem();
 const Q = new URLSearchParams(location.search);
 const AUTOFIRE = Q.get("autofire") === "1";
 const DEBUG = Q.get("debug") === "1";
@@ -334,6 +410,8 @@ const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
 hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  R restart  -  ESC pause";
 const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
 pauseOv.textContent = "PAUSED - ESC TO RESUME";
+const goOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.7);font:700 34px Consolas,monospace;color:#ff5577;letter-spacing:.15em;text-shadow:0 2px 8px rgba(0,0,0,.9);");
+goOv.textContent = "GAME OVER  -  R TO RESTART";
 const flashEl = document.getElementById("flash");
 
 // ---------- input + restart ----------
@@ -366,9 +444,11 @@ function restart() {
   field.reset(SEED);
   combat.reset();
   targeting.reset();
+  enemies.reset(SEED);
   flashOp = 0;
   paused = false;
   pauseOv.style.display = "none";
+  goOv.style.display = "none";
 }
 
 // ---------- loop ----------
@@ -381,7 +461,7 @@ function frame() {
   const dt = Math.min(now - last, 1 / 30);
   last = now;
   let tg = null;
-  if (!paused) {
+  if (!paused && !enemies.over) {
     flight.step(dt, {
       left: keys.has("KeyA") || keys.has("ArrowLeft"),
       right: keys.has("KeyD") || keys.has("ArrowRight"),
@@ -396,6 +476,8 @@ function frame() {
     const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space"), aim: tg.aim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
     if (ev.shots > 0) spawnMuzzle();
     for (const d of ev.destroyed) spawnSpark(d.x, d.y, d.z);
+    const eEv = enemies.step(dt, combatShip, field);
+    if (eEv.hits > 0) flashOp = 1;
     rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank });
   }
   // render side
@@ -408,7 +490,7 @@ function frame() {
   for (const o of field.items) {
     if (o.dead) continue;
     seen.add(o.id);
-    const p = pools[o.kind === "comet" ? "C" : o.size];
+    const p = o.kind === "enemy" ? pools[o.type] : pools[o.kind === "comet" ? "C" : o.size];
     let idx = p.bound.get(o.id);
     if (idx === undefined) { idx = p.free.pop(); if (idx === undefined) continue; p.bound.set(o.id, idx); }
     const m = p.meshes[idx];
@@ -421,6 +503,11 @@ function frame() {
       m.geometry = glbComet || procComet;
       tmpDir.set(o.vx, o.vy, o.vz);
       if (tmpDir.lengthSq() > 1e-6) m.quaternion.setFromUnitVectors(NEG_X, tmpDir.normalize());
+      else m.quaternion.identity();
+    } else if (o.kind === "enemy") {
+      // I10: align the model's +X (forward) with the velocity vector.
+      tmpDir.set(o.vx, o.vy, o.vz);
+      if (tmpDir.lengthSq() > 1e-9) m.quaternion.setFromUnitVectors(X_AXIS, tmpDir.normalize());
       else m.quaternion.identity();
     } else {
       m.geometry = pickRockGeo(o);
@@ -449,6 +536,15 @@ function frame() {
     m.visible = true;
     m.position.set(msl.x, msl.y, msl.z);
     tmpDir.set(msl.vx, msl.vy, msl.vz).normalize();
+    m.quaternion.setFromUnitVectors(ZAXIS, tmpDir);
+  }
+  for (let i = 0; i < eBulletsPool.length; i++) {
+    const b = enemies.bullets[i];
+    const m = eBulletsPool[i];
+    if (!b) { m.visible = false; continue; }
+    m.visible = true;
+    m.position.set(b.x, b.y, b.z);
+    tmpDir.set(b.vx, b.vy, b.vz).normalize();
     m.quaternion.setFromUnitVectors(ZAXIS, tmpDir);
   }
   for (const s of sparks) {
@@ -495,11 +591,16 @@ function frame() {
     flashEl.style.opacity = String(flashOp);
     flashOp = Math.max(0, flashOp - dt * 1.6);
   }
-  hudTL.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills;
+  goOv.style.display = enemies.over ? "flex" : "none";
+  hudTL.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
   let boost = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
   if (tg && tg.locked) boost = "LOCK   " + boost;
   boost = (combat.missileCd > 0 ? "M " + Math.max(0, combat.missileCd).toFixed(1) : "M OK") + "   " + boost;
-  if (DEBUG) boost = "B " + combat.bullets.length + " Ml " + combat.missiles.length + "   " + boost;
+  if (DEBUG) {
+    let ec = 0;
+    for (const o of field.items) if (o.kind === "enemy" && !o.dead) ec++;
+    boost = "E " + ec + " Eb " + enemies.bullets.length + " B " + combat.bullets.length + " Ml " + combat.missiles.length + "   " + boost;
+  }
   hudTR.textContent = boost;
   renderer.render(scene, camera);
 }

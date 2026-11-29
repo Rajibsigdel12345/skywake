@@ -308,3 +308,68 @@ assist indicator.
   drone + stinger; telegraphed per-segment spawns >= 80 u ahead; player hp 3
   + game-over overlay; score for kills; tests: spawn fairness, aimed shots,
   player damage, game-over transition, determinism).
+
+> ## I10 - test enemies + enemy fire (2026-11-29)
+
+  Goal: first enemy pass for Phase 3 (doc 6 archetypes adapted to forward
+  flight): Mine Drone (aimed single-iteration lead shots) + Stinger (fast,
+  weaving, ram-only). Telegrafed per-segment spawns, player hp 3, game-over
+  overlay, score for kills, lock-on + targeting + combat hit paths all reach
+  enemies through the shared field.items array.
+
+  Changed:
+  - src/core/config.js: enemies block (drone/stinger/bullet tuning),
+    combat.score += drone 40 / stinger 35, targeting.threat += drone 1.1 /
+    stinger 0.9.
+  - src/core/enemies.js (new): EnemySystem - per-segment spawns from an
+    offset RNG stream (segmentSeed(seed, k + 100000): distinct from the
+    asteroids' stream), stinger sinusoidal weave, drone aimed fire
+    (lead = ship + shipVel * dist/speed), enemy bullet integrate/cull,
+    player hp (one hit per frame), over flag. Enemy ids start at 1,000,000
+    (AsteroidField counts from 1; a run never reaches the offset).
+  - src/core/asteroidField.js: damage() score line handles kind "enemy"
+    (was NaN). Enemies die like a ram kill (dead + event, no fragmentation).
+  - src/core/targeting.js: threatOf() handles kind "enemy" (was NaN).
+  - src/render/assetLoader.js: manifest += drone.glb / stinger.glb.
+  - src/main.js: EnemySystem wiring (step order flight -> field ->
+    targeting -> combat -> enemies -> rig; sim frozen under the game-over
+    overlay), enemy Group pools (12+12 slots; stinger GLB = 2 nodes so
+    slots are Groups; GLB swap replaces userData.body, procedural dart
+    stand-in until loaded, unit-bounding-sphere fit so slot scale ==
+    collision radius), model +X aligned to velocity, enemy bullet pool
+    (24), GAME OVER overlay + R restart, HP in the HUD, DEBUG E/Eb counts.
+  - tests/enemies.test.js (new): 6 pins (spawn fairness >= 80 u measured
+    min gap 88.19 on seed 4242; aimed shot converges on a static ship;
+    three hits -> hp 0 sticky over; player-bullet kill scores 40 through
+    the field.damage path; stinger weave vx sign changes; twin-run
+    determinism seed 777 / 1800 frames - 2 concurrent enemies, 1 live
+    enemy bullet, 2 ship hits, no game over).
+  - .evidence/I10/: smoke10.cjs + dom.html + smoke.log.
+
+  Documented decisions + measured characteristics:
+  1. Enemy ram = enemy destroyed + flash, NO hp loss (consistent with
+     asteroid rams; doc 6 reserves hp damage for enemy fire).
+  2. Measured: an enemy bullet is behindCull(12)-culled at birth when its
+     drone is > 12 u behind the ship, so in-flight a drone effectively only
+     fires in the 4-12 u band right after the ship passes it (0.29-0.33 s
+     window per pass at 24-28 u/s closing; fireEvery 2.0 s -> ~15% of
+     passes produce a shot). Determinism seed 777 confirms: 2 ship hits in
+     30 s. Tuning levers for I11+: behindCull, fireEvery, or a drone that
+     fires from ahead - flagged, not re-litigated here (locked I10 design).
+
+  Verify WITH MEASUREMENT:
+  - npm test: 70/70 (64 + 6 new I10 pins).
+  - node --check on src/main.js: PASS.
+  - npm run build: dist 6,608,422 B / 79 files (+5,581 B / +1 file
+    [enemies.js] vs I9 6,602,841 / 78), vendor pins EXACT
+    A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A /
+    7FF9ACF50F006017, under the 7,400,000 B ceiling.
+  - Headless smoke (smoke10.cjs, chrome --headless=new,
+    virtual-time-budget 9000, ?debug=1): PASS - engine three.js r187,
+    asset load failures 0, console lines 0, NaN 0, HUD SCORE + HP +
+    DEBUG E/Eb counts all in the DOM. Server + chrome killed after the
+    run; port 4173 verified free, chrome process count 0.
+
+  Next: I11 = Phase 3 close (production/phase3-report.md in doc 13 format;
+  vertical-slice exit criteria: firing responsive, target selection
+  understandable, lock-on reliable, combat readable while steering).

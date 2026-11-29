@@ -47,7 +47,7 @@ export class Targeting {
   }
   threatOf(o) {
     const t = this.cfg.threat;
-    return o.kind === "comet" ? t.comet : t[o.size];
+    return o.kind === "comet" ? t.comet : o.kind === "enemy" ? t[o.type] : t[o.size]; // I10
   }
   /** Score one candidate: aim quality + proximity + threat, minus 1.5 per
    *  occluder whose angular disk overlaps the target as seen from the ship. */

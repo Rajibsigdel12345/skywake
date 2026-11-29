@@ -136,7 +136,7 @@ export class AsteroidField {
     ev.destroyed.push({
       id: o.id, kind: o.kind, size: o.size,
       x: o.x, y: o.y, z: o.z,
-      score: o.kind === "comet" ? s.comet : s[o.size],
+      score: o.kind === "comet" ? s.comet : o.kind === "enemy" ? s[o.type] : s[o.size], // I10
     });
   }
   /**

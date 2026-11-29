@@ -16,6 +16,8 @@ const ASSETS = {
   rockM_B: "assets/asteroid_M_B.glb",
   rockS_B: "assets/asteroid_S_B.glb",
   rockComet: "assets/asteroid_comet.glb",
+  drone: "assets/drone.glb",
+  stinger: "assets/stinger.glb",
 };
 
 export function createAssetLoader() {

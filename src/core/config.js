@@ -85,7 +85,7 @@ export const CONFIG = Object.freeze({
       behindCull: 12,   // behind the ship: gone
     },
     hp: { L: 3, M: 2, S: 1, comet: 2 },
-    score: { L: 50, M: 25, S: 10, comet: 75 },
+    score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35 },
   },
   // Phase 3 targeting / lock-on (doc 4.2, I8): a forward cone independent
   // of the camera, RMB charge to lock, grace + hysteresis to maintain, and an
@@ -98,7 +98,36 @@ export const CONFIG = Object.freeze({
     chargeTime: 0.6,         // s of RMB hold to acquire a lock
     grace: 1.5,              // s of slack after the locked item leaves the maintenance cone
     maxDeflect: 0.14,        // rad (~8 deg), max aim-assist deflection from +Z
-    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8 },
+    threat: { L: 1.0, M: 0.7, S: 0.5, comet: 0.8, drone: 1.1, stinger: 0.9 }, // I10: enemy kinds
+  },
+  // I10: test enemies (doc 6: Mine Drone / Stinger adapted for forward flight)
+  enemies: {
+    firstSeg: 3,        // no enemies in the opening stretch (comets start at seg 2)
+    playerHp: 3,        // hits before game over (minimal Phase 6 piece)
+    drone: {
+      chance: 0.55,     // per-segment spawn chance from firstSeg on
+      speed: [10, 14],  // own approach speed (closing ~24-28 at cruise)
+      radius: 1.2,
+      hp: 2,
+      fireEvery: 2.0,   // s between aimed shots (doc 6: telegraphed, slow)
+      range: 95,        // only fires while the ship is this far ahead
+    },
+    stinger: {
+      chance: 0.45,
+      speed: [18, 26],  // faster, weaker
+      radius: 1.0,
+      hp: 1,
+      weaveAmp: 7,      // lateral weave speed (u/s), sinusoidal
+      weaveFreq: 2.0,   // radians of weave phase per second
+    },
+    bullet: {
+      speed: 34,        // aimed shot speed (lead-aimed at the ship)
+      radius: 0.3,
+      life: 5.0,
+      max: 24,
+      aheadCull: 320,   // >= speed*life (170): life is the primary cull
+      behindCull: 12,
+    },
   },
   ship: { radius: 1.4 }, // collision radius (lateral plane)
 });
