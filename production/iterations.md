@@ -373,3 +373,38 @@ assist indicator.
   Next: I11 = Phase 3 close (production/phase3-report.md in doc 13 format;
   vertical-slice exit criteria: firing responsive, target selection
   understandable, lock-on reliable, combat readable while steering).
+
+> ## I11 - Phase 3 close (2026-11-29)
+
+  Goal: close Phase 3 (void_runner_redesign.md section 9) - gate-check the exit criteria + the
+  AGENTS.md quality bar, and write the doc-section-13 phase report (production/phase3-report.md)
+  with the partial section-12 vertical-slice check, per the I5 Phase 2 close precedent.
+
+  Changed:
+  - production/phase3-report.md (NEW 9,349 B): the section-13 report - changed (I6 combat.js
+    7,043 B / I8 targeting.js 5,603 B / I10 enemies.js 6,170 B / config +73 lines / asteroidField
+    +22 / main.js 21,889 -> 26,554 B / assetLoader +2 / 4 new test files 29,684 B), reused
+    (flight, cameraRig, segmentSeed, rng, field.items as the single shared encounter space,
+    migrated fleet GLBs), nothing replaced (additive), tests 70/70 with the Phase 3 pins named,
+    performance (pools 32/48/4/12+12/24, dist 6,608,422 B / 79 files, +15,261 B / +3 files over
+    the I5 base), the measured tuning record (behindCull(12) firing window 4-12 u / ~15% of
+    passes; missile aheadCull 290 >= speed*life; lock-on hysteresis 1.3x + grace 1.5 s), known
+    bugs and risks (sparse enemy fire, no hp loss on enemy ram, no mini-boss/score summary yet,
+    playtest outstanding, enemy GLB art direction), exit criteria verdicts, vertical-slice check
+    (steps 1-7 MET, 8-9 NOT YET), and the Phase 4 dependency list.
+
+  Verify WITH MEASUREMENT: docs-only iteration; npm test re-run 70/70 PASS; npm run build
+  re-measured EXACT byte-identical 6,608,422 B / 79 files (vendor pins EXACT); no code touched,
+  no smoke needed (no rendering change). Phase 3 exit criteria per section 9: firing responsive
+  (MET - twin-cannon primary, cd/spread/muzzle feedback, shot-kill == ram-kill determinism pins),
+  target selection understandable (MET - forward-cone weighted scoring documented, threat
+  weights pinned), lock-on reliable (MET - charge/hysteresis/grace/lost transitions, 9 pins),
+  combat readable while steering (MET by construction - screen-relative steering, camera-
+  independent targeting space, 80 u telegraphed spawns measured 88.19, assist bounded 0.14 rad;
+  instrumented playtest deferred as a known risk). Vertical slice steps 1-7 MET, 8-9
+  (mini-boss, score summary) are Phase 4/5. Phase 3 CLOSED.
+
+  Next: Phase 4 = encounter director (doc section 9) - data-driven encounter definitions, enemy
+  formations, spawn budgets, sector progression, difficulty scaling, encounter transitions, safe
+  spawn + telegraph rules; carries the I10 measured enemy-fire tuning levers (behindCull /
+  fireEvery / ahead-firing geometry) and enemy-ram hp loss as tuning items.
