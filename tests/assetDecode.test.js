@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -189,7 +189,8 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_hunter.glb": 130000, // I41 NEW cap (measured 104,884 B)
     "enemy_sentry.glb": 100000, // I42 NEW cap (measured 88,660 B),
     "enemy_gunship.glb": 200000, // I43 NEW cap (measured 171,968 B),
-    "enemy_hauler.glb": 300000, // I44 NEW cap (measured 271,956 B)
+    "enemy_hauler.glb": 300000, // I44 NEW cap (measured 271,956 B),
+    "enemy_wasp.glb": 200000, // I45 NEW cap (measured 131,712 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -399,4 +400,16 @@ test("I44: hauler v4 GLB - 5 flat identity nodes + per-prim tris EXACT (7,722 to
   assert.equal(p["VR_SponsonL"].color, true);
   assert.equal(p["VR_SponsonR"].color, true);
   assert.equal(p["VR_Stack"].color, true);
+});
+
+test("I45: wasp GLB - 3 flat identity nodes + per-prim tris EXACT (4,020 total) + COLOR_0", () => {
+  const d = all()["enemy_wasp.glb"];
+  const p = byName(d);
+  assert.equal(p["VR_Wasp_Hull"].tris, 1356);
+  assert.equal(p["VR_Wasp_Nose"].tris, 264);
+  assert.equal(p["VR_Wasp_Wing"].tris, 2400);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 4020);
+  assert.equal(p["VR_Wasp_Hull"].color, true);
+  assert.equal(p["VR_Wasp_Nose"].color, true);
+  assert.equal(p["VR_Wasp_Wing"].color, true);
 });

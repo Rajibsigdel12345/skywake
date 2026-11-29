@@ -168,6 +168,9 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    if (b.wasp > 0 && b.sector >= c.waspSector && r.chance(b.wasp)) { // I45: popcorn swarm darter (sector 3+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+      this.spawnWaspPack(field, r, zAt(), sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -178,6 +181,16 @@ export class EnemySystem {
     this.spawnEnemy(field, "drone", x0, y0, z, r, sc);
     this.spawnEnemy(field, "drone", x0 - f.vSpread, y0 + f.vRise, z + f.vGap, r, sc);
     this.spawnEnemy(field, "drone", x0 + f.vSpread, y0 - f.vRise, z + f.vGap, r, sc);
+  }
+  /** I45: tight V-pack of 3 wasps - leader first, wings z-staggered so the
+   * corkscrew entry + dash stagger across the pack (deterministic per seed). */
+  spawnWaspPack(field, r, z, sc = 1) { // I45: swarm darter pack (defaults keep 4-arg call shape valid)
+    const pk = this.cfg.wasp.pack, w = this.world;
+    const x0 = r.range(-(w.lateral.halfW - 3), w.lateral.halfW - 3);
+    const y0 = r.range(-(w.lateral.halfH - 2), w.lateral.halfH - 2);
+    this.spawnEnemy(field, "wasp", x0, y0, z, r, sc);
+    this.spawnEnemy(field, "wasp", x0 - pk.spread, y0 + pk.rise, z + pk.gap, r, sc);
+    this.spawnEnemy(field, "wasp", x0 + pk.spread, y0 - pk.rise, z + pk.gap, r, sc);
   }
   /** I13: ambush flank pair - one drone near each corridor edge, straddling
    * the player's straight line, slightly z-staggered. */
@@ -247,6 +260,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
       sn: type === "sentry" ? (() => { const r2 = new RNG(segmentSeed(this.seed, id + 70001)); return { st: 0, t: 0, held: false, exit: false, ang: r2.next() * Math.PI * 2, strafeDir: r2.next() < 0.5 ? -1 : 1, aim: Math.atan2(y, x), burst: 0, gapT: 0, firedBolts: 0, bursts: 0, age: 0 }; })() : null, // I42: squad-shooter FSM (RNG drawn at spawn, step is RNG-free)
       gs: type === "gunship" ? (() => { const r3 = new RNG(segmentSeed(this.seed, id + 80001)); return { st: 0, t: 0, exit: false, phase: r3.next() * Math.PI * 2, x0: x, y0: y, bolt: 0, bursts: 0, age: 0 }; })() : null, // I43: heavy-bomber FSM (RNG drawn at spawn, step is RNG-free)
       hl: type === "hauler" ? (() => { const r4 = new RNG(segmentSeed(this.seed, id + 90001)); return { st: 0, t: 0, exit: false, phase: r4.next() * Math.PI * 2, x0: x, y0: y, drop: 0, drops: 0, age: 0 }; })() : null, // I44: ore-truck FSM (RNG drawn at spawn, step is RNG-free)
+      wp: type === "wasp" ? (() => { const r5 = new RNG(segmentSeed(this.seed, id + 100001)); return { st: 0, t: 0, exit: false, ang: 0, dir: r5.next() < 0.5 ? -1 : 1, age: 0, tele: e.tele }; })() : null, // I45: swarm-darter FSM (RNG drawn at spawn, step is RNG-free)
       cloaked: type === "phantom", // I40: true while the cloak FSM says invisible (st0 / st3); targeting.js skips cloaked items
       rng: new RNG(segmentSeed(this.seed, id)),
     };
@@ -740,6 +754,47 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
             if (s44.t <= 0) { s44.drops++; if (s44.drops >= e44.maxDrops) s44.exit = true; else { s44.st = 1; s44.t = e44.unloadEvery; } }
           }
           if (!s44.exit && s44.age >= e44.maxAge) s44.exit = true;
+        } else if (o.type === "wasp") {
+          // I45: the Wasp (popcorn swarm darter). st0 APPROACH (straight, inherited
+          // vz, closing) -> st1 CORKSCREW (tight fast spiral around the ship's
+          // CURRENT x/y at R 3.5, z standoff-band hold, nose-glow tele in the last
+          // 0.3 s) -> st2 DASH (ONE committed lead-aimed dash at dashSpeed, NO
+          // bullets - the ram is the threat via the I14 enemy-ship ram) -> st3 EXIT
+          // (one lunge each, no re-engage; fly behind, field culls). maxAge
+          // self-destruct. Deterministic: NO RNG in step.
+          const e45 = c.wasp, s45 = o.wp;
+          s45.age += dt;
+          const gap45 = o.z - ship.z; // ahead distance (positive = ahead of the ship)
+          if (s45.exit) { o.vx = 0; o.vy = 0; o.vz = -(o.spd + 6); } // fly away behind; field culls
+          else if (s45.st === 0) { o.vx = 0; o.vy = 0; if (gap45 <= e45.corkscrewEnter) { s45.st = 1; s45.t = e45.corkscrewT; s45.ang = Math.atan2(o.y - ship.y, o.x - ship.x); } }
+          else if (s45.st === 1) {
+            const pull45 = Math.max(-e45.corkscrewHoldCap, Math.min(e45.corkscrewHoldCap, (gap45 - e45.corkscrewZ) * e45.corkscrewHoldGain));
+            o.vz = ship.vz - pull45;
+            s45.ang += s45.dir * e45.corkscrewOmega * dt;
+            const cx45 = ship.x + Math.cos(s45.ang) * e45.corkscrewR;
+            const cy45 = ship.y + Math.sin(s45.ang) * e45.corkscrewR * 0.6;
+            o.vx = Math.max(-e45.corkscrewSpeed, Math.min(e45.corkscrewSpeed, (cx45 - o.x) * 3.0));
+            o.vy = Math.max(-e45.corkscrewSpeed, Math.min(e45.corkscrewSpeed, (cy45 - o.y) * 3.0));
+            s45.t -= dt;
+            if (s45.t <= 0) {
+              // single-iteration linear lead (the drone-fire/bulwark-bolt form) at dashSpeed
+              const dx = ship.x - o.x, dy = ship.y - o.y, dz = ship.z - o.z;
+              const dist = Math.hypot(dx, dy, dz) || 1;
+              const radial = (ship.vx * dx + ship.vy * dy + ship.vz * dz) / dist;
+              const closing = e45.dashSpeed - radial;
+              const t = dist / (closing > 4 ? closing : e45.dashSpeed);
+              const tx = ship.x + ship.vx * t - o.x;
+              const ty = ship.y + ship.vy * t - o.y;
+              const tz = ship.z + ship.vz * t - o.z;
+              const d2 = Math.hypot(tx, ty, tz) || 1;
+              const sp = e45.dashSpeed / d2;
+              o.vx = tx * sp; o.vy = ty * sp; o.vz = tz * sp;
+              s45.st = 2;
+              s45.t = e45.dashDur;
+            }
+          }
+          else if (s45.st === 2) { s45.t -= dt; if (s45.t <= 0) { s45.st = 3; s45.exit = true; } } // velocity fixed (the committed lead line)
+          if (!s45.exit && s45.age >= e45.maxAge) s45.exit = true;
         } else {
           o.vx = 0;
           o.vy = 0;
