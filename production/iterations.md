@@ -408,3 +408,21 @@ assist indicator.
   formations, spawn budgets, sector progression, difficulty scaling, encounter transitions, safe
   spawn + telegraph rules; carries the I10 measured enemy-fire tuning levers (behindCull /
   fireEvery / ahead-firing geometry) and enemy-ram hp loss as tuning items.
+
+> ## I12 - encounter director core (2026-11-29)
+>
+> **Goal:** Phase 4 step 1 - data-driven encounter windows feeding the asteroid field and enemy spawner (redesign doc s5: sectors, encounter templates, spawn budgets; s9 Phase 4).
+>
+> **Changed:** src/core/encounters.js NEW 2,943 B (sectorOf / encounterFor / budgetFor; windows = winSegs 3 segments; type picked per window from the sector's weighted table via segmentSeed offset +200000; budgetFor = rocks/comet multipliers + per-segment drone/stinger chances); src/core/config.js 8,093 B (+encounters block: 5 sectors, sector edges at windows 0/8/18/28/38, 5 encounter types with budgets {corridor, rockfield, cometstorm, formation, ambush}, firstWins 2 intro corridors + firstType formation); src/core/asteroidField.js (ctor +enc; spawnSegment reads budgetFor, asteroid count and comet chance scaled by window budget, RNG draw ORDER unchanged); src/core/enemies.js (ctor +enc; spawnSegment uses budgetFor drone/stinger chances, 2 draws, order unchanged); tests/encounters.test.js NEW (8 tests: purity, intro windows, exact sector boundaries + clamp, budget validity over 300 segs, measured distribution pin seed 42 300 segs {corridor:21 formation:117 rockfield:27 ambush:93 cometstorm:42}, exact asteroid density pin seed 42 segs 6-11 [5,5,7,11,12,8], enemy intro boundary, twin-run determinism 600 frames); tests/enemies.test.js (I10 telegraph pin re-pinned 1200->1800 frames: director intro now ends at seg 6, first contact t=20.0 s; measured seed 4242 3 spawns in 30 s, min gap 107.238 u, assert >= 80 - 0.5 stands). main.js ZERO changes (constructors pick up CONFIG defaults).
+>
+> **Decisions documented:**
+> 1. forced firstType: window index == firstWins is FORCED to "formation" - guarantees first enemy contact for every seed (probe found seeds 4242/7 had ZERO spawns in 30 s without it because window 2 could roll a non-enemy type; user standing rule: no dead time).
+> 2. weighted-normalization bug found-and-fixed: first version compared roll in [0,1) against un-normalized cumulative weights (first weight 3 => always corridor); fix: total = sum(weights); roll = r.next() * total.
+> 3. I10 pin re-pin 1200->1800 with reason (intro shift, not a behavior change to the telegraph invariant).
+>
+> **Measured numbers of record:** first enemy contact t = 20.0 s (frame 1200) for ALL seeds 4242/7/42/1/777; 30-s spawns 4242:3, 7:5, 42:6, 1:6, 777:4; min spawn gap 88.12 (seed 7) - 107.24 (seed 4242).
+>
+> **Verify WITH MEASUREMENT:** npm test 78/78 (70 + 8 new, 1 re-pinned). npm run build dist 6,610,493 B / 80 files (+2,071 B / +1 file vs I11; ceiling 7,400,000, headroom 789,507 B). Vendor pins EXACT: A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017 (+ decoder D428E73A000057C6 29,256 B untouched). Headless smoke PASS (console 0-0, no NaN, HUD SCORE/HP/hints in DOM; E count informational-only - headless page sits in MENU state with no input, first contact is unit-test-pinned at frame 1200). Server + chrome killed, port 4173 no LISTENER, chrome 0, no orphan node.
+>
+> **Next:** I13 = formations + safe-spawn/telegraph rules + encounter transitions (spatial placement in enemy windows, no-spawn-within-N-u rule, guaranteed breather after heavy windows; probe-first exact-count pins).
+

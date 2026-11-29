@@ -56,6 +56,29 @@ export const CONFIG = Object.freeze({
       radius: 1.2,
     },
   },
+  // Phase 4 encounter director (doc 5 + 9, I12): windows of segments,
+  // per-sector weighted encounter tables, data-driven per-segment budgets.
+  encounters: {
+    winSegs: 3,        // segments per encounter window (3 x 60 u = 180 u)
+    firstWins: 2,      // opening stretch: plain corridors
+    firstType: "formation",// the first post-intro window is ALWAYS this (first enemy contact ~seg 6, guaranteed for every seed)
+    sectors: [         // doc 5.1 - cumulative window counts, clamped at last
+      { name: "Outer Asteroid Belt",     wins: 8,  types: { corridor: 3, rockfield: 3, cometstorm: 1, formation: 3, ambush: 0 } },
+      { name: "Comet Graveyard",         wins: 10, types: { corridor: 1, rockfield: 2, cometstorm: 3, formation: 3, ambush: 2 } },
+      { name: "Abandoned Frontier",      wins: 10, types: { corridor: 1, rockfield: 2, cometstorm: 2, formation: 3, ambush: 3 } },
+      { name: "Enemy-Controlled Territory", wins: 10, types: { corridor: 1, rockfield: 1, cometstorm: 2, formation: 4, ambush: 4 } },
+      { name: "Mothership Territory",    wins: 10, types: { corridor: 1, rockfield: 1, cometstorm: 2, formation: 4, ambush: 4 } },
+    ],
+    // doc 5.2 templates -> per-segment content: rocks/comets are multipliers
+    // on the world base values; drone/stinger are per-segment spawn chances.
+    budget: {
+      corridor:   { rocks: 1.0,  comets: 1.0,  drone: 0.0,  stinger: 0.0 }, // baseline
+      rockfield:  { rocks: 1.6,  comets: 1.0,  drone: 0.0,  stinger: 0.0 }, // Asteroid Corridor: dense, pure
+      cometstorm: { rocks: 0.8,  comets: 3.5,  drone: 0.0,  stinger: 0.0 }, // Comet Storm: fast environmental
+      formation:  { rocks: 0.7,  comets: 1.0,  drone: 0.9,  stinger: 0.6 }, // Fighter Formation: drone-led
+      ambush:     { rocks: 0.9,  comets: 1.0,  drone: 0.5,  stinger: 0.9 }, // Ambush: stinger-led
+    },
+  },
   // Phase 3 combat (doc 4.1): twin-cannon primary first; targeting,
   // lock-on and missiles extend this block in I8-I9 (same file, data-driven).
   combat: {

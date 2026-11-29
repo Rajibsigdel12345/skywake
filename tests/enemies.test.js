@@ -30,7 +30,9 @@ function shipAt(x, y, z, vx, vy, vz) {
 }
 
 test("I10: every spawned enemy is telegraphed >= 80 u ahead of the ship", () => {
-  // seed 4242 measured: 4 spawns in 20 s, min gap 88.19 u
+  // I12 re-pin: the encounter director guarantees the first enemy contact in the
+  // forced firstType window (seg 6+, t >= 20.0 s). seed 4242 measured: 3 spawns
+  // in 30 s, min gap 107.24 u.
   const seed = 4242;
   const field = new AsteroidField();
   field.reset(seed);
@@ -38,7 +40,7 @@ test("I10: every spawned enemy is telegraphed >= 80 u ahead of the ship", () => 
   enemies.reset(seed);
   const ship = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: CONFIG.flight.forwardSpeed, radius: CONFIG.ship.radius };
   let spawns = 0;
-  for (let f = 0; f < 1200; f++) { // 20 s at 60 fps
+  for (let f = 0; f < 1800; f++) { // 30 s at 60 fps
     ship.z += CONFIG.flight.forwardSpeed * DT;
     const before = new Set(field.items.map((o) => o.id));
     field.step(DT, ship);

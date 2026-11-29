@@ -18,10 +18,12 @@
 import { CONFIG } from "./config.js";
 import { RNG } from "./rng.js";
 import { segmentSeed } from "./segmentSeed.js";
+import { budgetFor } from "./encounters.js";
 
 export class AsteroidField {
-  constructor(cfg = CONFIG.world) {
+  constructor(cfg = CONFIG.world, enc = CONFIG.encounters) {
     this.cfg = cfg;
+    this.enc = enc;
     this.reset(1);
   }
   reset(seed = 1) {
@@ -63,7 +65,9 @@ export class AsteroidField {
     const c = this.cfg;
     const z0 = k * c.segmentLen;
     const r = new RNG(segmentSeed(this.seed, k));
-    const count = r.int(c.asteroids[0], c.asteroids[1]);
+    const b = budgetFor(this.seed, this.enc, k); // I12 encounter budget
+    const count = r.int(Math.max(1, Math.round(c.asteroids[0] * b.rocks)),
+      Math.max(1, Math.round(c.asteroids[1] * b.rocks)));
     for (let i = 0; i < count; i++) {
       if (this.items.length >= c.maxConcurrent) break;
       const cls = this.pickSize(r);
@@ -79,7 +83,7 @@ export class AsteroidField {
         r
       ));
     }
-    if (k >= c.comet.firstSeg && r.chance(c.comet.chance)) {
+    if (k >= c.comet.firstSeg && r.chance(Math.min(1, c.comet.chance * b.comets))) {
       const side = r.chance(0.5) ? 1 : -1;
       this.items.push({
         id: this.nextId++, kind: "comet", size: null,

@@ -18,11 +18,13 @@
 import { CONFIG } from "./config.js";
 import { RNG } from "./rng.js";
 import { segmentSeed } from "./segmentSeed.js";
+import { budgetFor } from "./encounters.js";
 
 export class EnemySystem {
-  constructor(cfg = CONFIG.enemies, world = CONFIG.world) {
+  constructor(cfg = CONFIG.enemies, world = CONFIG.world, enc = CONFIG.encounters) {
     this.cfg = cfg;
     this.world = world;
+    this.enc = enc;
     this.reset(1);
   }
   reset(seed = 1) {
@@ -47,14 +49,15 @@ export class EnemySystem {
     const z0 = k * w.segmentLen;
     // +100000 offset: a distinct stream from the asteroids' (no correlation).
     const r = new RNG(segmentSeed(this.seed, k + 100000));
-    if (r.chance(c.drone.chance)) {
+    const b = budgetFor(this.seed, this.enc, k); // I12 encounter budget
+    if (r.chance(b.drone)) {
       this.spawnEnemy(field, "drone",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
         z0 + w.segPad + r.next() * (w.segmentLen - 2 * w.segPad),
         r);
     }
-    if (r.chance(c.stinger.chance)) {
+    if (r.chance(b.stinger)) {
       this.spawnEnemy(field, "stinger",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
