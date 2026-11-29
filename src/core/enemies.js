@@ -99,6 +99,16 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    // I26 (doc 6 new enemy #2): the Artillery - heavy long-range gun barge.
+    // Drawn AFTER the splitter draw: the drone/stinger/seeker/flyer/splitter RNG
+    // stream is untouched; below the gate (sector < artillerySector) the draw is
+    // skipped entirely (byte-identical, the Phase 4 + I19 + I20 + I24 pins stand).
+    if (b.artillery > 0 && b.sector >= c.artillerySector && r.chance(b.artillery)) {
+      this.spawnEnemy(field, "artillery",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -165,11 +175,12 @@ export class EnemySystem {
       dead: false,
       frag: false,
       rot: 0, spin: 0, variant: 0,
-      fireCd: type === "drone" || type === "splitter" ? e.fireEvery : 0, // I24: the splitter also fires (drone idiom)
+      fireCd: type === "drone" || type === "splitter" || type === "artillery" ? e.fireEvery : 0, // I24 + I26: splitter and artillery also fire (drone idiom)
       weavePhase: r.next() * Math.PI * 2,
-      spd: type === "seeker" || type === "flyer" ? -vz : 0, // I19: the seeker's approach magnitude (I20: the flyer's)
+      spd: type === "seeker" || type === "flyer" || type === "artillery" ? -vz : 0, // I19 + I20 + I26: approach magnitude (artillery holds ahead; -vz = its approach speed)
       fly: type === "flyer" ? { st: 0, dir: 0, passes: 0, shot: false, teleT: 0 } : null, // I20: strafe state machine
       splitterChild: false, // I24: true only for a splitter's released children (they never re-split)
+art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT: 0, fired: 0 } : null, // I26: hold/telegraph/burst state
       rng: new RNG(segmentSeed(this.seed, id)),
     };
     field.items.push(o);
@@ -343,6 +354,53 @@ export class EnemySystem {
           } else if (f.st === 2) {
             o.vz = -(o.spd + 8); // keep flying away; the field culls it behind
           }
+        } else if (o.type === "artillery") {
+          // I26 (doc 6 new enemy #2): the Artillery - heavy long-range gun barge.
+          // approach -> hold the standoff band AHEAD of the ship (flyer/Warden hold
+          // idiom) -> telegraphed bursts of SLOW WIDE heavy bolts -> exit after
+          // maxBursts (the field culls it behind). Fire state in o.art.
+          const e = c.artillery, a = o.art;
+          if (!a.exit && a.fired >= e.maxBursts && a.burst === 0) { a.exit = true; o.vz = -(o.spd + 6); } // I26: exit only after the final burst's last bolt has left the tube
+          if (!a.exit) {
+            o.vx = 0;
+            o.vy = 0;
+            const gap = o.z - ship.z; // ahead distance (positive = ahead of the ship)
+            if (!a.held && gap <= e.hold.max) a.held = true; // latch on entering the band
+            if (a.held) {
+              const center = (e.hold.min + e.hold.max) / 2;
+              const pull = Math.max(-e.holdCap, Math.min(e.holdCap, (gap - center) * e.holdGain));
+              o.vz = ship.vz - pull; // proportional hold (flyer idiom)
+            }
+            o.fireCd -= dt;
+            const dx = ship.x - o.x, dy = ship.y - o.y, dz = ship.z - o.z;
+            const dist = Math.hypot(dx, dy, dz);
+            if (a.burst > 0) {
+              if (a.gapT <= 0) {
+                a.burst--;
+                a.gapT = e.burstGap;
+                if (this.bullets.length < c.bullet.max) {
+                  // radial-aware linear lead (the drone-fire form), lead-shot at the ship
+                  const radial = (ship.vx * dx + ship.vy * dy + ship.vz * dz) / (dist || 1);
+                  const closing = e.boltSpeed - radial;
+                  const t = dist / (closing > 4 ? closing : e.boltSpeed);
+                  const tx = ship.x + ship.vx * t - o.x;
+                  const ty = ship.y + ship.vy * t - o.y;
+                  const tz = ship.z + ship.vz * t - o.z;
+                  const d2 = Math.hypot(tx, ty, tz) || 1;
+                  const sp = e.boltSpeed / d2;
+                  this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: tx * sp, vy: ty * sp, vz: tz * sp, life: c.bullet.life, r: e.boltRadius });
+                }
+              } else {
+                a.gapT -= dt;
+              }
+            } else if (a.tele > 0) {
+              a.tele -= dt;
+              if (a.tele <= 0) { a.burst = e.burst; a.gapT = 0; a.fired++; } // tele complete: the burst starts (fired counts bursts)
+            } else if (o.fireCd <= 0 && gap > e.minRange && gap < e.range && dist < e.range && this.bullets.length < c.bullet.max) {
+              o.fireCd = e.fireEvery; // arm the next telegraph
+              a.tele = e.tele;
+            }
+          }
         } else {
           o.vx = 0;
           o.vy = 0;
@@ -382,7 +440,7 @@ export class EnemySystem {
     if (!this.over) {
       for (let i = b.length - 1; i >= 0; i--) {
         const bl = b[i];
-        const rs = ship.radius + c.bullet.radius;
+        const rs = ship.radius + (bl.r !== undefined ? bl.r : c.bullet.radius); // I26: per-bolt radius (heavy artillery bolts); unset r = the drone bolt (byte-identical)
         const dx = bl.x - ship.x, dy = bl.y - ship.y, dz = bl.z - ship.z;
         if (dx * dx + dy * dy + dz * dz <= rs * rs) {
           b.splice(i, 1);

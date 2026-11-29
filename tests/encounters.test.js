@@ -56,7 +56,7 @@ test("I12: every budget field is valid (window math + table membership + ranges)
     assert.equal(b.winIdx, Math.floor(k / enc.winSegs));
     assert.equal(b.winSeg, k % enc.winSegs);
     assert.ok(b.rocks > 0 && b.comets > 0);
-    assert.ok(b.drone >= 0 && b.drone <= 1 && b.stinger >= 0 && b.stinger <= 1);
+    assert.ok(b.drone >= 0 && b.drone <= 1 && b.stinger >= 0 && b.stinger <= 1 && b.artillery >= 0 && b.artillery <= 1); // I26
     assert.equal(budgetFor(777, enc, k).type, encounterFor(777, enc, b.winIdx).type);
   }
 });

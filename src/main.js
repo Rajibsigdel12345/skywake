@@ -254,6 +254,7 @@ assets.onAsset((name, entry) => {
   else if (name === "seeker") setEnemyGLB("seeker", entry.object); // I19 (assets/seeker.glb pending - procedural stand-in until a Blender art iteration)
   else if (name === "flyer") setEnemyGLB("flyer", entry.object); // I20 (assets/flyer.glb pending - procedural stand-in until a Blender art iteration)
   else if (name === "splitter") setEnemyGLB("splitter", entry.object); // I24 (assets/splitter.glb pending - procedural stand-in until a Blender art iteration)
+  else if (name === "artillery") setEnemyGLB("artillery", entry.object); // I26 (assets/artillery.glb pending - I27 Blender art pass)
   else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
@@ -330,6 +331,8 @@ const seekerMat = new THREE.MeshStandardMaterial({ color: 0x7a4a55, roughness: 0
 const flyerMat = new THREE.MeshStandardMaterial({ color: 0x3f6a5a, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x33ff99, emissiveIntensity: 0.7 }); // I20: green strafe-fighter signature
 const flyerTeleMat = flyerMat.clone(); flyerTeleMat.emissiveIntensity = 2.2; // I20: aim-tele pulse (per-mesh swap, no allocation)
 const splitterMat = new THREE.MeshStandardMaterial({ color: 0x5a3f6a, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x9933ff, emissiveIntensity: 0.9 }); // I24: violet swarm-carrier signature
+const artilleryMat = new THREE.MeshStandardMaterial({ color: 0x4a4f5a, roughness: 0.45, metalness: 0.6, flatShading: true, vertexColors: true, emissive: 0xff8833, emissiveIntensity: 0.9 }); // I26: amber long-range gun barge signature
+const artilleryTeleMat = artilleryMat.clone(); artilleryTeleMat.emissiveIntensity = 2.2; // I26: aim-tele / burst pulse
 
 function enemyProtoGeo(kind) {
   // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
@@ -339,11 +342,12 @@ function enemyProtoGeo(kind) {
   else if (kind === "seeker") geo.scale(2.0, 0.9, 0.7); // I19: broad delta dart (distinct from the flat stinger)
   else if (kind === "flyer") geo.scale(1.7, 1.3, 0.6); // I20: low-slung wide strafe fighter (broad wings, flat fuselage)
   else if (kind === "splitter") geo.scale(1.4, 1.4, 1.6); // I24: fat ellipsoid carrier (distinct from the flat drone dart)
+  else if (kind === "artillery") geo.scale(2.2, 0.7, 1.5); // I26: broad flat gun barge (long nose, wide sponsons)
   else geo.scale(2.3, 0.55, 0.55);
   unitSphereGeo(geo);
   return geo;
 }
-const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter") }; // I20 + I24
+const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery") }; // I20 + I24 + I26
 
 function makeGroupPool(key, count, mat) {
   const meshes = [];
@@ -363,6 +367,7 @@ makeGroupPool("stinger", 12, stingerBodyMat);
 makeGroupPool("seeker", 12, seekerMat); // I19
 makeGroupPool("flyer", 10, flyerMat); // I20
 makeGroupPool("splitter", 6, splitterMat); // I24: parent only (children render as small drones)
+makeGroupPool("artillery", 8, artilleryMat); // I26: long-range gun barge pool
 
 function setEnemyGLB(kind, object) {
   object.traverse((n) => {
@@ -370,7 +375,7 @@ function setEnemyGLB(kind, object) {
     ensureWhiteColors(n.geometry);
     const nm = n.name || "";
     if (kind === "stinger" && nm.indexOf("Core") !== -1) n.material = stingerCoreMat;
-    else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : kind === "flyer" ? flyerMat : kind === "splitter" ? splitterMat : stingerBodyMat; // I20 + I24
+    else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : kind === "flyer" ? flyerMat : kind === "splitter" ? splitterMat : kind === "artillery" ? artilleryMat : stingerBodyMat; // I20 + I24 + I26
   });
   const wrap = new THREE.Group();
   wrap.add(object);
@@ -632,6 +637,9 @@ function frame() {
       if (o.type === "flyer") { // I20: the aim-tele burns bright (0.5 s aim-brake)
         const tele = o.fly && o.fly.st === 1 && o.fly.teleT > 0;
         m.traverse((n) => { if (n.isMesh && (n.material === flyerMat || n.material === flyerTeleMat)) n.material = tele ? flyerTeleMat : flyerMat; });
+      } else if (o.type === "artillery") { // I26: the aim-tele + the committed burst burn bright
+        const tele = o.art && (o.art.tele > 0 || o.art.burst > 0);
+        m.traverse((n) => { if (n.isMesh && (n.material === artilleryMat || n.material === artilleryTeleMat)) n.material = tele ? artilleryTeleMat : artilleryMat; });
       }
     } else {
       m.geometry = pickRockGeo(o);
@@ -683,6 +691,7 @@ function frame() {
     if (!b) { m.visible = false; continue; }
     m.visible = true;
     m.position.set(b.x, b.y, b.z);
+    m.scale.setScalar(b.r !== undefined ? b.r / 0.3 : 1); // I26: heavy bolts render at their hit radius (0.3 = the drone bolt)
     tmpDir.set(b.vx, b.vy, b.vz).normalize();
     m.quaternion.setFromUnitVectors(ZAXIS, tmpDir);
   }
