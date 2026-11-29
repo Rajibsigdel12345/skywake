@@ -171,6 +171,12 @@ export class EnemySystem {
     if (b.wasp > 0 && b.sector >= c.waspSector && r.chance(b.wasp)) { // I45: popcorn swarm darter (sector 3+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnWaspPack(field, r, zAt(), sc);
     }
+    if (b.beacon > 0 && b.sector >= c.beaconSector && r.chance(b.beacon)) { // I46: the Beacon - the signal island (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+      this.spawnEnemy(field, "beacon",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -261,6 +267,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
       gs: type === "gunship" ? (() => { const r3 = new RNG(segmentSeed(this.seed, id + 80001)); return { st: 0, t: 0, exit: false, phase: r3.next() * Math.PI * 2, x0: x, y0: y, bolt: 0, bursts: 0, age: 0 }; })() : null, // I43: heavy-bomber FSM (RNG drawn at spawn, step is RNG-free)
       hl: type === "hauler" ? (() => { const r4 = new RNG(segmentSeed(this.seed, id + 90001)); return { st: 0, t: 0, exit: false, phase: r4.next() * Math.PI * 2, x0: x, y0: y, drop: 0, drops: 0, age: 0 }; })() : null, // I44: ore-truck FSM (RNG drawn at spawn, step is RNG-free)
       wp: type === "wasp" ? (() => { const r5 = new RNG(segmentSeed(this.seed, id + 100001)); return { st: 0, t: 0, exit: false, ang: 0, dir: r5.next() < 0.5 ? -1 : 1, age: 0, tele: e.tele }; })() : null, // I45: swarm-darter FSM (RNG drawn at spawn, step is RNG-free)
+      bc: type === "beacon" ? { st: 0, t: 0, exit: false, releases: 0, charge: 0, age: 0 } : null, // I46: signal-island FSM (RNG-free at spawn; the release draws from o.rng)
       cloaked: type === "phantom", // I40: true while the cloak FSM says invisible (st0 / st3); targeting.js skips cloaked items
       rng: new RNG(segmentSeed(this.seed, id)),
     };
@@ -305,6 +312,50 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
         fireCd: this.cfg.drone.fireEvery * 0.5,
         weavePhase: parent.rng.next() * Math.PI * 2,
         spd: 0, fly: null, splitterChild: true,
+        rng: new RNG(segmentSeed(this.seed, id)),
+      });
+      spawned++;
+    }
+    return spawned;
+  }
+  /** I46: a Beacon release rim-spawns escort drones around the island (the
+   * legacy 'release' event - game.js drops them silently, the beacon NEVER
+   * hard-blocks). Escorts are type "drone" (drone AI + fire) tagged
+   * beaconEscort, offset from the beacon by escortSpread with an alternating
+   * lateral nudge, z clamped to >= ship.z + escortMinGap (never on or behind
+   * the ship). A live-escort cap bounds the swarm. Uses the parent's rng so a
+   * given release spawns identically every time. Returns the count actually
+   * spawned. */
+  spawnBeaconEscorts(parent, ship, field) {
+    const e46 = this.cfg.beacon;
+    let live = 0;
+    for (const o of field.items) if (!o.dead && o.kind === "enemy" && o.type === "drone" && o.beaconEscort) live++;
+    const room = Math.max(0, e46.escortMaxConcurrent - live);
+    const n = Math.min(e46.escortCount, room);
+    let spawned = 0;
+    for (let i = 0; i < n; i++) {
+      if (field.items.length >= this.world.hardCap) break;
+      const ang = parent.rng.range(0, Math.PI * 2);
+      const side = i === 0 ? 1 : -1;
+      const x = parent.x + Math.cos(ang) * e46.escortSpread + side * 2;
+      const y = parent.y + Math.sin(ang) * e46.escortSpread;
+      let z = parent.z + parent.rng.range(-1.5, 1.5);
+      if (ship) z = Math.max(z, ship.z + e46.escortMinGap);
+      const id = this.nextId++;
+      const spd = parent.rng.range(e46.escortSpeed[0], e46.escortSpeed[1]);
+      field.items.push({
+        id, kind: "enemy", type: "drone", size: null,
+        x, y, z,
+        vx: 0, vy: 0, vz: -spd,
+        radius: e46.escortRadius,
+        hp: e46.escortHp,
+        dead: false,
+        frag: false,
+        rot: parent.rng.range(0, Math.PI * 2), spin: 0, variant: 0,
+        fireCd: this.cfg.drone.fireEvery * 0.5,
+        weavePhase: parent.rng.next() * Math.PI * 2,
+        spd: 0, fly: null, splitterChild: false,
+        beaconEscort: true,
         rng: new RNG(segmentSeed(this.seed, id)),
       });
       spawned++;
@@ -795,6 +846,38 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
           }
           else if (s45.st === 2) { s45.t -= dt; if (s45.t <= 0) { s45.st = 3; s45.exit = true; } } // velocity fixed (the committed lead line)
           if (!s45.exit && s45.age >= e45.maxAge) s45.exit = true;
+        } else if (o.type === "beacon") {
+          // I46: the Beacon (the signal island). st0 APPROACH (straight, inherited
+          // vz, closing) -> st1 STATION (z-band proportional hold: the island
+          // holds its ground in the hold band ahead of the ship, planted -
+          // vx=vy=0) -> st2 CHARGE (still planted; the lamp brightens over
+          // chargeTime - the RM-safe tele cue, o.bc.charge ramps 0->1) -> at
+          // charge end: rim-spawn escortCount escort drones AHEAD of the ship
+          // (the legacy 'release'; the beacon NEVER hard-blocks), releases++,
+          // back to STATION - after releaseCap releases it is SPENT (fly
+          // behind; field culls). maxAge self-destruct. Deterministic: NO RNG
+          // in step except the release's own o.rng draws (segment-seeded at
+          // spawn, so a given beacon releases identically every time).
+          const e46 = c.beacon, s46 = o.bc;
+          s46.age += dt;
+          const gap46 = o.z - ship.z; // ahead distance (positive = ahead of the ship)
+          const center46 = (e46.hold.min + e46.hold.max) / 2;
+          const pull46 = Math.max(-e46.holdCap, Math.min(e46.holdCap, (gap46 - center46) * e46.holdGain));
+          if (s46.exit) { o.vx = 0; o.vy = 0; o.vz = -(o.spd + 6); } // fly away behind; field culls
+          else if (s46.st === 0) { o.vx = 0; o.vy = 0; if (gap46 <= e46.hold.max) { s46.st = 1; s46.t = e46.idleTime; } }
+          else if (s46.st === 1) { o.vz = ship.vz - pull46; o.vx = 0; o.vy = 0; s46.t -= dt; if (s46.t <= 0) { s46.st = 2; s46.t = e46.chargeTime; s46.charge = 0; } }
+          else if (s46.st === 2) {
+            o.vz = ship.vz - pull46; o.vx = 0; o.vy = 0;
+            s46.charge = Math.max(0, Math.min(1, 1 - s46.t / e46.chargeTime)); // lamp ramp (render reads o.bc.charge)
+            s46.t -= dt;
+            if (s46.t <= 0) {
+              this.spawnBeaconEscorts(o, ship, field); // the release (rim-spawned escorts)
+              s46.releases++;
+              if (s46.releases >= e46.releaseCap) s46.exit = true; // spent
+              else { s46.st = 1; s46.t = e46.idleTime; }
+            }
+          }
+          if (!s46.exit && s46.age >= e46.maxAge) s46.exit = true;
         } else {
           o.vx = 0;
           o.vy = 0;
