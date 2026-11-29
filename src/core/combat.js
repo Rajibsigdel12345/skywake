@@ -3,9 +3,14 @@
 //
 // I6 scope: twin-cannon primary (doc 4.1 "implement the basic cannon first")
 // + pooled bullets + asteroid/comet damage and destruction + score.
+// I9: homing missiles - Space launches a turn-rate-limited seeker (no
+// teleport: the velocity direction rotates by at most turnRate*dt via
+// Rodrigues), target = the locked item id passed by the caller, else the
+// best candidate, else straight. A lost target (dead or id null) makes the
+// missile fly straight for its remaining life.
 // field.damage owns the kill path, so a shot-kill fragments EXACTLY like a
-// ram-kill (same fragment RNG, same child classes). Targeting / lock-on
-// (I8), homing missiles (I9) and enemy fire (I10) extend this step contract.
+// ram-kill (same fragment RNG, same child classes). Enemy fire (I10)
+// extends this step contract.
 import { CONFIG } from "./config.js";
 
 export class Combat {
@@ -15,24 +20,26 @@ export class Combat {
   }
   reset() {
     this.bullets = [];
+    this.missiles = [];
     this.fireCd = 0;
+    this.missileCd = 0;
     this.score = 0;
     this.kills = 0;
     this.shots = 0;
     return this;
   }
   /**
-   * Advance combat: fire (if held and ready), integrate + cull bullets, hit
-   * test against the field.
+   * Advance combat: fire (if held and ready), integrate + cull bullets,
+   * launch + steer + hit-test missiles, hit test against the field.
    * @param {number} dt seconds
    * @param {{x:number,y:number,z:number,vx:number,vy:number,vz:number}} ship
    * @param {import("./asteroidField.js").AsteroidField} field
-   * @param {{fire?:boolean, aim?:{{x:number,y:number,z:number}}|null}} input  // I8 assist dir (unit, +Z forward)
-   * @returns {{shots:number,hits:number,destroyed:Array}}
+   * @param {{fire?:boolean, aim?:{{x:number,y:number,z:number}}|null, missile?:boolean, missileTarget?:number|null}} input
+   * @returns {{shots:number,hits:number,missiles:number,destroyed:Array}}
    */
   step(dt, ship, field, input) {
     const c = this.cfg;
-    const ev = { shots: 0, hits: 0, destroyed: [] };
+    const ev = { shots: 0, hits: 0, missiles: 0, destroyed: [] };
     this.fireCd -= dt;
     if (input.fire && this.fireCd <= 0 && this.bullets.length < c.bullets.max) {
       this.fireCd = c.cannon.fireEvery;
@@ -77,8 +84,90 @@ export class Combat {
         field.damage(hit, bl.dmg, ev);
       }
     }
+    // I9: launch (Space). Aim direction (assist) or straight ahead.
+    this.missileCd -= dt;
+    if (input.missile && this.missileCd <= 0 && this.missiles.length < c.missile.max) {
+      this.missileCd = c.missile.cooldown;
+      const a = input.aim;
+      const nx = a ? a.x : 0, ny = a ? a.y : 0, nz = a ? a.z : 1;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      this.missiles.push({
+        x: ship.x, y: ship.y, z: ship.z + 1.0,
+        vx: (nx / nl) * c.missile.speed,
+        vy: (ny / nl) * c.missile.speed,
+        vz: (nz / nl) * c.missile.speed,
+        life: c.missile.life,
+        targetId: input.missileTarget !== undefined ? input.missileTarget : null,
+      });
+      ev.missiles++;
+    }
+    // I9: missile integration + cull
+    const ms = this.missiles;
+    for (let i = ms.length - 1; i >= 0; i--) {
+      const m = ms[i];
+      m.life -= dt;
+      if (m.targetId !== null) {
+        let o = null;
+        for (const it of field.items) if (it.id === m.targetId && !it.dead) { o = it; break; }
+        if (o) this.seek(m, o, dt, c);
+        else m.targetId = null;
+      }
+      m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
+      if (m.life <= 0 || m.z < ship.z - c.missile.behindCull || m.z > ship.z + c.missile.aheadCull) ms.splice(i, 1);
+    }
+    // I9: missile hit test (same first-live-item tie-break as bullets)
+    for (let i = ms.length - 1; i >= 0; i--) {
+      const m = ms[i];
+      let hit = null;
+      for (const o of field.items) {
+        if (o.dead) continue;
+        const rs = o.radius + c.missile.radius;
+        const dx = o.x - m.x, dy = o.y - m.y, dz = o.z - m.z;
+        if (dx * dx + dy * dy + dz * dz <= rs * rs) { hit = o; break; }
+      }
+      if (hit) {
+        ms.splice(i, 1);
+        ev.hits++;
+        field.damage(hit, c.missile.dmg, ev);
+      }
+    }
     for (const d of ev.destroyed) this.score += d.score;
     this.kills += ev.destroyed.length;
     return ev;
+  }
+  /** Turn-rate-limited seek: rotate the velocity direction toward the target
+   *  by exactly min(angle, turnRate*dt) (Rodrigues around the perpendicular
+   *  axis; deterministic axis pick when nearly anti-parallel). The speed
+   *  magnitude is constant. */
+  seek(m, o, dt, c) {
+    const dx = o.x - m.x, dy = o.y - m.y, dz = o.z - m.z;
+    const dl = Math.hypot(dx, dy, dz);
+    if (dl < 1e-6) return;
+    const speed = Math.hypot(m.vx, m.vy, m.vz) || 1;
+    const cx = m.vx / speed, cy = m.vy / speed, cz = m.vz / speed;
+    const tx = dx / dl, ty = dy / dl, tz = dz / dl;
+    let dot = cx * tx + cy * ty + cz * tz;
+    if (dot > 1) dot = 1;
+    if (dot < -1) dot = -1;
+    const ang = Math.acos(dot);
+    if (ang < 1e-6) return;
+    const a = Math.min(ang, c.missile.turnRate * dt);
+    let ax = cy * tz - cz * ty, ay = cz * tx - cx * tz, az = cx * ty - cy * tx;
+    const al = Math.hypot(ax, ay, az);
+    if (al > 1e-6) { ax /= al; ay /= al; az /= al; }
+    else {
+      // nearly anti-parallel: a deterministic axis perpendicular to the
+      // velocity (dot with v is exactly 0 in either branch)
+      if (Math.abs(cx) <= 0.9) { ax = cy; ay = -cx; az = 0; }
+      else { ax = 0; ay = cz; az = -cy; }
+      const bl = Math.hypot(ax, ay, az) || 1;
+      ax /= bl; ay /= bl; az /= bl;
+    }
+    const ca = Math.cos(a), sa = Math.sin(a);
+    // Rodrigues with k . v = 0: v* = v*cos(a) + (k x v)*sin(a)
+    const kx = ay * cz - az * cy, ky = az * cx - ax * cz, kz = ax * cy - ay * cx;
+    m.vx = (cx * ca + kx * sa) * speed;
+    m.vy = (cy * ca + ky * sa) * speed;
+    m.vz = (cz * ca + kz * sa) * speed;
   }
 }

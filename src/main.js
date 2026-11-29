@@ -288,6 +288,19 @@ function spawnMuzzle() {
   }
 }
 
+// ---------- missile pool (I9) ----------
+const MISSILE_MAX = CONFIG.combat.missile.max;
+const missileGeo = new THREE.ConeGeometry(0.22, 1.6, 8);
+missileGeo.rotateX(Math.PI / 2); // tip to +Z (the velocity direction)
+const missileMat = new THREE.MeshBasicMaterial({ color: 0xffa24d });
+const missilesPool = [];
+for (let i = 0; i < MISSILE_MAX; i++) {
+  const m = new THREE.Mesh(missileGeo, missileMat);
+  m.visible = false;
+  scene.add(m);
+  missilesPool.push(m);
+}
+
 // ---------- lock marker (I8) ----------
 const lockRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 24), new THREE.MeshBasicMaterial({ color: 0xff5577 }));
 lockRing.visible = false;
@@ -318,7 +331,7 @@ function el(style) {
 const hudTL = el("position:fixed;top:12px;left:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#cfe0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);");
 const hudTR = el("position:fixed;top:12px;right:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#8fd0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:right;");
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
-hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire  -  RMB lock-on  -  R restart  -  ESC pause";
+hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  R restart  -  ESC pause";
 const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
 pauseOv.textContent = "PAUSED - ESC TO RESUME";
 const flashEl = document.getElementById("flash");
@@ -380,7 +393,7 @@ function frame() {
     if (hits.length) flashOp = 1;
     const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius };
     tg = targeting.step(dt, combatShip, field, { lock: lockHeld });
-    const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space"), aim: tg.aim });
+    const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space"), aim: tg.aim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
     if (ev.shots > 0) spawnMuzzle();
     for (const d of ev.destroyed) spawnSpark(d.x, d.y, d.z);
     rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank });
@@ -427,6 +440,15 @@ function frame() {
     m.visible = true;
     m.position.set(b.x, b.y, b.z);
     tmpDir.set(b.vx, b.vy, b.vz).normalize();
+    m.quaternion.setFromUnitVectors(ZAXIS, tmpDir);
+  }
+  for (let i = 0; i < missilesPool.length; i++) {
+    const msl = combat.missiles[i];
+    const m = missilesPool[i];
+    if (!msl) { m.visible = false; continue; }
+    m.visible = true;
+    m.position.set(msl.x, msl.y, msl.z);
+    tmpDir.set(msl.vx, msl.vy, msl.vz).normalize();
     m.quaternion.setFromUnitVectors(ZAXIS, tmpDir);
   }
   for (const s of sparks) {
@@ -476,7 +498,8 @@ function frame() {
   hudTL.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills;
   let boost = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
   if (tg && tg.locked) boost = "LOCK   " + boost;
-  if (DEBUG) boost = "B " + combat.bullets.length + "   " + boost;
+  boost = (combat.missileCd > 0 ? "M " + Math.max(0, combat.missileCd).toFixed(1) : "M OK") + "   " + boost;
+  if (DEBUG) boost = "B " + combat.bullets.length + " Ml " + combat.missiles.length + "   " + boost;
   hudTR.textContent = boost;
   renderer.render(scene, camera);
 }

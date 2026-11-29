@@ -259,3 +259,52 @@ assist indicator.
 
   Next: I9 = homing missiles (Space launch, cd 1.2 s, speed ~70, life 4 s, dmg 3, target =
   locked item || best candidate || straight, turn-rate-limited seek, render cone + trail).
+
+> ## I9 - Phase 3 homing missiles (2026-11-29)
+
+  Goal: Space-launched turn-rate-limited seekers on top of the I8 lock-on
+  (Phase 3 vertical slice: combat with a second, target-aware weapon).
+
+  Changed:
+  - src/core/combat.js 3,193 -> 7,043 B (missiles[] + missileCd in reset;
+    launch block [Space, cd, cap 6, aim dir or +Z, target = locked id || best ||
+    straight]; seek() rotates the velocity direction by exactly min(angle,
+    turnRate*dt) via Rodrigues with a deterministic anti-parallel axis and
+    constant speed magnitude - no teleport; cull life + ahead/behind; hit test
+    = first live item by field order -> field.damage (missile kill fragments
+    exactly like any kill); ev.missiles launch count)
+  - src/core/config.js 4,467 -> 5,081 B (combat.missile: cooldown 1.2 / speed
+    70 / life 4.0 / dmg 3 / turnRate 3.5 / radius 0.35 / max 6 / aheadCull 290
+    / behindCull 12)
+  - tests/missiles.test.js NEW 8,099 B (7 tests: launch + cooldown, straight
+    flight exact distance + expiry at 4.0 s, per-frame turn <= turnRate*dt AND
+    reaching the limit, kill of a moving M-asteroid within 4 s, dead target id
+    -> straight, cap reached EXACT at 6, twin-run determinism)
+  - src/main.js 20,822 -> 21,889 B (5 patches: missile cone pool tip +Z
+    0xffa24d, Space -> missile input + missileTarget (locked || best || null),
+    velocity-aligned binding, HUD M OK / M x.x + debug Ml n, hint text)
+
+  Verify WITH MEASUREMENT: npm test 64/64 PASS (57 pre-I9 + 7 missiles); npm
+  run build PASS dist 6,602,841 B / 78 files (+2,323 B / 0 files vs I8
+  6,600,518); vendor pins EXACT A65DE049A7F38B40 / 7AB0784CD2532367 /
+  F549248412C62B9A / 7FF9ACF50F006017 + decoder D428E73A000057C6 29,256 B;
+  node --check PASS; headless smoke PASS (engine r187, asset failures 0,
+  console 0, NaN 0, SCORE OK, autofire B 2, RMB lock-on hint, M OK; server +
+  chrome killed, port 4173 LISTENING 0 + chrome 0 verified)
+
+  Design decisions (measured, documented):
+  1. aheadCull 180 -> 290: the straight-flight test caught 180 < speed*life
+  (280) - a straight missile was ahead-culled at 2.57 s, before its 4.0 s
+  life. Set >= 280 so life is the primary cull.
+  2. Cap test uses a cd 0.3 s override: at default timing the cap of 6 is
+  unreachable (cd 1.2 / life 4.0 -> max 4 concurrent; cd 0.5 -> measured
+  peak 5, because float timing stretches the launch spacing to ~31 frames
+  and the first missile is ahead-culled one frame before the 6th launches).
+  cd 0.3 reaches the cap exactly (measured peak 6, never above).
+  3. Space = fire + missile (per the locked I9 plan); the ?autofire dev hook
+  fires bullets only, so the headless smoke stays missile-free.
+
+  Next: I10 = test enemies + enemy fire (2 archetypes from the fleet GLBs:
+  drone + stinger; telegraphed per-segment spawns >= 80 u ahead; player hp 3
+  + game-over overlay; score for kills; tests: spawn fairness, aimed shots,
+  player damage, game-over transition, determinism).

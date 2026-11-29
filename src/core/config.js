@@ -72,6 +72,18 @@ export const CONFIG = Object.freeze({
       aheadCull: 160,   // beyond this ahead of the ship: gone
       behindCull: 12,   // behind the ship: gone
     },
+    // I9: homing missiles (doc 4.1) - Space launch, turn-rate-limited seek
+    missile: {
+      cooldown: 1.2,    // s between launches
+      speed: 70,        // constant speed, world units / s
+      life: 4.0,        // s before expiry
+      dmg: 3,
+      turnRate: 3.5,    // max rad/s the seeker can rotate toward its target
+      radius: 0.35,     // hit sphere
+      max: 6,           // live missile cap (pool-sized, doc 13.10)
+      aheadCull: 290,   // beyond this ahead of the ship: gone (must be >= speed*life = 280, so life is the primary cull)
+      behindCull: 12,   // behind the ship: gone
+    },
     hp: { L: 3, M: 2, S: 1, comet: 2 },
     score: { L: 50, M: 25, S: 10, comet: 75 },
   },
