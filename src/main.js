@@ -11,6 +11,7 @@ import { CONFIG } from "./core/config.js";
 import { FlightController } from "./core/flight.js";
 import { CameraRig } from "./core/cameraRig.js";
 import { AsteroidField } from "./core/asteroidField.js";
+import { Combat } from "./core/combat.js";
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
 
@@ -239,12 +240,63 @@ assets.onAsset((name, entry) => {
 });
 assets.loadAll().catch(() => {});
 
+// ---------- bullets + FX pools (I7) ----------
+const BULLET_MAX = CONFIG.combat.bullets.max;
+const bulletGeo = new THREE.BoxGeometry(0.14, 0.14, 1.2);
+const bulletMat = new THREE.MeshBasicMaterial({ color: 0x7fe0ff });
+const bulletsPool = [];
+for (let i = 0; i < BULLET_MAX; i++) {
+  const m = new THREE.Mesh(bulletGeo, bulletMat);
+  m.visible = false;
+  scene.add(m);
+  bulletsPool.push(m);
+}
+const ZAXIS = new THREE.Vector3(0, 0, 1);
+const SPARK_MAX = 16, SPARK_LIFE = 0.3;
+const sparkGeo = new THREE.SphereGeometry(0.3, 6, 4);
+const sparks = [];
+let sparkCursor = 0;
+for (let i = 0; i < SPARK_MAX; i++) {
+  const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true }));
+  m.visible = false;
+  scene.add(m);
+  sparks.push({ m, t: -1 });
+}
+function spawnSpark(x, y, z) {
+  const s = sparks[sparkCursor];
+  sparkCursor = (sparkCursor + 1) % SPARK_MAX;
+  s.t = SPARK_LIFE;
+  s.m.visible = true;
+  s.m.material.opacity = 1;
+  s.m.scale.setScalar(0.5);
+  s.m.position.set(x, y, z);
+}
+const MUZZLE_LIFE = 0.06;
+const muzzleGeo = new THREE.SphereGeometry(0.35, 6, 4);
+const muzzleMat = new THREE.MeshBasicMaterial({ color: 0xbfe8ff });
+const muzzles = [
+  { m: new THREE.Mesh(muzzleGeo, muzzleMat), t: -1, side: -1 },
+  { m: new THREE.Mesh(muzzleGeo, muzzleMat), t: -1, side: 1 },
+];
+for (const s of muzzles) { s.m.visible = false; scene.add(s.m); }
+function spawnMuzzle() {
+  for (const s of muzzles) {
+    s.t = MUZZLE_LIFE;
+    s.m.visible = true;
+    s.m.scale.setScalar(1);
+  }
+}
+
 // ---------- simulation ----------
 const SEED = (Date.now() % 1000000007) | 0;
 const flight = new FlightController();
 const rig = new CameraRig();
 const field = new AsteroidField();
 field.reset(SEED);
+const combat = new Combat();
+const Q = new URLSearchParams(location.search);
+const AUTOFIRE = Q.get("autofire") === "1";
+const DEBUG = Q.get("debug") === "1";
 
 // ---------- HUD ----------
 function el(style) {
@@ -256,7 +308,7 @@ function el(style) {
 const hudTL = el("position:fixed;top:12px;left:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#cfe0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);");
 const hudTR = el("position:fixed;top:12px;right:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#8fd0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:right;");
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
-hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  R restart  -  ESC pause";
+hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire  -  R restart  -  ESC pause";
 const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
 pauseOv.textContent = "PAUSED - ESC TO RESUME";
 const flashEl = document.getElementById("flash");
@@ -273,15 +325,22 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.code === "KeyR") { restart(); return; }
+  if (e.code === "Space") e.preventDefault();
   keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("blur", () => keys.clear());
+let mouseFire = false;
+renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 0) mouseFire = true; });
+window.addEventListener("mouseup", (e) => { if (e.button === 0) mouseFire = false; });
+renderer.domElement.addEventListener("mouseleave", () => { mouseFire = false; });
+renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault()); // prep for I8 RMB lock-on
 
 function restart() {
   flight.reset();
   rig.reset();
   field.reset(SEED);
+  combat.reset();
   flashOp = 0;
   paused = false;
   pauseOv.style.display = "none";
@@ -306,6 +365,9 @@ function frame() {
     });
     const hits = field.step(dt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
     if (hits.length) flashOp = 1;
+    const ev = combat.step(dt, { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius }, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") });
+    if (ev.shots > 0) spawnMuzzle();
+    for (const d of ev.destroyed) spawnSpark(d.x, d.y, d.z);
     rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank });
   }
   // render side
@@ -316,6 +378,7 @@ function frame() {
   // bind hazards to pools by stable id (per-class geometry -> no 1:1 index map)
   const seen = new Set();
   for (const o of field.items) {
+    if (o.dead) continue;
     seen.add(o.id);
     const p = pools[o.kind === "comet" ? "C" : o.size];
     let idx = p.bound.get(o.id);
@@ -342,6 +405,30 @@ function frame() {
       if (!seen.has(id)) { p.meshes[idx].visible = false; p.bound.delete(id); p.free.push(idx); }
     }
   }
+  for (let i = 0; i < bulletsPool.length; i++) {
+    const b = combat.bullets[i];
+    const m = bulletsPool[i];
+    if (!b) { m.visible = false; continue; }
+    m.visible = true;
+    m.position.set(b.x, b.y, b.z);
+    tmpDir.set(b.vx, b.vy, b.vz).normalize();
+    m.quaternion.setFromUnitVectors(ZAXIS, tmpDir);
+  }
+  for (const s of sparks) {
+    if (s.t < 0) continue;
+    s.t -= dt;
+    if (s.t < 0) { s.m.visible = false; continue; }
+    const k = 1 - s.t / SPARK_LIFE;
+    s.m.scale.setScalar(0.5 + k * 2.5);
+    s.m.material.opacity = 1 - k;
+  }
+  for (const s of muzzles) {
+    if (s.t < 0) continue;
+    s.t -= dt;
+    if (s.t < 0) { s.m.visible = false; continue; }
+    const mz = CONFIG.combat.cannon.muzzle;
+    s.m.position.set(flight.x + s.side * mz.x, flight.y + mz.y, flight.z + mz.z);
+  }
   const cz = camera.position.z;
   let dirty = false;
   for (let i = 0; i < STARS; i++) {
@@ -353,8 +440,10 @@ function frame() {
     flashEl.style.opacity = String(flashOp);
     flashOp = Math.max(0, flashOp - dt * 1.6);
   }
-  hudTL.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length;
-  hudTR.textContent = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
+  hudTL.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills;
+  let boost = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
+  if (DEBUG) boost = "B " + combat.bullets.length + "   " + boost;
+  hudTR.textContent = boost;
   renderer.render(scene, camera);
 }
 frame();

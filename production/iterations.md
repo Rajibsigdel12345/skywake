@@ -179,3 +179,35 @@ via setFromUnitVectors(+Z, v)), dead-skip in the hazard bind loop, destruction s
 muzzle pulse, LMB / SPACE fire input + contextmenu preventDefault (prep for I8 RMB lock-on), SCORE + K
 HUD, combat.reset() on restart, ?autofire=1 + ?debug=1 dev hooks so the headless smoke can read actual
 firing from the DOM.
+> ## I7 - Phase 3 render + input (2026-11-29)
+
+  Goal: wire the I6 combat core into the browser - bullets rendered, destruction FX, muzzle flashes,
+LMB / SPACE fire input, SCORE/K HUD and dev hooks, so the twin cannons are visible and operable
+(targeting / lock-on is I8).
+
+  Changed:
+  - src/main.js (patched 19,210 B, 11 surgical patches): import Combat; bullet pool (24 elongated
+boxes 0.14/0.14/1.2, MeshBasicMaterial 0x7fe0ff, bound from combat.bullets, oriented via
+setFromUnitVectors(+Z, v)); dead-skip in the hazard bind loop (I6 consequence - combat-killed items
+linger until the next field.step filter); spark pool (16 spheres, 0.3 s expand + fade) fed from
+ev.destroyed; 2 muzzle flashes (0.06 s) at the cannon muzzle offsets when ev.shots > 0; mousedown
+button 0 / mouseup / mouseleave fire + Space (preventDefault) + contextmenu preventDefault (prep
+for I8 RMB lock-on); combat.reset() in restart(); hudTL SCORE + K; ?autofire=1 + ?debug=1 URL hooks
+(debug adds the live bullet count to hudTR).
+
+  Verify WITH MEASUREMENT: npm test 48/48 PASS (core untouched); npm run build OK - dist 6,597,041 B /
+77 files (+2,162 B / 0 files vs I6 6,594,879 B; main.js minified delta), vendor pins EXACT
+A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017; headless smoke
+(self-contained .evidence/I7 script: spawns its own server on 4173 + node-spawned headless Chrome,
+both killed on exit, port verified free after, 0 chrome procs) at ?autofire=1&debug=1: three.js r187
+OK, asset load failures 0, console lines 0, NaN 0, DOM carries the SCORE HUD + the debug "B 2" bullet
+readout (proves autofire + combat.step + debug wiring execute in the browser); under
+--virtual-time-budget the rAF loop advances only ~1 s of game time before the dump (Z 2), so the DOM
+bullet count is a wiring check, not a steady-state assertion (the steady-state 24-cap is pinned by
+the I6 unit test "I6: cannon fires one twin volley per fireEvery while held, capped at 24").
+
+  Next: I8 = targeting / lock-on (src/core/targeting.js, pure) - forward cone (half-angle ~0.35 rad,
+range ~90), candidate scoring = alignment + proximity + threat (L 1.0 / M 0.7 / S 0.5 / comet 0.8) -
+occlusion, RMB 0.6 s charge to lock, 1.5 s grace, 1.3x hysteresis cone for maintenance, aim assist
+deflecting bullet velocity at most 8 degrees toward the locked target; render the lock marker +
+assist indicator.
