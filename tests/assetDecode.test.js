@@ -176,7 +176,7 @@ test("I21: all fifteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "asteroid_S_B.glb": 40000,
     "asteroid_comet.glb": 50500,
     "seeker.glb": 80000, // I33 v2 measured 68,020 B (cap held; v1 75,340 B)
-    "flyer.glb": 70000,
+    "flyer.glb": 90000, // I35 NEW cap (v1 60,676 B; v2 measured 80,216 B)
     "golden_rock.glb": 120000, // I23 renegotiated WITH MEASUREMENT (measured 116,196 B; initial 95,000 cap assumed per-vertex export)
     "splitter.glb": 120000, // I25 pre-registered cap (I32 rev B measured 74,740 B)
     "artillery.glb": 120000, // I27 pre-registered cap (measured 49,552 B; I27.1 rev A 49,504 B; I30 rev B 71,368 B)
@@ -217,14 +217,17 @@ test("I34: stinger v2 GLB - 2 flat identity nodes + per-prim tris EXACT (4,452 t
   assert.equal(p["VR_Stinger_Core"].color, true);
 });
 
-test("I21: flyer GLB - 2 nodes + tris EXACT (3,594 total) + body xspan 2.55 (+/-2%) + COLOR_0", () => {
+test("I35: flyer v2 GLB - 2 nodes + tris EXACT (5,412 total) + footprint pins + COLOR_0", () => {
   const d = all()["flyer.glb"];
   assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Flyer_Body", "VR_Flyer_Dome"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Flyer_Body"].tris, 3164);
-  assert.equal(p["VR_Flyer_Dome"].tris, 430);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 3594);
+  assert.equal(p["VR_Flyer_Body"].tris, 4752);
+  assert.equal(p["VR_Flyer_Dome"].tris, 660);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 5412);
   assert.ok(Math.abs(p["VR_Flyer_Body"].xspan - 2.55) / 2.55 < 0.02, "flyer body xspan drift");
+  assert.ok(Math.abs(p["VR_Flyer_Body"].zspan - 2.0984) / 2.0984 < 0.02, "flyer body zspan drift (v1-exact)");
+  assert.ok(Math.abs(p["VR_Flyer_Body"].yspan - 0.741) / 0.741 < 0.02, "flyer body yspan drift (I35 re-pin 0.7311->0.741)");
+  assert.ok(Math.abs(p["VR_Flyer_Dome"].xspan - 0.604) / 0.604 < 0.02, "flyer dome xspan drift (I35 re-pin 0.56->0.604)");
   assert.equal(p["VR_Flyer_Body"].color, true);
   assert.equal(p["VR_Flyer_Dome"].color, true);
 });
