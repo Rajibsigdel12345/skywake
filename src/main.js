@@ -293,6 +293,7 @@ assets.onAsset((name, entry) => {
   else if (name === "hauler") setEnemyGLB("hauler", entry.object); // I44 (E:/Game E69 remaster v4: 7,722 t)
   else if (name === "wasp") setEnemyGLB("wasp", entry.object); // I45 (E:/Game I509 remaster: 4,020 t)
   else if (name === "beacon") setEnemyGLB("beacon", entry.object); // I46 (E:/Game I618 remaster: 4,830 t)
+  else if (name === "sweeper") setEnemyGLB("sweeper", entry.object); // I47 (E:/Game I617 remaster: 4,004 t)
   else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
@@ -405,6 +406,10 @@ const beaconBaseMat = new THREE.MeshStandardMaterial({ color: 0x2b3540, roughnes
 const beaconTowerMat = new THREE.MeshStandardMaterial({ color: 0x4a5563, roughness: 0.55, metalness: 0.45, flatShading: true, vertexColors: true, emissive: 0x05070a, emissiveIntensity: 0.2 }); // I46: signal tower
 const beaconLampMat = new THREE.MeshStandardMaterial({ color: 0xffb45e, roughness: 0.4, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0xff9030, emissiveIntensity: 0.4 }); // I46: lamp (idle)
 const beaconLampTeleMat = beaconLampMat.clone(); beaconLampTeleMat.emissiveIntensity = 2.6; // I46: charge tele (the RM-safe cue)
+const sweeperBodyMat = new THREE.MeshStandardMaterial({ color: 0x434a72, roughness: 0.6, metalness: 0.4, flatShading: true, vertexColors: true, emissive: 0x0b1220, emissiveIntensity: 0.3 }); // I47: cobalt steel hull
+const sweeperGreebleMat = new THREE.MeshStandardMaterial({ color: 0x1c2c44, roughness: 0.65, metalness: 0.35, flatShading: true, vertexColors: true, emissive: 0x050a12, emissiveIntensity: 0.2 }); // I47: greeble blocks
+const sweeperArcMat = new THREE.MeshStandardMaterial({ color: 0x8fd0ff, roughness: 0.4, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x2a7fb8, emissiveIntensity: 0.5 }); // I47: emitter arc (idle)
+const sweeperArcTeleMat = sweeperArcMat.clone(); sweeperArcTeleMat.emissiveIntensity = 2.4; // I47: sweep tele (burns while st2, the RM-safe cue)
 
 function enemyProtoGeo(kind) {
   // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
@@ -424,11 +429,12 @@ function enemyProtoGeo(kind) {
   else if (kind === "hauler") geo.scale(1.5, 1.1, 1.5); // I44: broad truck
   else if (kind === "wasp") geo.scale(1.1, 0.9, 1.3); // I45: small dart
   else if (kind === "beacon") geo.scale(1.8, 1.6, 1.6); // I46: big signal island
+  else if (kind === "sweeper") geo.scale(1.6, 1.3, 1.4); // I47: the arc triangle
   else geo.scale(2.3, 0.55, 0.55);
   unitSphereGeo(geo);
   return geo;
 }
-const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier"), phantom: enemyProtoGeo("phantom"), bulwark: enemyProtoGeo("bulwark"), hunter: enemyProtoGeo("hunter"), sentry: enemyProtoGeo("sentry"), gunship: enemyProtoGeo("gunship"), hauler: enemyProtoGeo("hauler"), wasp: enemyProtoGeo("wasp"), beacon: enemyProtoGeo("beacon") }; // I46 // I20 + I24 + I26 + I28 + I40 + I41 + I42 + I43 + I44 + I45
+const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier"), phantom: enemyProtoGeo("phantom"), bulwark: enemyProtoGeo("bulwark"), hunter: enemyProtoGeo("hunter"), sentry: enemyProtoGeo("sentry"), gunship: enemyProtoGeo("gunship"), hauler: enemyProtoGeo("hauler"), wasp: enemyProtoGeo("wasp"), beacon: enemyProtoGeo("beacon"), sweeper: enemyProtoGeo("sweeper") }; // I46 // I20 + I24 + I26 + I28 + I40 + I41 + I42 + I43 + I44 + I45
 
 function makeGroupPool(key, count, mat) {
   const meshes = [];
@@ -458,6 +464,7 @@ makeGroupPool("gunship", 6, gunshipHullMat); // I43: slow heavy-bomber pool
 makeGroupPool("hauler", 6, haulerHullMat); // I44: slow armored ore-truck pool
 makeGroupPool("wasp", 10, waspHullMat); // I45: swarm-darter pool (packs of 3)
 makeGroupPool("beacon", 6, beaconBaseMat); // I46: slow armored signal-island pool
+makeGroupPool("sweeper", 6, sweeperBodyMat); // I47: arc-triangle pool
 { // I28: shield bubble child (child scale is relative to the group: world radius = shield.radius)
   const bubGeo = new THREE.IcosahedronGeometry(1, 1);
   const bubScale = CONFIG.enemies.carrier.shield.radius / CONFIG.enemies.carrier.radius;
@@ -494,6 +501,9 @@ function setEnemyGLB(kind, object) {
     else if (kind === "beacon" && nm.indexOf("Lamp") !== -1) n.material = beaconLampMat; // I46: the lamp (burns while charging)
     else if (kind === "beacon" && nm.indexOf("Tower") !== -1) n.material = beaconTowerMat; // I46: signal tower
     else if (kind === "beacon") n.material = beaconBaseMat; // I46: base + hull
+    else if (kind === "sweeper" && nm.indexOf("Greeble") !== -1) n.material = sweeperGreebleMat; // I47: greeble blocks
+else if (kind === "sweeper" && nm.indexOf("Arc") !== -1) n.material = sweeperArcMat; // I47: emitter arc (burns while sweeping)
+else if (kind === "sweeper") n.material = sweeperBodyMat; // I47: hull
     else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : kind === "flyer" ? flyerMat : kind === "splitter" ? splitterMat : kind === "artillery" ? artilleryMat : kind === "carrier" ? carrierMat : kind === "phantom" ? phantomMat : kind === "bulwark" ? bulwarkMat : kind === "hunter" ? hunterMat : stingerBodyMat; // I20 + I24 + I26 + I28 + I29 + I40 + I41
   });
   const wrap = new THREE.Group();
@@ -700,9 +710,11 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   get beaconEscorts() { let e = 0; for (const o of field.items) if (o.kind === "enemy" && o.type === "drone" && o.beaconEscort && !o.dead) e++; return e; }, // I46 smoke probe (debug-only)
   get fieldLen() { return field.items.length; }, // I46 smoke probe (debug-only): total field density vs world.hardCap
   get beaconDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "beacon") a.push({ st: o.bc.st, t: o.bc.t === undefined ? "U" : Number(o.bc.t.toFixed(3)), charge: Number((o.bc.charge || 0).toFixed(2)), gap: Number((o.z - flight.z).toFixed(1)), age: Number(o.bc.age.toFixed(1)), dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I46 debug probe (debug-only): per-entry FSM state
+    get sweepers() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "sweeper" && !o.dead) a.push({ st: o.sw.st, fans: o.sw.fans, facing: Number(o.sw.facing.toFixed(2)), gap: Number((o.z - flight.z).toFixed(1)) }); return { n: a.length, sts: a.map((x) => x.st), fans: a.reduce((m, x) => Math.max(m, x.fans), 0), sweeping: a.some((x) => x.st === 2) }; }, // I47 smoke probe (debug-only)
+    get sweeperDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "sweeper") a.push({ st: o.sw.st, t: o.sw.t === undefined ? "U" : Number(o.sw.t.toFixed(3)), facing: Number(o.sw.facing.toFixed(2)), gap: Number((o.z - flight.z).toFixed(1)), age: Number(o.sw.age.toFixed(1)), dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I47 debug probe (debug-only): per-entry FSM state
   get ship() { return { hp: enemies.hp, over: enemies.over, maxHp: enemies.cfg.playerHp }; }, // I46 debug probe (debug-only): ship survival state (root-cause of the smoke freeze)
   god() { enemies.hp = 1e9; return enemies.hp; }, // I46 debug hook (debug-only): make the ship effectively invincible for smoke runs
-  spawn(type) { const r = new RNG(4040); return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "beacon" ? flight.z + 50 : flight.z - 10, r, 1); } }; // I38/I39/I40/I44/I45 smoke probe (debug-only)
+  spawn(type) { const r = new RNG(4040); return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : flight.z - 10, r, 1); } }; // I38/I39/I40/I44/I45 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; });
 let mouseFire = false;
 let lockHeld = false;
@@ -843,6 +855,9 @@ function frame() {
       } else if (o.type === "beacon") { // I46: the lamp burns while charging (the RM-safe tele cue)
         const tele = o.bc && o.bc.st === 2;
         m.traverse((n) => { if (!n.isMesh) return; if (n.material === beaconLampMat || n.material === beaconLampTeleMat) n.material = tele ? beaconLampTeleMat : beaconLampMat; });
+      } else if (o.type === "sweeper") { // I47: the arc burns while sweeping (the RM-safe tele cue)
+        const tele = o.sw && o.sw.st === 2;
+        m.traverse((n) => { if (!n.isMesh) return; if (n.material === sweeperArcMat || n.material === sweeperArcTeleMat) n.material = tele ? sweeperArcTeleMat : sweeperArcMat; });
       }
     } else {
       m.geometry = pickRockGeo(o);

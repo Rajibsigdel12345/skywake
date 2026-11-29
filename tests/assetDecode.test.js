@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb", "enemy_beacon.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb", "enemy_beacon.glb", "enemy_sweeper.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -191,7 +191,8 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_gunship.glb": 200000, // I43 NEW cap (measured 171,968 B),
     "enemy_hauler.glb": 300000, // I44 NEW cap (measured 271,956 B),
     "enemy_wasp.glb": 200000, // I45 NEW cap (measured 131,712 B),
-    "enemy_beacon.glb": 200000, // I46 NEW cap (measured 172,276 B)
+    "enemy_beacon.glb": 200000, // I46 NEW cap (measured 172,276 B),
+    "enemy_sweeper.glb": 150000 // I47 NEW cap (measured 116,196 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -278,7 +279,6 @@ test("I30: artillery GLB v2 (art pass 2) - single node VR_Artillery + 1 prim + t
   assert.ok(Math.abs(d.prims[0].zspan - 1.76) / 1.76 < 0.02, "carrier side-armor zspan drift");
   assert.equal(d.prims[0].color, true);
 });
-
 
 test("I36: drone v2 GLB - single node VR_Drone + 1 prim + tris EXACT 4,244 + forward xspan 2.10 (+/-2%) + wingspan zspan 1.74 (+/-2%) + COLOR_0", () => {
   const d = all()["drone.glb"];
@@ -425,4 +425,16 @@ test("I46: beacon GLB - 3 flat identity nodes + per-prim tris EXACT (4,830 total
   assert.equal(p["VR_Beacon_Base"].color, true);
   assert.equal(p["VR_Beacon_Tower"].color, true);
   assert.equal(p["VR_Beacon_Lamp"].color, true);
+});
+
+test("I47: sweeper GLB - 3 flat identity nodes + per-prim tris EXACT (4,004 total) + COLOR_0", () => {
+  const d = all()["enemy_sweeper.glb"];
+  const p = byName(d);
+  assert.equal(p["VR_Sweeper_Hull"].tris, 2170);
+  assert.equal(p["VR_Sweeper_Greeble"].tris, 704);
+  assert.equal(p["VR_Sweeper_Arc"].tris, 1130);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 4004);
+  assert.equal(p["VR_Sweeper_Hull"].color, true);
+  assert.equal(p["VR_Sweeper_Greeble"].color, true);
+  assert.equal(p["VR_Sweeper_Arc"].color, true);
 });

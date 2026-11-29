@@ -177,6 +177,12 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    if (b.sweeper > 0 && b.sector >= c.sweeperSector && r.chance(b.sweeper)) { // I47: the Sweeper - the arc triangle (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+      this.spawnEnemy(field, "sweeper",
+        r.range(-w.lateral.halfW, w.lateral.halfW),
+        r.range(-w.lateral.halfH, w.lateral.halfH),
+        zAt(), r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -268,6 +274,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
       hl: type === "hauler" ? (() => { const r4 = new RNG(segmentSeed(this.seed, id + 90001)); return { st: 0, t: 0, exit: false, phase: r4.next() * Math.PI * 2, x0: x, y0: y, drop: 0, drops: 0, age: 0 }; })() : null, // I44: ore-truck FSM (RNG drawn at spawn, step is RNG-free)
       wp: type === "wasp" ? (() => { const r5 = new RNG(segmentSeed(this.seed, id + 100001)); return { st: 0, t: 0, exit: false, ang: 0, dir: r5.next() < 0.5 ? -1 : 1, age: 0, tele: e.tele }; })() : null, // I45: swarm-darter FSM (RNG drawn at spawn, step is RNG-free)
       bc: type === "beacon" ? { st: 0, t: 0, exit: false, releases: 0, charge: 0, age: 0 } : null, // I46: signal-island FSM (RNG-free at spawn; the release draws from o.rng)
+      sw: type === "sweeper" ? (() => { const r6 = new RNG(segmentSeed(this.seed, id + 120001)); return { st: 0, t: 0, exit: false, hoverA: 0, facing: 0, nextFan: r6.next() * e.cadence, sweepDir: r6.next() < 0.5 ? -1 : 1, age: 0, fans: 0 }; })() : null, // I47: arc-triangle FSM (RNG drawn at spawn, step is RNG-free)
       cloaked: type === "phantom", // I40: true while the cloak FSM says invisible (st0 / st3); targeting.js skips cloaked items
       rng: new RNG(segmentSeed(this.seed, id)),
     };
@@ -878,6 +885,60 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
             }
           }
           if (!s46.exit && s46.age >= e46.maxAge) s46.exit = true;
+        } else if (o.type === "sweeper") {
+          // I47: the Sweeper (the arc triangle - the moving curtain). st0 APPROACH
+          // (straight, inherited vz, closing) -> on gap <= hold.max: LOCK hoverA
+          // = bearing (ship -> sweeper) and st1 STATION (keep the ring point
+          // ship + (cos h, sin h * 0.6) * hoverDist with lateral cap hoverSpeed + 2
+          // + z-band proportional hold; the materialize beat, no fire) -> st2
+          // SWEEP (facing = bearing(sweeper -> ship) - sweepDir * arcSpan / 2,
+          // slews at sweepSpeed; a FAN of fanBolts every cadence spread over
+          // fanSubArc centered on the CURRENT facing - bolts fly LATERALLY
+          // (cos f, sin f, 0) * boltSpeed, NO aim/lead: the ship flies INTO the
+          // wall) -> st3 REAIM (reaimDur, keep ring, no fire, re-acquire) -> st2
+          // again; maxAge self-destruct (fly behind; field culls). Deterministic:
+          // NO RNG in step (sweepDir + cadencePhase are segment-seeded at spawn).
+          const e47 = c.sweeper, s47 = o.sw;
+          s47.age += dt;
+          const gap47 = o.z - ship.z; // ahead distance (positive = ahead of the ship)
+          const center47 = (e47.hold.min + e47.hold.max) / 2;
+          const pull47 = Math.max(-e47.holdCap, Math.min(e47.holdCap, (gap47 - center47) * e47.holdGain));
+          const tx47 = ship.x + Math.cos(s47.hoverA) * e47.hoverDist;
+          const ty47 = ship.y + Math.sin(s47.hoverA) * e47.hoverDist * 0.6;
+          const latCap47 = e47.hoverSpeed + 2;
+          const keepRing47 = () => {
+            o.vx = Math.max(-latCap47, Math.min(latCap47, (tx47 - o.x) * 3.0));
+            o.vy = Math.max(-latCap47, Math.min(latCap47, (ty47 - o.y) * 3.0));
+            o.vz = ship.vz - pull47;
+          };
+          if (s47.exit) { o.vx = 0; o.vy = 0; o.vz = -(o.spd + 6); } // fly away behind; field culls
+          else if (s47.st === 0) { o.vx = 0; o.vy = 0; if (gap47 <= e47.hold.max) { s47.hoverA = Math.atan2(o.y - ship.y, o.x - ship.x); s47.st = 1; s47.t = e47.stationT; } }
+          else if (s47.st === 1 || s47.st === 3) {
+            keepRing47();
+            s47.t -= dt;
+            if (s47.t <= 0) {
+              s47.st = 2; s47.t = e47.arcSpan / e47.sweepSpeed; // the sweep pass
+              s47.facing = Math.atan2(ship.y - o.y, ship.x - o.x) - s47.sweepDir * e47.arcSpan / 2;
+              s47.nextFan = Math.min(s47.nextFan, 0.15); // the first fan lands early in the pass
+            }
+          }
+          else if (s47.st === 2) {
+            keepRing47();
+            s47.facing += s47.sweepDir * e47.sweepSpeed * dt;
+            s47.t -= dt;
+            s47.nextFan -= dt;
+            if (s47.nextFan <= 0) {
+              s47.nextFan += e47.cadence;
+              s47.fans++;
+              for (let f = 0; f < e47.fanBolts; f++) {
+                if (this.bullets.length >= c.bullet.max) break; // hardCap-guarded
+                const ang = s47.facing - e47.fanSubArc / 2 + (f / (e47.fanBolts - 1)) * e47.fanSubArc;
+                this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: Math.cos(ang) * e47.boltSpeed, vy: Math.sin(ang) * e47.boltSpeed, vz: 0, life: e47.boltLife, r: e47.boltRadius });
+              }
+            }
+            if (s47.t <= 0) { s47.st = 3; s47.t = e47.reaimDur; }
+          }
+          if (!s47.exit && s47.age >= e47.maxAge) s47.exit = true;
         } else {
           o.vx = 0;
           o.vy = 0;
