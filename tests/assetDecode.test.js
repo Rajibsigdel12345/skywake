@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -165,7 +165,7 @@ test("I4: comet ion gradient - warm verts 1058 / cool verts 152 EXACT", () => {
   assert.equal(d.cool, 152);
 });
 
-test("I21: all twelve GLBs - EXT_meshopt_compression + byte caps", () => {
+test("I21: all thirteen GLBs - EXT_meshopt_compression + byte caps", () => {
   const caps = {
     "ship.glb": 1890000,
     "asteroid_L.glb": 250000,
@@ -179,6 +179,7 @@ test("I21: all twelve GLBs - EXT_meshopt_compression + byte caps", () => {
     "flyer.glb": 70000,
     "golden_rock.glb": 120000, // I23 renegotiated WITH MEASUREMENT (measured 116,196 B; initial 95,000 cap assumed per-vertex export)
     "splitter.glb": 120000, // I25 pre-registered cap (measured 57,580 B)
+    "artillery.glb": 120000, // I27 pre-registered cap (measured 49,552 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -229,5 +230,15 @@ test("I25: splitter GLB - single node VR_Splitter + 1 prim + tris EXACT 3,314 + 
   assert.equal(d.prims[0].tris, 3314);
   assert.ok(Math.abs(d.prims[0].xspan - 2.38) / 2.38 < 0.02, "splitter forward xspan drift");
   assert.ok(Math.abs(d.prims[0].zspan - 1.9075) / 1.9075 < 0.02, "splitter pod-to-pod zspan drift");
+  assert.equal(d.prims[0].color, true);
+});
+
+test("I27: artillery GLB - single node VR_Artillery + 1 prim + tris EXACT 2,860 + forward xspan 3.47 (+/-2%) + sponson zspan 1.86 (+/-2%) + COLOR_0", () => {
+  const d = all()["artillery.glb"];
+  assert.deepEqual(d.nodeNames, ["VR_Artillery"]);
+  assert.equal(d.prims.length, 1);
+  assert.equal(d.prims[0].tris, 2860);
+  assert.ok(Math.abs(d.prims[0].xspan - 3.47) / 3.47 < 0.02, "artillery forward xspan drift");
+  assert.ok(Math.abs(d.prims[0].zspan - 1.86) / 1.86 < 0.02, "artillery sponson-to-sponson zspan drift");
   assert.equal(d.prims[0].color, true);
 });

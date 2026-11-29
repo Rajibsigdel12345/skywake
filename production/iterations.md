@@ -651,3 +651,23 @@ assist indicator.
 > **Smoke (CDP, .evidence/I26/smoke26.cjs) PASS:** 15/15 assets ready in 1,538 ms, 0 failures / 0 errors / 0 warnings / 0 exceptions / 0 NaN, engine three.js r187, HUD OK, GO overlay hidden. Cleanup verified: port 4173 free, no stray chrome.
 >
 > **Next:** I27 candidates - (a) artillery Blender GLB art pass (I25 pattern: single node VR_Artillery, pg.use_smooth=True MANDATORY on all polys before export, I609 encode, assetLoader ASSETS 15 -> 16 + header word, assetDecode contract + FILES +1 + cap pre-registered, smoke N=16), (b) doc-6 new enemy #3: Shield Carrier (BULWARK arc-flank idiom) core, (c) Warden boss redesign. Probe-first.
+## I27 - Artillery Blender GLB art pass (doc-6 enemy #2, I26 core 9bc1721): long-range gun barge GLB (2026-11-29)
+> **Goal:** the I26 "Next" candidate (a) - give the ARTILLERY long-range gun barge a real Blender model (assets/artillery.glb) instead of the procedural scaled-octahedron stand-in (2.2, 0.7, 1.5 flat gun barge). I25 recipe: single node VR_Artillery, single material -> single primitive, luma-baked COLOR_0 (the amber signature is runtime artilleryMat).
+>
+> **Model (.evidence/I27/build_artillery.py, Blender 5.2.3 headless):** long flat hull (44x24 sphere, belly squashed x0.55, bow tapered) + 2 wide low sponsons with greebles + BIG forward main gun (20-seg barrel 0.75->2.05 r 0.135 + muzzle brake 1.92->2.12 r 0.20 + cradle + pedestal) + 2 angled sponson guns (12-seg, 0.42 rad outboard) + bridge block + window band + 2 masts + 8-step dorsal fin + 4 stern engine cylinders (12-seg r 0.13 at y/z offsets) + engine housing + 12 deck greebles + 5 deck-edge rails. Luma: barrel/muzzle brightest 0.90-0.98 (the gun IS the identity), gun run 0.84, bridge/fin 0.60-0.74, deck 0.50-0.60, sponsons 0.42-0.50, stern 0.36-0.44, belly 0.29-0.35. JOIN + weld 1756 -> 1554 verts, pg.use_smooth=True on ALL polys (I23 recipe).
+>
+> **Blender gates (WITH MEASUREMENT):** tris 2,860 band (2800,5200) PASS / RAD 2.065 vs target 2.05 +/-12% PASS (mn [-1.35,-0.93,-0.39] mx [2.12,0.93,0.86]) / LUMA 0.29-0.978 PASS / export OK.
+>
+> **Encode (I609 pattern, .evidence/I27/encode27.cjs):** raw 74,236 -> assets/artillery.glb **49,552 B** x1.498 lossless (per-view decode verify + double-encode determinism), EXT_meshopt_compression required, sha16 FD93F80A63DCDAA7, node [VR_Artillery], 1 prim, tris 2860 EXACT. Byte cap 120,000 B pre-registered - measured 49,552 B (41% of cap, no renegotiation).
+>
+> **Decode contract (probe27.cjs):** xspan 3.4700 (forward) / yspan 1.2500 (height) / zspan 1.8600 (sponson-to-sponson) / COLOR_0 true.
+>
+> **Wiring:** assetLoader.js ASSETS 15 -> 16 (+artillery), header fifteen -> sixteen + explicit enemy list; main.js onAsset branch ALREADY present (L257, now live); setEnemyGLB material chain already had artillery (I26).
+>
+> **Tests (159/159, +1):** assetDecode FILES 12 -> 13, caps +artillery:120000, count twelve -> thirteen, + I27 contract test (nodeNames EXACT [VR_Artillery] / prims 1 / tris EXACT 2860 / xspan 3.47 +/-2% / zspan 1.86 +/-2% / COLOR_0). ALL 158 pre-existing byte-identical green.
+>
+> **Build:** dist **6,928,323 B / 86 files** (+49,585 B; chain 6,878,738 (I26) -> 6,928,323 (I27)). Ceiling 7,400,000, headroom 471,677 B. Vendor pins EXACT 4/4.
+>
+> **Smoke (CDP, .evidence/I27/smoke27.cjs) PASS:** 16/16 assets ready in 3,578 ms incl artillery, 0 failures / 0 errors / 0 warnings / 0 exceptions / 0 NaN, engine three.js r187, HUD OK, GO overlay hidden. Cleanup verified: port 4173 free, no stray chrome.
+>
+> **Next:** I28 candidates - (a) doc-6 new enemy #3: Shield Carrier (BULWARK arc-flank idiom) core, (b) Warden boss redesign, (c) artillery art pass 2 (muzzle detail / engine greebles / secondary luma band). Probe-first.

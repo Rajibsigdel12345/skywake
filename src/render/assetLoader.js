@@ -1,6 +1,6 @@
 // Void Runner Flight - asset loader (I4). Fire-and-forget async load of the
-// fifteen GLBs (ship v10 + asteroid L/M/S + B silhouette variants + comet +
-// Warden boss + drone/stinger/seeker/flyer enemies) in assets/ with procedural fallback: the render layer starts
+// sixteen GLBs (ship v10 + asteroid L/M/S + B silhouette variants + comet +
+// Warden boss + drone/stinger/seeker/flyer/golden_rock/splitter/artillery enemies) in assets/ with procedural fallback: the render layer starts
 // procedural and each asset swaps in (via onAsset) as it resolves. A failed
 // load warns and keeps the procedural stand-in - no boot gate (E:\Game I104
 // pattern, trimmed to the flight asset set).
@@ -23,6 +23,7 @@ const ASSETS = {
   boss: "assets/boss.glb",
   goldenRock: "assets/golden_rock.glb", // I23
   splitter: "assets/splitter.glb", // I25
+  artillery: "assets/artillery.glb", // I27
 };
 
 export function createAssetLoader() {
