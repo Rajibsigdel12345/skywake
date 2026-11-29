@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -165,7 +165,7 @@ test("I4: comet ion gradient - warm verts 1058 / cool verts 152 EXACT", () => {
   assert.equal(d.cool, 152);
 });
 
-test("I21: all fifteen GLBs - EXT_meshopt_compression + byte caps", () => {
+test("I21: all sixteen GLBs - EXT_meshopt_compression + byte caps", () => {
   const caps = {
     "ship.glb": 1890000,
     "asteroid_L.glb": 250000,
@@ -182,6 +182,7 @@ test("I21: all fifteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "artillery.glb": 120000, // I27 pre-registered cap (measured 49,552 B; I27.1 rev A 49,504 B; I30 rev B 71,368 B)
     "carrier.glb": 120000, // I29 pre-registered cap (I31 rev C measured 78,148 B)
     "stinger.glb": 90000, // I34 NEW cap (v1 57,100 B; v2 measured 67,752 B)
+    "drone.glb": 90000, // I36 NEW cap (v1 61,272 B; v2 measured 70,024 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -269,3 +270,13 @@ test("I30: artillery GLB v2 (art pass 2) - single node VR_Artillery + 1 prim + t
   assert.equal(d.prims[0].color, true);
 });
 
+
+test("I36: drone v2 GLB - single node VR_Drone + 1 prim + tris EXACT 4,244 + forward xspan 2.10 (+/-2%) + wingspan zspan 1.74 (+/-2%) + COLOR_0", () => {
+  const d = all()["drone.glb"];
+  assert.deepEqual(d.nodeNames, ["VR_Drone"]);
+  assert.equal(d.prims.length, 1);
+  assert.equal(d.prims[0].tris, 4244);
+  assert.ok(Math.abs(d.prims[0].xspan - 2.10) / 2.10 < 0.02, "drone forward xspan drift");
+  assert.ok(Math.abs(d.prims[0].zspan - 1.74) / 1.74 < 0.02, "drone wingspan zspan drift");
+  assert.equal(d.prims[0].color, true);
+});
