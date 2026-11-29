@@ -62,6 +62,7 @@ export const CONFIG = Object.freeze({
     winSegs: 3,        // segments per encounter window (3 x 60 u = 180 u)
     firstWins: 2,      // opening stretch: plain corridors
     firstType: "formation",// the first post-intro window is ALWAYS this (first enemy contact ~seg 6, guaranteed for every seed)
+    breather: { after: ["formation", "ambush"], type: "corridor" }, // I13: a heavy window is never followed by another heavy window (guaranteed breather)
     sectors: [         // doc 5.1 - cumulative window counts, clamped at last
       { name: "Outer Asteroid Belt",     wins: 8,  types: { corridor: 3, rockfield: 3, cometstorm: 1, formation: 3, ambush: 0 } },
       { name: "Comet Graveyard",         wins: 10, types: { corridor: 1, rockfield: 2, cometstorm: 3, formation: 3, ambush: 2 } },
@@ -150,6 +151,14 @@ export const CONFIG = Object.freeze({
       max: 24,
       aheadCull: 320,   // >= speed*life (170): life is the primary cull
       behindCull: 12,
+    },
+    safeSpawn: { minU: 14, tries: 4 }, // I13: no field entity within minU u of a fresh spawn; RNG-offset up to tries times, never blocks
+    formations: { // I13: spatial placement in formation/ambush windows (u; z+ = further ahead of the ship)
+      vSpread: 9,   // V: wing x offset from the leader
+      vRise: 4,     // V: wing y offset (opposite signs)
+      vGap: 12,     // V: wing z offset behind the leader (leader = first contact)
+      flank: 9,     // ambush flank pair |x| (straddles the straight-line corridor, halfW 13)
+      flankDz: 6,   // ambush flank pair z stagger
     },
   },
   ship: { radius: 1.4 }, // collision radius (lateral plane)

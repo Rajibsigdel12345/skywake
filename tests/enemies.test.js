@@ -31,8 +31,8 @@ function shipAt(x, y, z, vx, vy, vz) {
 
 test("I10: every spawned enemy is telegraphed >= 80 u ahead of the ship", () => {
   // I12 re-pin: the encounter director guarantees the first enemy contact in the
-  // forced firstType window (seg 6+, t >= 20.0 s). seed 4242 measured: 3 spawns
-  // in 30 s, min gap 107.24 u.
+  // forced firstType window (seg 6+, t = 20.0 s). I13 re-pin: seed 4242 measured
+  // 11 spawns in 30 s (V formations + flank pairs), min gap 92.20 u.
   const seed = 4242;
   const field = new AsteroidField();
   field.reset(seed);

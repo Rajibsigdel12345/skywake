@@ -1,4 +1,4 @@
-﻿// Void Runner Flight - encounter director core (Phase 4 I12, doc 5 + 9).
+// Void Runner Flight - encounter director core (Phase 4 I12, doc 5 + 9; I13 breather).
 // Pure: no three.js, no DOM. Deterministic given (seed).
 //
 // The world streams in fixed segments (doc 8.2). The director groups
@@ -8,6 +8,11 @@
 // per-segment budget returned by budgetFor() is the only content source
 // the asteroid field and the enemy system read: multipliers and chances,
 // not per-encounter scripts (doc 5.2: data-driven, no hardcoded scripts).
+//
+// I13 breather: a heavy window (enc.breather.after: formation/ambush) is
+// NEVER followed by another heavy window - the next window is forced to
+// enc.breather.type (corridor). Guarantees a readable beat between enemy
+// movements (no dead time AND no back-to-back pressure).
 //
 // RNG streams (same offset convention as the +100000 enemy stream):
 //   window type/sector picks: segmentSeed(seed, winIdx + 200000)
@@ -24,17 +29,10 @@ export function sectorOf(enc, winIdx) {
   return i;
 }
 
-/**
- * The encounter assigned to a window. Pure + memo-free: recomputing is
- * cheap (one RNG) and keeps the field/enemy constructors stateless.
- * @returns {{type:string, sector:number, winIdx:number}}
- */
-export function encounterFor(seed, enc, winIdx) {
-  const sector = sectorOf(enc, winIdx);
-  if (winIdx < enc.firstWins) return { type: "corridor", sector, winIdx };
-  if (winIdx === enc.firstWins) return { type: enc.firstType, sector, winIdx }; // guaranteed first contact
+/** Weighted type roll for a window, BEFORE the I13 breather rule. */
+function rawType(seed, enc, winIdx) {
   const r = new RNG(segmentSeed(seed, winIdx + 200000));
-  const weights = enc.sectors[sector].types;
+  const weights = enc.sectors[sectorOf(enc, winIdx)].types;
   let total = 0;
   for (const t of Object.keys(weights)) total += weights[t];
   const roll = r.next() * total;
@@ -42,6 +40,23 @@ export function encounterFor(seed, enc, winIdx) {
   for (const t of Object.keys(weights)) {
     acc += weights[t];
     if (roll < acc) { type = t; break; }
+  }
+  return type;
+}
+
+/**
+ * The encounter assigned to a window. Pure + memo-free: recomputing is
+ * cheap and keeps the field/enemy constructors stateless. Applies the
+ * I13 breather rule (recursive in winIdx; depth <= winIdx, trivial).
+ * @returns {{type:string, sector:number, winIdx:number}}
+ */
+export function encounterFor(seed, enc, winIdx) {
+  const sector = sectorOf(enc, winIdx);
+  if (winIdx < enc.firstWins) return { type: "corridor", sector, winIdx };
+  if (winIdx === enc.firstWins) return { type: enc.firstType, sector, winIdx }; // guaranteed first contact
+  let type = rawType(seed, enc, winIdx);
+  if (enc.breather && enc.breather.after.includes(encounterFor(seed, enc, winIdx - 1).type)) {
+    type = enc.breather.type;
   }
   return { type, sector, winIdx };
 }

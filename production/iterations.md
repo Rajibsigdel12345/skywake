@@ -426,3 +426,21 @@ assist indicator.
 >
 > **Next:** I13 = formations + safe-spawn/telegraph rules + encounter transitions (spatial placement in enemy windows, no-spawn-within-N-u rule, guaranteed breather after heavy windows; probe-first exact-count pins).
 
+> ## I13 - formations + safe-spawn + breather transitions (2026-11-29)
+>
+> **Goal:** Phase 4 step 2 - spatial enemy placement in the director's windows (doc 5.2 formation/ambush templates), a safe-spawn rule (no entity within 14 u of a fresh spawn), and guaranteed breather transitions (no back-to-back heavy windows).
+>
+> **Changed:** src/core/config.js 8,842 B (encounters.breather { after: [formation, ambush], type: corridor }; enemies.safeSpawn { minU: 14, tries: 4 }; enemies.formations { vSpread 9, vRise 4, vGap 12, flank 9, flankDz 6 }); src/core/encounters.js 3,620 B (rawType extracted; encounterFor applies the breather rule recursively - depth <= winIdx); src/core/enemies.js 8,940 B (spawnSegment: formation window drone roll -> spawnV (leader + 2 wings at +-vSpread / -+vRise / +vGap, leader closest to the ship = first contact); ambush drone roll -> spawnFlankPair (one drone near each corridor edge at |x| = flank, mirrored y, +flankDz stagger); ambush stinger roll -> corridor lurker in the central 4x4 u box; spawnEnemy calls safePos; NEW safePos - deterministic push-out to minU+1 from the nearest intruder per pass, + small RNG jitter, up to tries passes, never blocks, degenerate exact-overlap handled with an RNG side pick); tests/encounters.test.js (3 I12 pins RE-PINNED with measurement + 5 NEW I13 tests + RNG import); tests/enemies.test.js (I10 comment re-pin only - asserts unchanged). main.js ZERO changes (core-only; render pools already handle arbitrary enemy counts).
+>
+> **Decisions documented:**
+> 1. safe-spawn v1 (random +-8/+-6 offsets) MEASURED-FAILED: max escape reach 10 u < 14 u exclusion, so a spawn on an intruder could never clear it (probe: dist 2.86). Replaced with push-out-to-nearest-intruder (guarantees escape in one pass per intruder). Measured now: min peer distance at spawn 14.18-15.56 across all 5 seeds; direct + degenerate tests >= 14.
+> 2. Breather converts heavy-after-heavy windows to corridor (data-driven, no RNG cost): measured 0 violations over 12 seeds x 61 windows; seed 42 trace "ccfcrfcrfcfccfc", seed 4242 "ccfcrfccacfcccr".
+> 3. First contact still t = 20.0 s (frame 1200) for ALL seeds - the breather never delays the forced firstType window.
+>
+> **Measured numbers of record (probe-first, all re-measured after the safePos fix):** 30-s spawns: 4242: 11 (d9/s2), 7: 11 (d9/s2), 42: 11 (d9/s2), 1: 10 (d9/s1), 777: 11 (d9/s2); min telegraph gap at spawn 89.58-94.36 u (>= 80 invariant holds); distribution seed 42 300 segs {corridor:129 formation:75 rockfield:21 ambush:48 cometstorm:27} (43/25/7/16/9 windows, was 21/117/27/93/42 pre-breather); asteroid density seed 42 segs 6-11 [5,5,7,7,7,7] (w2 formation x0.7, w3 corridor x1.0 via breather, was [5,5,7,11,12,8]); materialize(400) seed 42: 9 drones, min z 378.63 (>= 368 holds).
+>
+> **Verify WITH MEASUREMENT:** npm test 83/83 (78 + 5 new). npm run build dist 6,611,880 B / 80 files (+1,387 B / 0 files vs I12; ceiling 7,400,000, headroom 788,120 B). Vendor pins EXACT: A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017. Headless smoke PASS (console 0-0, no NaN, HUD OK; E-count informational - headless page in MENU state). Server killed, port 4173 no LISTENER, chrome 0 (the 9 processes seen mid-cleanup were the smoke's own processes exiting), no orphan node.
+>
+> **Next:** I14 = per-sector difficulty scaling (speed/hp/budget multipliers in the sector table) + carried I10 enemy-fire tuning levers (behindCull 12 / ahead-firing geometry - effective window is only the 4-12 u band, ~15% of passes) + enemy-ram hp loss decision.
+
+

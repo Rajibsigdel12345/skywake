@@ -50,25 +50,75 @@ export class EnemySystem {
     // +100000 offset: a distinct stream from the asteroids' (no correlation).
     const r = new RNG(segmentSeed(this.seed, k + 100000));
     const b = budgetFor(this.seed, this.enc, k); // I12 encounter budget
+    const zAt = () => z0 + w.segPad + r.next() * (w.segmentLen - 2 * w.segPad);
     if (r.chance(b.drone)) {
-      this.spawnEnemy(field, "drone",
+      if (b.type === "formation") this.spawnV(field, r, zAt());             // I13 V formation
+      else if (b.type === "ambush") this.spawnFlankPair(field, r, zAt());   // I13 flank pair
+      else this.spawnEnemy(field, "drone",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
-        z0 + w.segPad + r.next() * (w.segmentLen - 2 * w.segPad),
-        r);
+        zAt(), r);
     }
     if (r.chance(b.stinger)) {
-      this.spawnEnemy(field, "stinger",
+      if (b.type === "ambush") this.spawnEnemy(field, "stinger",
+        r.range(-2, 2), r.range(-2, 2), zAt(), r); // I13 corridor lurker (ambush signature)
+      else this.spawnEnemy(field, "stinger",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
-        z0 + w.segPad + r.next() * (w.segmentLen - 2 * w.segPad),
-        r);
+        zAt(), r);
     }
+  }
+  /** I13: V formation - leader first (closest to the ship), wings behind it
+   * and offset; every offset from the segment RNG (deterministic per seed). */
+  spawnV(field, r, z) {
+    const f = this.cfg.formations, w = this.world;
+    const x0 = r.range(-(w.lateral.halfW - 3), w.lateral.halfW - 3);
+    const y0 = r.range(-(w.lateral.halfH - 2), w.lateral.halfH - 2);
+    this.spawnEnemy(field, "drone", x0, y0, z, r);
+    this.spawnEnemy(field, "drone", x0 - f.vSpread, y0 + f.vRise, z + f.vGap, r);
+    this.spawnEnemy(field, "drone", x0 + f.vSpread, y0 - f.vRise, z + f.vGap, r);
+  }
+  /** I13: ambush flank pair - one drone near each corridor edge, straddling
+   * the player's straight line, slightly z-staggered. */
+  spawnFlankPair(field, r, z) {
+    const f = this.cfg.formations;
+    const side = r.next() < 0.5 ? 1 : -1;
+    const y0 = r.range(-2, 2);
+    this.spawnEnemy(field, "drone", side * f.flank, y0, z, r);
+    this.spawnEnemy(field, "drone", -side * f.flank, -y0, z + f.flankDz, r);
+  }
+  /** I13 safe-spawn: push (x, y) away from the nearest intruder until no
+   * live field item is within safeSpawn.minU u of (x, y, z). Each pass pushes
+   * to R+1 from the nearest intruder (+ small deterministic jitter); up to
+   * safeSpawn.tries passes. Returns the last candidate if still crowded
+   * (never blocks a spawn - crowded segments just get the best effort). */
+  safePos(field, x, y, z, r) {
+    const sp = this.cfg.safeSpawn, R = sp.minU;
+    for (let t = 0; t <= sp.tries; t++) {
+      let hit = false, d2 = 1e18, nx = 0, ny = 0;
+      for (const it of field.items) {
+        if (it.dead) continue;
+        const dz = z - it.z;
+        if (dz < -R || dz > R) continue;
+        const dx = x - it.x, dy = y - it.y;
+        const q = dx * dx + dy * dy + dz * dz;
+        if (q < R * R && q < d2) { d2 = q; nx = dx; ny = dy; hit = true; }
+      }
+      if (!hit) return { x, y };
+      const d = Math.sqrt(d2);
+      if (d < 1e-9) { x += (r.next() < 0.5 ? -1 : 1) * (R + 1); } // exact overlap: pick a side
+      else { const push = (R + 1) / d; x += nx * push; y += ny * push; }
+      x += r.range(-1, 1);
+      y += r.range(-1, 1);
+    }
+    return { x, y };
   }
   /** Push one enemy into the field at a fixed spot (tests craft with this). */
   spawnEnemy(field, type, x, y, z, r) {
     const e = this.cfg[type];
     if (field.items.length >= this.world.hardCap) return null;
+    const p = this.safePos(field, x, y, z, r); // I13: nudge to a clear spot (never blocks)
+    x = p.x; y = p.y;
     const id = this.nextId++;
     const o = {
       id, kind: "enemy", type, size: null,
