@@ -53,6 +53,7 @@ export class AsteroidField {
       hp: CONFIG.combat.hp[cls],
       dead: false,
       frag: false,
+      golden: false,   // I22: promoted to a fast, 5x-worth rock (never fragments)
       rng: new RNG(segmentSeed(this.seed, id)),
     };
   }
@@ -68,11 +69,12 @@ export class AsteroidField {
     const b = budgetFor(this.seed, this.enc, k); // I12 encounter budget
     const count = r.int(Math.max(1, Math.round(c.asteroids[0] * b.rocks)),
       Math.max(1, Math.round(c.asteroids[1] * b.rocks)));
+    const added = []; // I22: asteroids pushed by this segment (golden promotion candidates)
     for (let i = 0; i < count; i++) {
       if (this.items.length >= c.maxConcurrent) break;
       const cls = this.pickSize(r);
       const u = r.next();
-      this.items.push(this.makeAsteroid(
+      const a = this.makeAsteroid(
         cls,
         r.range(-c.lateral.halfW, c.lateral.halfW),
         r.range(-c.lateral.halfH, c.lateral.halfH),
@@ -81,7 +83,9 @@ export class AsteroidField {
         r.range(-c.drift, c.drift),
         -r.range(c.approach[0], c.approach[1]),
         r
-      ));
+      );
+      this.items.push(a);
+      added.push(a);
     }
     if (k >= c.comet.firstSeg && r.chance(Math.min(1, c.comet.chance * b.comets))) {
       const side = r.chance(0.5) ? 1 : -1;
@@ -101,6 +105,21 @@ export class AsteroidField {
         dead: false,
         rng: null,
       });
+    }
+    // I22 (doc 6): golden promotion - a per-segment roll at the END (after the comet
+    // roll) that turns ONE already-spawned S/M asteroid into a fast, 5x-worth rock.
+    // Below the gate (k < firstSeg) it consumes ZERO RNG, so every existing pin is
+    // byte-identical. It reuses an existing item (no new spawn, no count change), so
+    // the position is already fair/visible and the spawn-fairness invariant holds.
+    if (k >= c.golden.firstSeg) {
+      const cands = added.filter((o) => c.golden.sizes.includes(o.size));
+      if (cands.length > 0 && r.chance(c.golden.chance)) {
+        const g = r.pick(cands);
+        g.golden = true;
+        g.vz *= c.golden.speed;
+        g.vx += r.range(-c.golden.drift, c.golden.drift);
+        g.vy += r.range(-c.golden.drift, c.golden.drift);
+      }
     }
   }
   fragment(o) {
@@ -136,12 +155,13 @@ export class AsteroidField {
     o.hp -= d;
     if (o.hp > 0) return;
     o.dead = true;
-    if (o.kind === "asteroid") this.fragment(o);
+    if (o.kind === "asteroid" && !o.golden) this.fragment(o); // I22: goldens never fragment
     const s = CONFIG.combat.score;
     ev.destroyed.push({
       id: o.id, kind: o.kind, size: o.size,
       x: o.x, y: o.y, z: o.z,
-      score: o.kind === "comet" ? s.comet : o.kind === "enemy" ? s[o.type] : o.kind === "boss" ? s.boss : s[o.size], // I10 + I17
+      score: o.kind === "comet" ? s.comet : o.kind === "enemy" ? s[o.type] : o.kind === "boss" ? s.boss : (o.golden ? CONFIG.world.golden.scoreMult * s[o.size] : s[o.size]), // I10 + I17 + I22 (5x golden)
+      golden: o.kind === "asteroid" ? !!o.golden : false, // I22: render tints the spark
     });
   }
   /**
@@ -168,7 +188,7 @@ export class AsteroidField {
       const dx = o.x - ship.x, dy = o.y - ship.y;
       if (dx * dx + dy * dy <= rs * rs && Math.abs(o.z - ship.z) <= rs) {
         o.dead = true;
-        if (o.kind === "asteroid") this.fragment(o);
+        if (o.kind === "asteroid" && !o.golden) this.fragment(o); // I22: goldens never fragment
         hits.push({ item: o, kind: o.kind });
       } else if (o.z < ship.z - (o.kind === "enemy" ? Math.max(c.cullBehind, c.enemyCullBehind || c.cullBehind) : c.cullBehind)) {
         // I14: enemy items use the longer enemyCullBehind (doc 6 fire arc);

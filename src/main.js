@@ -184,6 +184,7 @@ procComet.scale(0.7, 0.7, 2.4);
 ensureWhiteColors(procComet);
 const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8272, roughness: 0.95, metalness: 0.05, vertexColors: true });
 const cometMat = new THREE.MeshStandardMaterial({ color: 0xcfd8e6, roughness: 0.5, metalness: 0.1, vertexColors: true, emissive: 0x2255cc, emissiveIntensity: 0.25 });
+const goldenRockMat = new THREE.MeshStandardMaterial({ color: 0xffc94d, roughness: 0.35, metalness: 0.7, vertexColors: true, emissive: 0xffa020, emissiveIntensity: 0.8 }); // I22: the golden asteroid
 
 // I4: normalized GLB rock geometries, per size class [variant A, variant B] -
 // re-centered + unit bounding sphere, so scale.setScalar(o.radius) renders the
@@ -274,12 +275,13 @@ for (let i = 0; i < SPARK_MAX; i++) {
   scene.add(m);
   sparks.push({ m, t: -1 });
 }
-function spawnSpark(x, y, z) {
+function spawnSpark(x, y, z, color) {
   const s = sparks[sparkCursor];
   sparkCursor = (sparkCursor + 1) % SPARK_MAX;
   s.t = SPARK_LIFE;
   s.m.visible = true;
   s.m.material.opacity = 1;
+  s.m.material.color.set(color !== undefined ? color : 0xffc46b); // I22: gold-tinted on a golden kill
   s.m.scale.setScalar(0.5);
   s.m.position.set(x, y, z);
 }
@@ -581,7 +583,7 @@ function frame() {
     const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space"), aim: tg.aim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
     if (ev.shots > 0) spawnMuzzle();
     for (const d of ev.destroyed) {
-      spawnSpark(d.x, d.y, d.z);
+      spawnSpark(d.x, d.y, d.z, d.golden ? 0xffe08a : undefined); // I22
       if (d.kind === "boss") { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spawnSpark(d.x + Math.cos(a) * 2.5, d.y + Math.sin(a) * 2.5, d.z); } bossKilled = true; wardenDownT = 1.8; } // I17 kill ring + I18 down beat
     }
     const eEv = enemies.step(dt, combatShip, field);
@@ -624,6 +626,7 @@ function frame() {
       }
     } else {
       m.geometry = pickRockGeo(o);
+      m.material = o.golden ? goldenRockMat : rockMat; // I22: goldens burn gold
       m.rotation.set(o.rot * 0.7, o.rot, 0);
     }
   }

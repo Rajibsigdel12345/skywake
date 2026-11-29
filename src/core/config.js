@@ -56,6 +56,14 @@ export const CONFIG = Object.freeze({
       cross: [8, 14],   // lateral crossing speed (born outside the corridor)
       radius: 1.2,
     },
+    golden: { // I22 (doc 6): a rare high-value moving target - a fast, 5x-worth rock.
+      firstSeg: 8,       // no goldens in the opening stretch (after first enemy contact ~seg 6)
+      chance: 0.10,      // per-segment chance to PROMOTE one already-spawned S/M asteroid (comet pattern: a roll at the END of spawnSegment, ZERO new RNG below the gate -> existing pins byte-identical)
+      speed: 1.6,        // multiplier on the asteroid's approach speed (faster, harder to sit on)
+      drift: 2.5,        // extra lateral/vertical drift added on promotion
+      sizes: ["S", "M"], // eligible sizes (L is too big/slow to be a dart)
+      scoreMult: 5,      // score multiplier on the size base (S 10->50, M 25->125)
+    },
   },
   // Phase 4 encounter director (doc 5 + 9, I12): windows of segments,
   // per-sector weighted encounter tables, data-driven per-segment budgets.
