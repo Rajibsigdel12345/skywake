@@ -9,6 +9,7 @@ import {
   parseSettings,
   settingsToRaw,
   dprCapFor,
+  sfxGainFor, // I93
 } from "../src/core/menuState.js";
 
 // ---------- state machine ----------
@@ -299,4 +300,36 @@ test("I63 victory + to-title / restart unchanged", () => {
   const v = { screen: "victory", runAlive: true, over: false };
   assert.equal(menuEvent(v, "to-title").screen, "title");
   assert.equal(menuEvent(v, "restart").screen, "play");
+});
+
+// ---------- I93: SFX bus volume setting ----------
+
+test("I93 defaultSettings: sfx full", () => {
+  assert.equal(defaultSettings().sfx, "full");
+});
+
+test("I93 parseSettings: sfx round-trips", () => {
+  const s = parseSettings('{"view":"chase","quality":"high","sfx":"off"}');
+  assert.equal(s.sfx, "off");
+});
+
+test("I93 parseSettings: bad sfx enum falls back to default", () => {
+  assert.equal(parseSettings('{"sfx":"loud"}').sfx, "full");
+  assert.equal(parseSettings('{"view":"cockpit"}').sfx, "full"); // partial fills default
+});
+
+test("I93 sfxGainFor: off 0 / half 0.5 / full 1 / unknown 1", () => {
+  assert.equal(sfxGainFor("off"), 0);
+  assert.equal(sfxGainFor("half"), 0.5);
+  assert.equal(sfxGainFor("full"), 1);
+  assert.equal(sfxGainFor("nope"), 1);
+  assert.equal(sfxGainFor(undefined), 1);
+});
+
+test("I93 settingsToRaw includes sfx and round-trips", () => {
+  const raw = settingsToRaw({ view: "cockpit", quality: "med", sfx: "half" });
+  const back = parseSettings(raw);
+  assert.equal(back.view, "cockpit");
+  assert.equal(back.quality, "med");
+  assert.equal(back.sfx, "half");
 });

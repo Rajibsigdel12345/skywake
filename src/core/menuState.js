@@ -67,11 +67,12 @@ export function canContinue(st) {
 }
 
 export function defaultSettings() {
-  return { view: "chase", quality: "high" };
+  return { view: "chase", quality: "high", sfx: "full" };
 }
 
 const VIEWS = ["chase", "cockpit"];
 const QUALITIES = ["high", "med", "low"];
+const SFX_LEVELS = ["off", "half", "full"]; // I93: SFX bus volume
 
 // Parse a raw localStorage string into a valid settings object. Any missing /
 // malformed / out-of-enum field falls back to its default (never throws).
@@ -82,14 +83,15 @@ export function parseSettings(raw) {
     try { o = JSON.parse(raw); } catch (e) { o = null; }
   }
   if (typeof o !== "object" || o === null || Array.isArray(o)) return d;
-  const s = { view: d.view, quality: d.quality };
+  const s = { view: d.view, quality: d.quality, sfx: d.sfx };
   if (VIEWS.indexOf(o.view) !== -1) s.view = o.view;
   if (QUALITIES.indexOf(o.quality) !== -1) s.quality = o.quality;
+  if (SFX_LEVELS.indexOf(o.sfx) !== -1) s.sfx = o.sfx; // I93
   return s;
 }
 
 export function settingsToRaw(s) {
-  return JSON.stringify({ view: s.view, quality: s.quality });
+  return JSON.stringify({ view: s.view, quality: s.quality, sfx: s.sfx }); // I93: + SFX bus
 }
 
 // Pixel-ratio cap per quality tier (the renderer does min(devicePixelRatio, cap)).
@@ -97,4 +99,11 @@ export function dprCapFor(q) {
   if (q === "med") return 1.5;
   if (q === "low") return 1;
   return 2; // high + unknown -> 2
+}
+
+// I93: SFX bus gain per level (off 0 / half 0.5 / full 1; unknown -> 1).
+export function sfxGainFor(level) {
+  if (level === "off") return 0;
+  if (level === "half") return 0.5;
+  return 1; // full + unknown -> 1
 }

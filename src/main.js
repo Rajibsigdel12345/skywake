@@ -25,6 +25,7 @@ import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen 
 import { aimDir, AimCone } from "./core/aimCone.js"; // I66 P1: bounded-cone pointer aim
 import { PowerUpField } from "./core/powerups.js"; // I92: power-up field (drops + timed effects)
 import { createPowerupRenderer } from "./render/powerupMesh.js"; // I92: pooled emblems + letter badges
+import { createSfx } from "./render/audio.js"; // I93: power-up SFX (WebAudio, no assets)
 import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
@@ -1309,6 +1310,8 @@ function setRear(on) { on = !!on && viewMode === "chase"; if (on === rearOn) ret
 const SETTINGS_KEY = "voidrunner-flight.settings";
 let settings = parseSettings((() => { try { return localStorage.getItem(SETTINGS_KEY); } catch (e) { return null; } })());
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, settingsToRaw(settings)); } catch (e) {} }
+const sfx = createSfx(); // I93: SFX bus (off/half/full via settings.sfx)
+sfx.setLevel(settings.sfx); // I93: boot - apply saved level
 let campaignCleared = (() => { try { return parseCampaign(localStorage.getItem(CAMPAIGN_KEY)).cleared; } catch (e) { return 0; } })(); // I58: highest cleared level (checkpoint)
 function saveCampaign() { try { localStorage.setItem(CAMPAIGN_KEY, campaignToRaw({ cleared: campaignCleared })); } catch (e) {} } // I58
 function applyCheckpoint(n) { const c = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(n) || 0)); if (c > 0) { flight.z = LEVELS[c].zStart; } warden.queue = bossQueueFrom(c); warden.i = 0; warden.rebase(); } // I58: resume at the level after the highest cleared (cleared 5 -> replays L5)
@@ -1342,7 +1345,7 @@ const setHead = document.createElement("div");
 setHead.style.cssText = "font:700 26px Consolas,monospace;color:#8fd0ff;letter-spacing:.3em;margin-bottom:20px;text-shadow:0 0 12px rgba(53,200,255,.4);";
 setHead.textContent = "SETTINGS";
 settingsEl.appendChild(setHead);
-const viewSegs = {}, qSegs = {};
+const viewSegs = {}, qSegs = {}, sfxSegs = {}; // I93: + sfx
 function makeSeg(label, vals, onPick, store) {
   const row = document.createElement("div");
   row.style.cssText = "display:flex;align-items:center;gap:10px;margin:12px 0;";
@@ -1362,10 +1365,12 @@ function makeSeg(label, vals, onPick, store) {
 }
 makeSeg("VIEW", ["chase", "cockpit"], (v) => { settings.view = v; applyView(v); }, viewSegs);
 makeSeg("QUALITY", ["high", "med", "low"], (v) => { settings.quality = v; applyQuality(); }, qSegs);
+makeSeg("SFX", ["off", "half", "full"], (v) => { settings.sfx = v; sfx.setLevel(v); }, sfxSegs); // I93: SFX bus volume
 settingsEl.appendChild(makeMenuBtn("BACK", () => menuGo("back")));
 function syncSettingsUI() {
   for (const v in viewSegs) viewSegs[v].style.background = (settings.view === v) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)";
   for (const q in qSegs) qSegs[q].style.background = (settings.quality === q) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)";
+  for (const v in sfxSegs) sfxSegs[v].style.background = (settings.sfx === v) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)"; // I93
 }
 function applyMenu() {
   const s = menu.screen;
@@ -1397,6 +1402,7 @@ function applyMenu() {
 function menuGo(ev) {
   menu = menuEvent(menu, ev);
   paused = (menu.screen === "pause");
+  if (paused) sfx.suspend(); else sfx.resume(); // I93: SFX follows the sim (frozen on title/pause/menu)
   document.body.style.cursor = (menu.screen === "play" && !paused && !TOUCH_UI) ? "none" : ""; // I66 P2: hide the OS cursor during play
 renderer.domElement.style.cursor = (menu.screen === "play" && !paused && !TOUCH_UI) ? "none" : ""; // I76 P5: canvas element cursor too (some platforms honor the element value over body inheritance)
   applyMenu();
@@ -1445,7 +1451,7 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   get shots() { return combat.shots; }, // I92 smoke probe (debug-only)
   clearBullets() { combat.bullets.length = 0; return true; }, // I92 debug hook (debug-only)
   fieldClear() { field.items.length = 0; return true; }, // I92 debug hook (debug-only)
-  powerupApply(type) { powerups.apply(type); return { active: powerups.active(type) || null, instant: powerups.pendingInstant, shieldHits: powerups.shieldHits }; }, // I92 debug hook (debug-only)
+  powerupApply(type) { powerups.apply(type); sfx.play(type === "slowmo" ? "slowmo" : type === "overdrive" ? "overdrive" : "pickup"); return { active: powerups.active(type) || null, instant: powerups.pendingInstant, shieldHits: powerups.shieldHits }; }, // I92 debug hook (I93: + cue)
   powerupDrop(type) { const d = powerups.forceDrop({ x: flight.x, y: flight.y, z: flight.z + 20 }, type || null); return d ? { id: d.id, type: d.type, z: d.z } : null; }, // I92 debug hook (debug-only): force-drop at ship z+20, zero drift
   powerupClear() { powerups.clear(); return true; }, // I92 debug hook (debug-only)
   hurt() { __vrHurt = true; return true; }, // I92 debug hook (debug-only): damage lands in the next simStep siphon window
@@ -1495,6 +1501,8 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   get toast() { return { t: Number(toastT.toFixed(2)), text: toastText }; }, // I57 probe
   setView(v) { settings.view = v; saveSettings(); applyView(v); syncSettingsUI(); return viewMode; }, // I56 debug hook (debug-only)
   setQuality(q) { settings.quality = q; saveSettings(); applyQuality(); syncSettingsUI(); return settings.quality; },
+  get sfx() { return sfx.state(); }, // I93 debug probe (debug-only): SFX bus state + last cue
+  setSfx(v) { settings.sfx = sfx.setLevel(v); saveSettings(); syncSettingsUI(); return settings.sfx; }, // I93 debug hook (debug-only): clamps through the bus
   forceOver() { enemies.hp = 0; enemies.over = true; return true; },
   get aim() { return curAim ? { x: +curAim.x.toFixed(3), y: +curAim.y.toFixed(3), z: +curAim.z.toFixed(3) } : null; }, // I66 debug probe (debug-only): the combined aim
   get ndc() { return { x: +pointerNdc.x.toFixed(3), y: +pointerNdc.y.toFixed(3) }; }, // I66 debug probe (debug-only): pointer NDC
@@ -1644,7 +1652,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   const __hurtPre = __vrHurt; // I92 trace
   if (DEBUG && __vrHurt) { __vrHurt = false; enemies.ramDamage(); } // I92 debug hook: damage inside the siphon window
   if (bombInvulnT > 0) { enemies.hp = hp0; enemies.over = false; } // I92: bomb invuln siphon
-  else if (enemies.hp < hp0 && powerups.consumeShieldHit()) { enemies.hp = hp0; enemies.over = false; shieldPopT = 1; } // I92: shield absorbs
+  else if (enemies.hp < hp0 && powerups.consumeShieldHit()) { enemies.hp = hp0; enemies.over = false; shieldPopT = 1; sfx.play("shieldPop"); } // I92: shield absorbs (I93: + cue)
   if (__vrSip) __vrSip.push({ hp0: hp0, hp: enemies.hp, bomb: +bombInvulnT.toFixed(3), sh: powerups.shieldHits, hurt: __hurtPre }); // I92 trace
   bombInvulnT -= dt; if (bombInvulnT <= 1e-6) bombInvulnT = 0; // I92: snap to zero (fp residue 1.4e-16 must not extend the invuln siphon a frame)
   for (const pk of powerups.step(dt, { x: flight.x, y: flight.y, z: flight.z })) { // I92: pickups (player-side dt)
@@ -1652,6 +1660,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
     puBanner.textContent = PU_LABEL[pk.type];
     puBanner.style.display = "block";
     puBannerT = 1.2;
+    sfx.play(pk.type === "slowmo" ? "slowmo" : pk.type === "overdrive" ? "overdrive" : "pickup"); // I93
   }
   const puInst = powerups.takeInstant();
   if (puInst === "bomb") doBomb(combatShip); // I92: forward blast
@@ -1684,6 +1693,7 @@ function doBomb(ship) { // I92: forward blast - live field items within radius (
     spawnSpark(d.x, d.y, d.z, 0xffa84a);
   }
   bombInvulnT = CONFIG.powerup.types.bomb.invuln;
+  sfx.play("bomb"); // I93
   flashOp = 1;
 }
 
