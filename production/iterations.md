@@ -1726,3 +1726,22 @@ Verified WITH MEASUREMENT:
 
 Files: assets/artillery.glb, tests/assetDecode.test.js, AGENTS.md, production/iterations.md.
 Residual (I87+): fleet remaster next-weakest - splitter 74.7 / carrier 78.1 / warden 82.3 / sentry 88.7 KB. NEW user standing instruction: STORE-FIRST - before building in Blender, search free asset stores (itch.io / Kenney CC0 / Quaternius CC0) for a fitting silhouette/archetype; if found, import + slight modify (rename nodes to the VR_* contract, envelope match, COLOR_0 vertex-color bake [runtime REQUIRES vertexColors], I609 encode) instead of sculpt from scratch; if nothing fits, Blender from scratch; document the candidate shortlist (license, silhouette fit, tris, mods needed) in .evidence/I87/candidates.md. Per-ship node routing check in main.js setEnemyGLB BEFORE freezing node names (carrier has shield-bubble child vrCarrierBubble + shield state - preserve runtime-dependent node names). Ceiling now 8,300,000 B, re-measure dist per landing.
+
+## I87 - Fleet remaster: splitter v3 store-first remaster (Kenney craft_miner, CC0) (2026-12-01)
+
+Goal: executing the user standing STORE-FIRST instruction (I86 residual) - before building in Blender, search free asset stores for a fitting silhouette/archetype and import + slight-modify instead of sculpt from scratch. I87 = remaster of the next-weakest fleet GLB (splitter, 74,740 B v2) from a CC0 store source. Chosen source: Kenney "Space Kit (remade) 2.0" (opengameart, CC0, human-made, native GLB) - archetype craft_miner -> splitter (pod-cradle cruiser: pointed nose + rear sponsons = the "launches small drones and splits" read, a silhouette unique to the fleet). Candidate shortlist .evidence/I87/candidates.md.
+
+Changes:
+- assets/splitter.glb: v3 "pod-cradle cruiser" - single node VR_Splitter 2,526 t. Store source craft_miner (384 t) imported, auto-oriented (length->+X nose w/ pointier-end detection, thickness->+Z up, lateral->+Y via signed-permutation matrix + 180-degree flip guard), centered, bevel(0.045/seg2) + simple-subdiv(level 1) + greeble (2 rear engine-nozzle boxes + dorsal spine panel), shade auto-smooth 38-deg, grayscale COLOR_0 baked (val = 0.44 + 0.40*heightT + 0.05*noseT, clamp 0.40-0.90). Envelope: xspan(forward/nose) 1.908 / zspan(lateral/pod-to-pod) 1.332 / yspan(up) 2.600. Node name VR_Splitter preserved -> zero code change (splitter routing = all nodes -> splitterMat color 0x5a3f6a emissive 0x9933ff).
+- I609 encode (encode87.cjs, INDICES mode, byteStride on all views, determinism + lossless checks): raw 96,524 B -> assets/splitter.glb = 59,572 B sha16 0462D30220C635E4 (cap 120,000 B; v2 74,740 B backed up .evidence/I87/orig/splitter_v2_current.glb).
+- tests/assetDecode.test.js re-pin WITH MEASUREMENT, 5 replacements (title I32 v2 -> I87 v3, tris 4356->2526, forward xspan 2.34->1.91, pod zspan 1.92->1.33, byte-cap comment).
+
+Verified WITH MEASUREMENT:
+- npm test 414/414 green.
+- dist 7,909,964 B / 94 files WITH MEASUREMENT (pre 7,925,132; delta exactly the GLB delta 59,572 - 74,740 = -15,168 B; under the 8,300,000 ceiling, headroom 390,036 B).
+- probe87 (encoded glb, meshopt-decoded): single node VR_Splitter / tris 2,526 / xspan(forward) 1.908 / zspan(lateral) 1.332 / yspan(up) 2.600 / COLOR_0 true.
+- SMOKE87 PASS 15/15: S1 spawn("splitter") alive (fieldTypes {splitter:1}, ship pos finite no NaN); S2 nodeProbe("VR_Splitter") vis=1/tot=6 (pool 6) + emissive 9933ff (splitterMat); S3 cockpit children=13 + ship hidden/frame visible (I83 intact); G4 cursor none + PWA manifest (Skywake/standalone/landscape ../+../ 512+192) + sw.js; C1 desktop 0-0 no-NaN + C-mobile 844x390 0-0. TOTAL console errors=0 exceptions=0.
+- SCREENSHOTS (view_image): shot_top87/shot_front87/shot_side87 (Blender Workbench) - nose at +X, right-side-up, tall-boom miner silhouette + side sponsons/nozzles (distinct). smoke87_chase.png - player ship + violet splitter mid-screen among the belt + ringed vista rock. smoke87_cockpit.png - I83 cockpit frame intact.
+
+Files: assets/splitter.glb, tests/assetDecode.test.js, production/iterations.md.
+Residual (I88+): fleet remaster store-first, next targets = carrier (Kenney craft_cargoB, wide armored flat freighter, 78,148 B) then sentry (Kenney turret_double, 2-barrel pedestal turret). Per-ship node routing check in main.js setEnemyGLB BEFORE freezing node names (carrier has shield-bubble child vrCarrierBubble + shield state - preserve runtime-dependent node names). Ceiling 8,300,000 B, re-measure dist per landing.
