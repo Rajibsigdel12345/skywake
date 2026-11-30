@@ -141,7 +141,7 @@ test("I6: bullets never destroy an item behind the ship", () => {
 test("I6: mixed input (steer + burst fire) is deterministic and scores", () => {
   const a = live(777), b = live(777);
   const run = (s) => {
-    for (let f = 0; f < 900; f++) {
+    for (let f = 0; f < 1800; f++) {
       const steer = { right: (f % 120) >= 60 };
       const fire = (f % 90) < 45;
       s.flight.step(DT, steer);
@@ -151,6 +151,8 @@ test("I6: mixed input (steer + burst fire) is deterministic and scores", () => {
   };
   run(a); run(b);
   assert.deepEqual(snapshot(a), snapshot(b));
+  // I66: window 900 -> 1800 frames re-pinned WITH MEASUREMENT (first kill @ frame 1628 = 27.13 s
+  // under the I66 pace approach [10,16] u/s; 900-frame window predates the slower approach).
   assert.ok(a.combat.score > 0, "burst fire kills something");
   assert.notDeepEqual(snapshot(a), snapshot(live(778)));
 });

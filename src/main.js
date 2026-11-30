@@ -22,6 +22,7 @@ import { windowInfo, sectorOf, sectorOfWrap, makeEndlessEnc } from "./core/encou
 import { levelTable, levelAt, levelAtWrap, bossQueue, bossQueueFrom } from "./core/levels.js"; // I57: campaign level table + I58 bossQueueFrom + I63: levelAtWrap
 import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.js"; // I58: checkpoint save
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
+import { aimDir, AimCone } from "./core/aimCone.js"; // I66 P1: bounded-cone pointer aim
 import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
@@ -931,7 +932,7 @@ const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
 hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V cockpit/1st-person  -  R restart  -  ESC pause"; // I55
 if (TOUCH_UI) hint.textContent = "D-PAD steer  -  BST boost  -  FIRE fire  -  LOCK lock-on  -  VIEW view  -  II pause"; // I51
 // I39: cockpit crosshair (visible only in cockpit view - the FPV aiming reference)
-const crosshair = el("position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10;pointer-events:none;display:none;");
+const crosshair = el("position:fixed;left:0;top:0;z-index:10;pointer-events:none;display:none;"); // I66 P5: positioned by updateAimReticle (was fixed-center)
 crosshair.innerHTML =
   '<div style="position:absolute;left:-15px;top:-1px;width:10px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
   '<div style="position:absolute;left:5px;top:-1px;width:10px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
@@ -996,15 +997,11 @@ function updateHazardPips(tg) {
 const _retV = new THREE.Vector3();
 const _retW = new THREE.Vector3();
 const _retCamDir = new THREE.Vector3();
-function updateAimReticle(tg) {
-  if (viewMode !== "chase") {
-    if (reticleEl.style.display !== "none") reticleEl.style.display = "none";
-    reticleState.on = false;
-    return;
-  }
-  if (!tg) return; // paused / game over: freeze the last pose
+function updateAimReticle(tg, aim) {
+  if (!tg) return; // paused / game over / not playing: freeze the last pose
+  const inChase = viewMode === "chase";
   const sp = CONFIG.combat.cannon.speed;
-  const ax = tg.aim ? tg.aim.x : 0, ay = tg.aim ? tg.aim.y : 0, az = tg.aim ? tg.aim.z : 1;
+  const ax = aim ? aim.x : 0, ay = aim ? aim.y : 0, az = aim ? aim.z : 1;
   const ddx = flight.vx + ax * sp, ddy = flight.vy + ay * sp, ddz = flight.speed + az * sp;
   const dl = Math.hypot(ddx, ddy, ddz) || 1;
   let D = 30; // free aim: a fixed readable range
@@ -1016,37 +1013,49 @@ function updateAimReticle(tg) {
     }
   }
   _retV.set(flight.x + (ddx / dl) * D, flight.y + (ddy / dl) * D, flight.z + (ddz / dl) * D);
-  camera.updateMatrixWorld(); // I52: same-frame camera pose for the projection
-  camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); // I52: the renderer refreshes this later in the frame
+  camera.updateMatrixWorld(); // same-frame camera pose for the projection
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); // the renderer refreshes this later in the frame
   camera.getWorldDirection(_retCamDir);
   _retW.copy(_retV).sub(camera.position);
-  if (_retW.dot(_retCamDir) <= 0) { // defensive: aim line behind the camera (cannot happen in chase)
-    if (reticleEl.style.display !== "none") reticleEl.style.display = "none";
-    reticleState.on = false;
-    return;
-  }
-  _retV.project(camera);
+  const behind = _retW.dot(_retCamDir) <= 0; // defensive: aim line behind the camera
   const RW = renderer.domElement.clientWidth, RH = renderer.domElement.clientHeight;
-  let rpx = (_retV.x * 0.5 + 0.5) * RW, rpy = (-_retV.y * 0.5 + 0.5) * RH;
-  let rEdge = false;
-  const RM = 24;
-  if (rpx < RM || rpx > RW - RM || rpy < RM || rpy > RH - RM) {
-    rEdge = true;
-    rpx = Math.min(RW - RM, Math.max(RM, rpx));
-    rpy = Math.min(RH - RM, Math.max(RM, rpy));
+  if (inChase) {
+    if (behind) {
+      if (reticleEl.style.display !== "none") reticleEl.style.display = "none";
+      reticleState.on = false;
+      return;
+    }
+    _retV.project(camera);
+    let rpx = (_retV.x * 0.5 + 0.5) * RW, rpy = (-_retV.y * 0.5 + 0.5) * RH;
+    let rEdge = false;
+    const RM = 24;
+    if (rpx < RM || rpx > RW - RM || rpy < RM || rpy > RH - RM) {
+      rEdge = true;
+      rpx = Math.min(RW - RM, Math.max(RM, rpx));
+      rpy = Math.min(RH - RM, Math.max(RM, rpy));
+    }
+    const rState = tg.aim ? "lock" : (tg.best ? "track" : "free");
+    reticleEl.style.color = rState === "lock" ? "#9dffb0" : rState === "track" ? "#ffd28a" : "#8fd0ff";
+    reticleEl.style.opacity = rEdge ? "0.55" : "1";
+    reticleEl.style.transform = "translate(" + rpx.toFixed(1) + "px," + rpy.toFixed(1) + "px)";
+    if (reticleEl.style.display !== "block") reticleEl.style.display = "block";
+    if (crosshair.style.display !== "none") crosshair.style.display = "none"; // I66 P5: crosshair is cockpit-only
+    reticleState.on = true;
+    reticleState.x = Math.round(rpx);
+    reticleState.y = Math.round(rpy);
+    reticleState.state = rState;
+    reticleState.edge = rEdge;
+  } else {
+    // I66 P5: cockpit - the crosshair (was fixed-center) moves to the projected aim point.
+    // aim null (no lock, no pointer) -> +Z -> the nose point, i.e. the screen center.
+    if (reticleEl.style.display !== "none") reticleEl.style.display = "none";
+    if (behind) { crosshair.style.transform = "translate(-9999px,-9999px)"; return; }
+    _retV.project(camera);
+    const cpx = (_retV.x * 0.5 + 0.5) * RW, cpy = (-_retV.y * 0.5 + 0.5) * RH;
+    crosshair.style.transform = "translate(" + cpx.toFixed(1) + "px," + cpy.toFixed(1) + "px)";
+    if (crosshair.style.display !== "block") crosshair.style.display = "block";
   }
-  const rState = tg.aim ? "lock" : (tg.best ? "track" : "free");
-  reticleEl.style.color = rState === "lock" ? "#9dffb0" : rState === "track" ? "#ffd28a" : "#8fd0ff";
-  reticleEl.style.opacity = rEdge ? "0.55" : "1";
-  reticleEl.style.transform = "translate(" + rpx.toFixed(1) + "px," + rpy.toFixed(1) + "px)";
-  if (reticleEl.style.display !== "block") reticleEl.style.display = "block";
-  reticleState.on = true;
-  reticleState.x = Math.round(rpx);
-  reticleState.y = Math.round(rpy);
-  reticleState.state = rState;
-  reticleState.edge = rEdge;
 }
-
 // I56: shared menu button (title / pause / game-over / settings stacks).
 const MENU_BTN = "display:block;width:230px;margin:10px auto;padding:10px 0;background:rgba(207,224,255,.08);border:1.5px solid rgba(207,224,255,.4);color:#cfe0ff;font:700 15px Consolas,monospace;letter-spacing:.18em;cursor:pointer;text-align:center;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;";
 function makeMenuBtn(label, onTap) {
@@ -1168,6 +1177,11 @@ let bestScore = 0;
 try { bestScore = Number(localStorage.getItem("voidrunner-flight.best")) || 0; } catch (e) { bestScore = 0; }
 // I38: view modes - chase (default) <-> cockpit (first-person, KeyV).
 let viewMode = "chase";
+// I66 P1: bounded-cone pointer aim - the crosshair is a gun sight, not a free pointer
+const aimCone = new AimCone();
+let pointerNdc = { x: 0, y: 0 }; // pointer NDC in [-1,1], y flipped to world-up
+let pointerAim = null; // smoothed aim from the pointer cone (null = no pointer this frame)
+let curAim = null; // the combined aim fed to combat + the reticle/crosshair (lock wins, else pointer, else null)
 function applyView(v) { // I56: set a specific view mode (chase|cockpit); toggleView + settings share this
   viewMode = v;
   rig.setMode(viewMode);
@@ -1269,6 +1283,7 @@ function applyMenu() {
 function menuGo(ev) {
   menu = menuEvent(menu, ev);
   paused = (menu.screen === "pause");
+  document.body.style.cursor = (menu.screen === "play" && !paused && !TOUCH_UI) ? "none" : ""; // I66 P2: hide the OS cursor during play
   applyMenu();
   return menu;
 }
@@ -1347,13 +1362,26 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   setView(v) { settings.view = v; saveSettings(); applyView(v); syncSettingsUI(); return viewMode; }, // I56 debug hook (debug-only)
   setQuality(q) { settings.quality = q; saveSettings(); applyQuality(); syncSettingsUI(); return settings.quality; },
   forceOver() { enemies.hp = 0; enemies.over = true; return true; },
+  get aim() { return curAim ? { x: +curAim.x.toFixed(3), y: +curAim.y.toFixed(3), z: +curAim.z.toFixed(3) } : null; }, // I66 debug probe (debug-only): the combined aim
+  get ndc() { return { x: +pointerNdc.x.toFixed(3), y: +pointerNdc.y.toFixed(3) }; }, // I66 debug probe (debug-only): pointer NDC
+  setNdc(x, y) { pointerNdc.x = x; pointerNdc.y = y; return { x: pointerNdc.x, y: pointerNdc.y }; }, // I66 debug hook (debug-only): drive the pointer cone
+  get cam() { return { x: +rig.x.toFixed(2), y: +rig.y.toFixed(2), z: +rig.z.toFixed(2), lookX: +rig.lookX.toFixed(2), lookY: +rig.lookY.toFixed(2), lookZ: +rig.lookZ.toFixed(2) }; }, // I66 debug probe (debug-only): camera pose
+  get dustY() { return +dust.position.y.toFixed(3); }, // I66 debug probe (debug-only): dust parallax anchor
+  get rockVz() { const base = [], all = []; for (const o of field.items) if (o.kind === "asteroid" && !o.dead) { all.push(+o.vz.toFixed(2)); if (!o.golden && !o.frag) base.push(+o.vz.toFixed(2)); } return { base, all }; }, // I66 debug probe (debug-only): live rock approach speeds (base = non-golden non-frag)
+  get crosshairT() { return crosshair.style.transform; }, // I66 debug probe (debug-only): cockpit crosshair transform
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
 let mouseFire = false;
 let lockHeld = false;
 renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 0) mouseFire = true; if (e.button === 2) lockHeld = true; });
 window.addEventListener("mouseup", (e) => { if (e.button === 0) mouseFire = false; if (e.button === 2) lockHeld = false; });
-renderer.domElement.addEventListener("mouseleave", () => { mouseFire = false; });
+renderer.domElement.addEventListener("pointermove", (e) => { // I66 P1: bounded-cone pointer aim
+  const rc = renderer.domElement.getBoundingClientRect();
+  if (rc.width < 1 || rc.height < 1) return;
+  pointerNdc.x = (e.clientX - rc.left) / rc.width * 2 - 1;
+  pointerNdc.y = -((e.clientY - rc.top) / rc.height * 2 - 1);
+});
+renderer.domElement.addEventListener("mouseleave", () => { mouseFire = false; pointerNdc.x = 0; pointerNdc.y = 0; });
 renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault()); // prep for I8 RMB lock-on
 
 function restart() {
@@ -1433,7 +1461,10 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   for (const h of hits) if (h.kind === "enemy") { enemies.ramDamage(); break; } // I14: hostile contact costs 1 hp (one per frame); asteroid rams stay free
   const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius };
   const tg = targeting.step(dt, combatShip, field, { lock: lockHeld || touch.lock });
-  const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: tg.aim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
+  const pointerActive = !TOUCH_UI && (Math.abs(pointerNdc.x) > 1e-6 || Math.abs(pointerNdc.y) > 1e-6); // I66 P1: a live pointer drives the bounded cone
+  pointerAim = pointerActive ? aimCone.step(dt, pointerNdc.x, pointerNdc.y) : (aimCone.reset(), null);
+  curAim = tg.aim || pointerAim; // I66 P1: lock-on wins; else the bounded pointer cone; else null (free +Z)
+  const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: curAim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
   if (ev.shots > 0) spawnMuzzle();
   for (const d of ev.destroyed) {
     spawnSpark(d.x, d.y, d.z, d.golden ? 0xffe08a : undefined); // I22
@@ -1655,7 +1686,7 @@ function frame() {
       chargeRing.scale.setScalar((tg.best.radius * 1.35 + 0.3) * (1 + (1 - tg.charge) * 1.5));
     } else chargeRing.visible = false;
   }
-  updateAimReticle(tg); // I52: chase aim reticle (DOM, render-only)
+  updateAimReticle(tg, curAim); // I52+I66: chase reticle / cockpit crosshair (DOM, render-only)
   updateHazardPips(tg); // I55: off-screen hazard pips (DOM, render-only)
   const cz = camera.position.z;
   for (const L of [STAR_FAR, STAR_MID, STAR_NEAR]) {
@@ -1666,7 +1697,7 @@ function frame() {
     }
     if (d2) L.geo.attributes.position.needsUpdate = true;
   }
-  dust.position.set(flight.x, flight.y, flight.z); // I54 P4: dust follows the ship
+  dust.position.set(0, 0, flight.z); // I66 P4: world-anchored cloud layer (the height cue) - the ship climbs/descends past it
   for (let i = 0; i < DUST_N; i++) {
     let dz = dustPos[i * 3 + 2] - 2.0 * dt;
     if (dz < -DUST_ZB) dz += DUST_ZA + DUST_ZB;

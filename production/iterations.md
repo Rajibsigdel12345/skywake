@@ -1234,3 +1234,29 @@ assist indicator.
 **Deploy:** none - debug-only probes, not user-facing. The push of main rides the next code deploy (I66).
 
 **Next: I66 = the user redesign bundle (spec first, then build):** bounded-cone mouse aim (clamped angular offset - NOT a screen-wide pointer; ship translation must keep its meaning) + OS-cursor hide during play + pace slowdown (measure approach speed before/after with the sweep infra) + third-person / height camera work + cockpit polish + the portrait HUD-overlap fix.
+
+## I66 - Bounded-cone pointer aim + cursor hide + pace + third-person height + cockpit crosshair (381 tests, SMOKE66 34/34)
+
+> **Goal:** user redesign bundle: (P1) the crosshair is a GUN SIGHT, not a free pointer - bounded angular cone off the nose so ship translation (WASD) keeps its meaning; (P2) hide the OS cursor during play (it distracts the field of view); (P3) slow the pace - asteroids close too fast to react; (P4) camera: a real third-person view where height matters (taller + further back + dust anchor); (P5) cockpit crosshair follows the aim; (P6) portrait rotate-hint badge styled as a floating chip.
+
+**P1 - bounded-cone aim (NEW src/core/aimCone.js, DOM-free, 10 tests):** pointer NDC maps to a nose yaw in [-0.5, 0.5] rad / pitch in [-0.34, 0.34] rad (config.aim {maxYaw 0.5, maxPitch 0.34, damp 14}); bullets spawn from the nose along the cone axis; no mouse = null = bit-identical to pre-I66 fire. The crosshair/reticle is projected to the SCREEN POSITION of the cone tip - it can only ever sit inside a 0.5-rad cone around the nose, so up/down/left/right ship movement stays the way to reposition in 3D space (the user's core critique: an anywhere-on-screen pointer made altitude control meaningless).
+
+**P2 - cursor hide:** canvas cursor: none in PLAYING, default restored in MENU/PAUSED/GAME_OVER (SMOKE66 A2/A6/A7: none-play / ""-pause / none-resume).
+
+**P3 - pace (config, measured):** world.approach [14,22] -> [10,16] + comet.speed [26,38] -> [22,32]. SMOKE66 B-part measured on the new tree: base-rock vz band [-15.76, -10.1] (own + base closing), MEAN CLOSING 27.10 u/s vs the pre-I66 ~32 u/s (14 ship + 18 mid-rock = 32). (I22 golden x1.6 + frag +/-1.5 sit outside the base band - documented, probe rockVz {base, all} split.)
+
+**P4 - camera (config + dust anchor):** followDist 16 -> 20, height 7 -> 9.5, lookAhead 10 -> 14 (smoothing 7.0, fov 68 unchanged). Steady-state lag at 14 u/s, lambda 7: off.z = -21.8856, off.lz = 12.1144, off.y = 9.5 (measure66.mjs, t=5 s/10 s; in-page after 3 s: dz -21.45 / dlz +12.55). tests/cameraRig.test.js re-pinned 10/10 WITH MEASUREMENT (reset y 7 -> 9.5 / z -16 -> -20 / lookZ 10 -> 14; steady bounds off1.z > -26, off1.lz < 14.01; toggle y/z re-converged EXACT). Dust layer anchored to ship y (smoke C6: dustY 0 at ship y=0 AND y=7.66 - the dust no longer pins the horizon, altitude reads through the layer shift).
+
+**P5 - cockpit crosshair follows aim:** the cockpit cyan crosshair now tracks the same aimCone state (SMOKE66 D0-D2: reticle display:none in cockpit; crosshair x 640 -> 946 px at ndc x=+1; recenters to 640). In cockpit the yellow chase reticle is hidden - one aim indicator per view.
+
+**P6 - portrait badge (index.html):** portrait rotate-hint restyled as a floating chip (top: 46px, rounded, translucent - sits below the HUD line instead of overlapping it); landscape rule untouched (smoke E3: portrait d:block t:46px / landscape none).
+
+**I6 combat re-pin WITH MEASUREMENT:** the pace change broke tests/combat.test.js I6 'burst fire kills something' (consistent 6/6, not flaky - the pre-I66 371/371 predates the pace config). measure66b.mjs: first kill @ frame 1628 = 27.13 s, seed 777. Window re-pinned 900 -> 1800 frames with the measurement cited in the comment. 7/7 green.
+
+**Debug probes (+2 in the __vr block):** rockVz v2 {base, all} (base = non-golden non-frag asteroids; all = every live asteroid) + crosshairT (live crosshair transform) - I66 debug-only.
+
+**SMOKE66 PASS 34/34 (foreground run), CONSOLE 0-0:** A1-A8 aim (cone tip {x:-0.479, y:0, z:0.878} = cos/sin(0.5) EXACT at full right; base aim null bit-identical; cursor none) + B pace (base vz [-15.76,-10.1], mean closing 27.10 u/s) + C1-C6 camera (dy 9.5, dz -21.45, dlz +12.55, dust anchor at y 0 / 7.66) + D0-D2 cockpit crosshair + E0-E6 mobile both orientations (9 buttons, canvas fill, touch fire aim-null, badge). 6 shots viewed: the altitude pair (H 9 vs H 16, same screen position - rocks read larger/closer + dust shifts down-screen at altitude: the height cue WORKS), chase aim-right (reticle right of the nose), cockpit aim-right (crosshair right, reticle hidden), port-play (badge + 9 buttons), land-play (no HUD breakage).
+
+**Quality bar:** npm test 381/381 green (371 base + 10 aimCone). npm run build green, vendor pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017). dist 7,364,265 B / 94 files (+1,882 B / +1 file vs I65 7,362,227 / 93 = aimCone.js + code + 2 probes; ceiling 7,400,000 B unchanged, headroom 35,735 B). Console 0-0.
+
+**Next: I67** = queued from the user: art/atmosphere research pass (enemy + ship art direction via YouTube/itch refs, Blender where GPU-justified) + PWA/mobile hardening re-check + NG+ depth (cycles 2+ unmeasured). Portrait top-HUD wrap stays a known cosmetic (portrait is hint-only; landscape is the recommended orientation).

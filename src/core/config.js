@@ -22,9 +22,9 @@ export const CONFIG = Object.freeze({
   },
   // doc 3 camera tuning list
   camera: {
-    followDist: 16,     // behind the ship
-    height: 7,          // above the ship
-    lookAhead: 10,      // in front of the ship (doc 3.2: threats visible early)
+    followDist: 20,     // behind the ship
+    height: 9.5,          // above the ship
+    lookAhead: 14,      // in front of the ship (doc 3.2: threats visible early)
     smoothing: 7.0,     // damper lambda (frame-rate independent exponential)
     bankResponse: 0.22, // camera shift per radian of bank (doc 3.3 subtle response)
     fov: 68,
@@ -36,6 +36,12 @@ export const CONFIG = Object.freeze({
       lookAhead: 16, // long focus: stable FPV aim picture
       fov: 58,       // narrower than chase 68 for first-person focus
     },
+  },
+  // I66 P1: bounded-cone pointer aim (aimCone.js) - a gun sight, not a free pointer
+  aim: {
+    maxYaw: 0.5,     // rad of nose yaw at full mouse width
+    maxPitch: 0.34,  // rad of nose pitch at full mouse height
+    damp: 14,        // damper lambda for the smoothed crosshair
   },
   // Phase 2 world: deterministic segments + asteroids + comets (doc 8.2)
   world: {
@@ -51,7 +57,7 @@ export const CONFIG = Object.freeze({
     sizeMix: { L: 0.18, M: 0.42 },    // S = remainder 0.40
     radius: { L: 2.6, M: 1.5, S: 0.9 },
     radiusJitter: [0.9, 1.1],
-    approach: [14, 22], // own approach speed toward the ship (adds to closing)
+    approach: [10, 16], // own approach speed toward the ship (adds to closing) - I66 P3: paced down
     drift: 3,           // lateral/vertical drift speed
     spin: 1.2,          // max spin
     variantB: 0.25,     // chance of the _B material variant
@@ -60,7 +66,7 @@ export const CONFIG = Object.freeze({
     comet: {
       chance: 0.22,     // per-segment comet chance
       firstSeg: 2,      // no comets in the opening stretch
-      speed: [26, 38],  // own approach speed
+      speed: [22, 32],  // own approach speed - I66 P3: paced down
       cross: [8, 14],   // lateral crossing speed (born outside the corridor)
       radius: 1.2,
     },
