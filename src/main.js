@@ -25,7 +25,7 @@ import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen 
 import { aimDir, AimCone } from "./core/aimCone.js"; // I66 P1: bounded-cone pointer aim
 import { PowerUpField } from "./core/powerups.js"; // I92: power-up field (drops + timed effects)
 import { createPowerupRenderer } from "./render/powerupMesh.js"; // I92: pooled emblems + letter badges
-import { createSfx } from "./render/audio.js"; // I93: power-up SFX (WebAudio, no assets)
+import { createSfx, createMusic } from "./render/audio.js"; // I93: power-up SFX, I95: music bed
 import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
@@ -1312,6 +1312,8 @@ let settings = parseSettings((() => { try { return localStorage.getItem(SETTINGS
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, settingsToRaw(settings)); } catch (e) {} }
 const sfx = createSfx(); // I93: SFX bus (off/half/full via settings.sfx)
 sfx.setLevel(settings.sfx); // I93: boot - apply saved level
+const music = createMusic(); // I95: music bus (off/half/full via settings.music)
+music.setLevel(settings.music); // I95: boot - apply saved level
 let campaignCleared = (() => { try { return parseCampaign(localStorage.getItem(CAMPAIGN_KEY)).cleared; } catch (e) { return 0; } })(); // I58: highest cleared level (checkpoint)
 function saveCampaign() { try { localStorage.setItem(CAMPAIGN_KEY, campaignToRaw({ cleared: campaignCleared })); } catch (e) {} } // I58
 function applyCheckpoint(n) { const c = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(n) || 0)); if (c > 0) { flight.z = LEVELS[c].zStart; } warden.queue = bossQueueFrom(c); warden.i = 0; warden.rebase(); } // I58: resume at the level after the highest cleared (cleared 5 -> replays L5)
@@ -1345,7 +1347,7 @@ const setHead = document.createElement("div");
 setHead.style.cssText = "font:700 26px Consolas,monospace;color:#8fd0ff;letter-spacing:.3em;margin-bottom:20px;text-shadow:0 0 12px rgba(53,200,255,.4);";
 setHead.textContent = "SETTINGS";
 settingsEl.appendChild(setHead);
-const viewSegs = {}, qSegs = {}, sfxSegs = {}; // I93: + sfx
+const viewSegs = {}, qSegs = {}, sfxSegs = {}, musicSegs = {}; // I93: + sfx, I95: + music
 function makeSeg(label, vals, onPick, store) {
   const row = document.createElement("div");
   row.style.cssText = "display:flex;align-items:center;gap:10px;margin:12px 0;";
@@ -1366,11 +1368,13 @@ function makeSeg(label, vals, onPick, store) {
 makeSeg("VIEW", ["chase", "cockpit"], (v) => { settings.view = v; applyView(v); }, viewSegs);
 makeSeg("QUALITY", ["high", "med", "low"], (v) => { settings.quality = v; applyQuality(); }, qSegs);
 makeSeg("SFX", ["off", "half", "full"], (v) => { settings.sfx = v; sfx.setLevel(v); }, sfxSegs); // I93: SFX bus volume
+  makeSeg("MUSIC", ["off", "half", "full"], (v) => { settings.music = v; music.setLevel(v); }, musicSegs); // I95: music bus volume
 settingsEl.appendChild(makeMenuBtn("BACK", () => menuGo("back")));
 function syncSettingsUI() {
   for (const v in viewSegs) viewSegs[v].style.background = (settings.view === v) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)";
   for (const q in qSegs) qSegs[q].style.background = (settings.quality === q) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)";
   for (const v in sfxSegs) sfxSegs[v].style.background = (settings.sfx === v) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)"; // I93
+  for (const v in musicSegs) musicSegs[v].style.background = (settings.music === v) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)"; // I95
 }
 function applyMenu() {
   const s = menu.screen;
@@ -1402,7 +1406,7 @@ function applyMenu() {
 function menuGo(ev) {
   menu = menuEvent(menu, ev);
   paused = (menu.screen === "pause");
-  if (paused) sfx.suspend(); else sfx.resume(); // I93: SFX follows the sim (frozen on title/pause/menu)
+  if (paused) { sfx.suspend(); music.suspend(); } else { sfx.resume(); if (menu.screen === "play") music.start(); else music.stop(); } // I93: SFX follows the sim; I95: music plays on the play screen only
   document.body.style.cursor = (menu.screen === "play" && !paused && !TOUCH_UI) ? "none" : ""; // I66 P2: hide the OS cursor during play
 renderer.domElement.style.cursor = (menu.screen === "play" && !paused && !TOUCH_UI) ? "none" : ""; // I76 P5: canvas element cursor too (some platforms honor the element value over body inheritance)
   applyMenu();
@@ -1503,6 +1507,11 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   setQuality(q) { settings.quality = q; saveSettings(); applyQuality(); syncSettingsUI(); return settings.quality; },
   get sfx() { return sfx.state(); }, // I93 debug probe (debug-only): SFX bus state + last cue
   setSfx(v) { settings.sfx = sfx.setLevel(v); saveSettings(); syncSettingsUI(); return settings.sfx; }, // I93 debug hook (debug-only): clamps through the bus
+  get music() { return music.state(); }, // I95 debug probe (debug-only): music bus state
+  setMusic(v) { settings.music = music.setLevel(v); saveSettings(); syncSettingsUI(); return settings.music; }, // I95 debug hook (debug-only): clamps through the bus
+  musicStart() { return music.start(); }, // I95 debug hook
+  musicStop() { return music.stop(); }, // I95 debug hook
+  musicBar() { return music.bar(); }, // I95 debug hook: schedule one bar now
   forceOver() { enemies.hp = 0; enemies.over = true; return true; },
   get aim() { return curAim ? { x: +curAim.x.toFixed(3), y: +curAim.y.toFixed(3), z: +curAim.z.toFixed(3) } : null; }, // I66 debug probe (debug-only): the combined aim
   get ndc() { return { x: +pointerNdc.x.toFixed(3), y: +pointerNdc.y.toFixed(3) }; }, // I66 debug probe (debug-only): pointer NDC

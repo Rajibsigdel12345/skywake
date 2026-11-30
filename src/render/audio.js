@@ -11,7 +11,7 @@
 //   bomb       sine 150 -> 38 Hz, 0.45 s + low-passed noise burst
 // Per-bus volume: one SFX bus (off/half/full -> gain 0/0.5/1 via sfxGainFor).
 
-import { sfxGainFor } from "../core/menuState.js";
+import { sfxGainFor, musicGainFor } from "../core/menuState.js"; // I95: + music bus
 
 export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup"]);
 
@@ -118,5 +118,113 @@ export function createSfx() {
     suspend() { const c = ensure(); if (!c) return; try { if (c.state === "running") c.suspend().catch(() => {}); } catch (e) {} },
     resume() { const c = ensure(); if (!c) return; try { if (c.state === "suspended") c.resume().catch(() => {}); } catch (e) {} },
     state() { return { ctx: !!ctx, running: ctx ? ctx.state : null, level: level, last: last ? { name: last.name } : null, plays: Object.assign({}, plays) }; },
+  };
+}
+
+// I95: light ambient music bed on a SECOND bus (WebAudio, no assets).
+// A 4-chord slow pad loop (Am-F-G-E), each chord ~2.4 s of sustained sines with
+// a soft attack/release, plus a sub-bass root. Owns a separate AudioContext from
+// the SFX bus. Every call is a safe no-op when the context is unavailable or
+// suspended (headless), so the sim never throws on the music path.
+// The bar scheduler is self-correcting (each bar plays 'now'), so it never drifts.
+const MUSIC_CHORDS = [
+  [110.00, 164.81, 220.00], // Am
+  [87.31, 130.81, 174.61],  // F
+  [98.00, 146.83, 196.00],  // G
+  [82.41, 123.47, 164.81]   // E
+];
+const MUSIC_BAR_SEC = 2.4;
+
+export function createMusic() {
+  let ctx = null;
+  let master = null;
+  let level = "full";
+  let playing = false;
+  let timer = null;
+  let barIndex = 0;
+  let notesScheduled = 0;
+
+  function ensure() {
+    if (ctx) return ctx;
+    try {
+      const AC = (typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext)) || null;
+      if (!AC) return null;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = musicGainFor(level);
+      master.connect(ctx.destination);
+      return ctx;
+    } catch (e) { ctx = null; master = null; return null; }
+  }
+
+  function pad(freq, t0, dur, g0) {
+    const c = ensure();
+    if (!c) return;
+    try {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = "sine";
+      o.frequency.value = freq;
+      const a = 0.9, r = 0.8;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(g0, t0 + a);
+      g.gain.setValueAtTime(g0, t0 + Math.max(a + 0.01, dur - r));
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g);
+      g.connect(master);
+      o.start(t0);
+      o.stop(t0 + dur + 0.05);
+      notesScheduled++;
+    } catch (e) { /* music must never break the sim */ }
+  }
+
+  function bar() {
+    const c = ensure();
+    if (!c) return false;
+    try {
+      const chord = MUSIC_CHORDS[barIndex % MUSIC_CHORDS.length];
+      const t0 = c.currentTime + 0.02;
+      pad(chord[0], t0, MUSIC_BAR_SEC, 0.05);
+      pad(chord[1], t0, MUSIC_BAR_SEC, 0.04);
+      pad(chord[2], t0, MUSIC_BAR_SEC, 0.035);
+      pad(chord[0] / 2, t0, MUSIC_BAR_SEC, 0.06);
+      barIndex++;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function tick() {
+    if (!playing) return;
+    const c = ensure();
+    if (!c) { playing = false; if (timer !== null) { clearInterval(timer); timer = null; } return; }
+    try { if (c.state === "suspended" && c.resume) c.resume().catch(() => {}); } catch (e) {}
+    bar();
+  }
+
+  return {
+    start() {
+      const c = ensure();
+      try { if (c && c.state === "suspended" && c.resume) c.resume().catch(() => {}); } catch (e) {}
+      if (playing && c) return level; // already running (idempotent)
+      playing = true;
+      if (!c) return level;
+      bar();
+      if (timer === null) timer = setInterval(tick, MUSIC_BAR_SEC * 1000);
+      return level;
+    },
+    stop() {
+      playing = false;
+      if (timer !== null) { clearInterval(timer); timer = null; }
+      return level;
+    },
+    bar() { return bar(); },
+    setLevel(v) {
+      level = (["off", "half", "full"].indexOf(v) !== -1) ? v : "full";
+      if (master) { try { master.gain.value = musicGainFor(level); } catch (e) {} }
+      return level;
+    },
+    suspend() { const c = ensure(); if (!c) return; try { if (c.state === "running") c.suspend().catch(() => {}); } catch (e) {} },
+    resume() { const c = ensure(); if (!c) return; try { if (c.state === "suspended") c.resume().catch(() => {}); } catch (e) {} },
+    state() { return { ctx: !!ctx, running: ctx ? ctx.state : null, level: level, playing: playing, barIndex: barIndex, notesScheduled: notesScheduled }; },
   };
 }

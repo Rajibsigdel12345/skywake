@@ -1,4 +1,4 @@
-﻿// Skywake - I56 tests: title menu state machine + settings parsing. Pure core.
+// Skywake - I56 tests: title menu state machine + settings parsing. Pure core.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,6 +10,7 @@ import {
   settingsToRaw,
   dprCapFor,
   sfxGainFor, // I93
+  musicGainFor, // I95
 } from "../src/core/menuState.js";
 
 // ---------- state machine ----------
@@ -332,4 +333,37 @@ test("I93 settingsToRaw includes sfx and round-trips", () => {
   assert.equal(back.view, "cockpit");
   assert.equal(back.quality, "med");
   assert.equal(back.sfx, "half");
+});
+
+// ---------- I95: music bus volume setting ----------
+
+test("I95 defaultSettings: music full", () => {
+  assert.equal(defaultSettings().music, "full");
+});
+
+test("I95 parseSettings: music round-trips", () => {
+  const s = parseSettings('{"view":"chase","quality":"high","music":"off"}');
+  assert.equal(s.music, "off");
+});
+
+test("I95 parseSettings: bad music enum falls back to default", () => {
+  assert.equal(parseSettings('{"music":"loud"}').music, "full");
+  assert.equal(parseSettings('{"view":"cockpit"}').music, "full"); // partial fills default
+});
+
+test("I95 musicGainFor: off 0 / half 0.5 / full 1 / unknown 1", () => {
+  assert.equal(musicGainFor("off"), 0);
+  assert.equal(musicGainFor("half"), 0.5);
+  assert.equal(musicGainFor("full"), 1);
+  assert.equal(musicGainFor("nope"), 1);
+  assert.equal(musicGainFor(undefined), 1);
+});
+
+test("I95 settingsToRaw includes music and round-trips", () => {
+  const raw = settingsToRaw({ view: "cockpit", quality: "med", sfx: "half", music: "half" });
+  const back = parseSettings(raw);
+  assert.equal(back.view, "cockpit");
+  assert.equal(back.quality, "med");
+  assert.equal(back.sfx, "half");
+  assert.equal(back.music, "half");
 });
