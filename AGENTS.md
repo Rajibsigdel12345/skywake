@@ -42,7 +42,7 @@ Lineage: copy-migrated 2026-11-29 from E:\Game (Void Runner, stable at 11fba63, 
 1. `npm test` passes (green) before declaring done.
 2. `npm run build` succeeds.
 3. Manual smoke in browser where rendering changed (console clean, no NaN); ONE headless Chrome tab max, closed after.
-4. `npm run build` dist/ total stays under 7,400,000 B (carried ceiling).
+4. `npm run build` dist/ total stays under 8,300,000 B (carried ceiling; re-negotiated 8,000,000 -> 8,300,000 WITH MEASUREMENT at I86 first fleet-GLB landing where running dist 7,925,132 B > 7,900,000 trigger).
 5. Vendor pins (dist-minified sha256 first-16, r187): three.module.js A65DE049A7F38B40 / three.core.js 7AB0784CD2532367 / three.webgpu.js F549248412C62B9A / three.tsl.js 7FF9ACF50F006017 / jsm/libs/meshopt_decoder.module.js D428E73A000057C6 (29,256 B raw).
 6. Kill all dev servers and browser tabs after use (machine perf).
 

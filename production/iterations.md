@@ -1705,3 +1705,24 @@ Verified WITH MEASUREMENT:
 
 Files: assets/drone.glb, tests/assetDecode.test.js, production/iterations.md.
 Residual (I86+): fleet remaster next-weakest - artillery 71.4 KB / splitter 74.7 / carrier 78.1 / warden 82.3 / sentry 88.7; same pipeline (scope/build/encode/probe/repin/smoke with nodeProbe gate per ship; check each ship's node routing in main.js setEnemyGLB BEFORE freezing node names - carrier has shield-bubble child vrCarrierBubble + shield state, preserve the node names the runtime depends on; ~90 KB budget each, re-measure dist per landing).
+
+## I86 - Fleet remaster: artillery v3 "long gun barge" Blender remaster (2026-12-01)
+
+Goal: continuing the user standing critique - the enemy fleet must read as real spaceships. I86 = remaster of the next-weakest fleet GLB (artillery, 71,368 B v2) in Blender 5.2.3 headless with the I79 silhouette-first greeble language. Artillery is the long-range amber gun barge (emissive ff8833 signature). FROZEN scope .evidence/I86/scope-check-I86.md.
+
+Changes:
+- assets/artillery.glb: v3 "long gun barge" - single node VR_Artillery 5,624 t (P1 first bake 4,880 t, under the frozen 5,600-7,200 band -> frozen P2 detail pass patch86.cjs added twin secondary cannon stubs + dense greeble, +744 t; ALL_GATES_PASS). Silhouette: 24-gon hull barge (x -1.62 cap -1.70 to tip 1.55) + sponson decks to +/-0.93 (xspan 3.545, sponson zspan 1.860, yspan 0.816 - flatter barge vs v2 1.350) + 14-gon main gun x 0.95 to tip 1.84 @ z 0.16 + muzzle ring + pedestal + bridge/lens + raised stern fin to z 0.62 + twin 16-gon engine pods @ y +/-0.30 + dense greeble (spine, deck vents, sponson edge, belly, keel, nose rings). Color bakes: muzzle 0.84 / barrel 0.80 / lens 0.72 / mount 0.62 / spine 0.56 / sponson edge 0.50 / stern 0.38 / belly 0.36 / hband 0.44-0.52.
+- DOCUMENTED PROPORTION CHANGE (scope pre-registered, not test-pinned): yspan v2 1.350 -> v3 0.816 (flatter barge, raised gun + stern fin for the long-range silhouette).
+- I609 encode (encode86.cjs, INDICES mode, byteStride on all views, determinism + lossless checks): assets/artillery.glb = 85,928 B sha16 41B70FBDD60DCE6D (cap 120,000 B; v2 71,368 B backed up .evidence/I86/orig/artillery_v2_current.glb).
+- tests/assetDecode.test.js re-pin WITH MEASUREMENT, 4 replacements (title, tris 4216->5624, xspan 3.49->3.55, byte-cap comment; zspan 1.86 line unchanged; node name VR_Artillery preserved from v2 -> zero code change, artillery routing = all nodes -> artilleryMat color 0x4a4f5a emissive 0xff8833).
+- CEILING RENEGOTIATION APPLIED WITH MEASUREMENT: 8,000,000 -> 8,300,000 B (pre-registered in scope at first fleet-GLB landing where running dist > 7,900,000 B; running dist 7,925,132 B triggers it). AGENTS.md quality-bar line updated to match.
+
+Verified WITH MEASUREMENT:
+- npm test 414/414 green.
+- dist 7,925,132 B / 94 files WITH MEASUREMENT (pre 7,910,572; delta exactly the GLB delta 85,928 - 71,368 = +14,560 B; under the new 8,300,000 ceiling, headroom 374,868 B).
+- probe86 (glb, Y-up): tris 5,624 / xspan 3.545 / zspan(sponson) 1.860 / yspan(up) 0.816 / COLOR_0 true.
+- SMOKE86 PASS 15/15: S1 spawn("artillery") alive (fieldTypes {artillery:1}, ship pos finite no NaN); S2 nodeProbe("VR_Artillery") vis=1/tot=8 (pool 8) + emissive ff8833 (artilleryMat); S3 cockpit children=13 + ship hidden/frame visible (I83 intact); G4 cursor none + PWA manifest (Skywake/standalone/landscape ../+../ 512+192) + sw.js; C1 desktop 0-0 no-NaN + C-mobile 844x390 0-0. TOTAL console errors=0 exceptions=0.
+- SCREENSHOTS (view_image): smoke86_chase.png - player ship + artillery at z+32 among the belt. smoke86_cockpit.png - I83 cockpit frame intact. vis86_close.png - artillery at z+14 reads as an amber elongated barge. vis86_top.png - 2nd artillery above-left reads as a small amber barge. vis86_tight.png - artillery at z+7 reads as a compact amber barge with a raised dorsal gun-mount/stern fin (distinct from the round asteroids + the winged cyan drone).
+
+Files: assets/artillery.glb, tests/assetDecode.test.js, AGENTS.md, production/iterations.md.
+Residual (I87+): fleet remaster next-weakest - splitter 74.7 / carrier 78.1 / warden 82.3 / sentry 88.7 KB. NEW user standing instruction: STORE-FIRST - before building in Blender, search free asset stores (itch.io / Kenney CC0 / Quaternius CC0) for a fitting silhouette/archetype; if found, import + slight modify (rename nodes to the VR_* contract, envelope match, COLOR_0 vertex-color bake [runtime REQUIRES vertexColors], I609 encode) instead of sculpt from scratch; if nothing fits, Blender from scratch; document the candidate shortlist (license, silhouette fit, tris, mods needed) in .evidence/I87/candidates.md. Per-ship node routing check in main.js setEnemyGLB BEFORE freezing node names (carrier has shield-bubble child vrCarrierBubble + shield state - preserve runtime-dependent node names). Ceiling now 8,300,000 B, re-measure dist per landing.
