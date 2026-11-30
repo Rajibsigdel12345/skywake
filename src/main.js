@@ -101,19 +101,120 @@ const dustMat = new THREE.PointsMaterial({ size: 0.3, color: 0x9db4ff, transpare
 const dust = new THREE.Points(dustGeo, dustMat);
 dust.frustumCulled = false;
 scene.add(dust);
-const nebCv = document.createElement("canvas"); // P3: shared 128x128 radial-gradient texture
-nebCv.width = 128; nebCv.height = 128;
+const nebCv = document.createElement("canvas"); // I59 P1: shared 256x256 structured nebula (organic clusters + filaments)
+nebCv.width = 256; nebCv.height = 256;
 {
   const nc = nebCv.getContext("2d");
-  const g = nc.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, "rgba(255,255,255,0.85)");
-  g.addColorStop(0.35, "rgba(255,255,255,0.28)");
-  g.addColorStop(1, "rgba(255,255,255,0)");
-  nc.fillStyle = g;
-  nc.fillRect(0, 0, 128, 128);
+  const nr2 = new RNG(777101);
+  let bx = nr2.range(70, 186), by = nr2.range(70, 186); // loose cluster walk
+  for (let i = 0; i < 48; i++) {
+    bx += nr2.range(-26, 26); by += nr2.range(-26, 26);
+    const r = nr2.range(18, 70), a = nr2.range(0.05, 0.16);
+    const g = nc.createRadialGradient(bx, by, 0, bx, by, r);
+    g.addColorStop(0, "rgba(255,255,255," + a.toFixed(3) + ")");
+    g.addColorStop(0.6, "rgba(255,255,255," + (a * 0.45).toFixed(3) + ")");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    nc.fillStyle = g;
+    nc.beginPath(); nc.arc(bx, by, r, 0, 6.2832); nc.fill();
+  }
+  for (let i = 0; i < 3; i++) { // bright star-cluster specks
+    const sx = nr2.range(20, 236), sy = nr2.range(20, 236), sr = nr2.range(1.5, 3.5);
+    const g2 = nc.createRadialGradient(sx, sy, 0, sx, sy, sr * 4);
+    g2.addColorStop(0, "rgba(255,255,255,0.9)");
+    g2.addColorStop(0.3, "rgba(255,255,255,0.35)");
+    g2.addColorStop(1, "rgba(255,255,255,0)");
+    nc.fillStyle = g2;
+    nc.beginPath(); nc.arc(sx, sy, sr * 4, 0, 6.2832); nc.fill();
+  }
+  nc.globalCompositeOperation = "destination-out"; // dark filaments: holes through the glow
+  for (let i = 0; i < 3; i++) {
+    const fx = nr2.range(30, 226), fy = nr2.range(30, 226), fl = nr2.range(50, 110), fw = nr2.range(4, 9);
+    nc.save();
+    nc.translate(fx, fy); nc.rotate(nr2.range(0, 6.2832));
+    const g3 = nc.createLinearGradient(-fl, 0, fl, 0);
+    g3.addColorStop(0, "rgba(255,255,255,0)");
+    g3.addColorStop(0.5, "rgba(255,255,255," + nr2.range(0.2, 0.35).toFixed(2) + ")");
+    g3.addColorStop(1, "rgba(255,255,255,0)");
+    nc.fillStyle = g3;
+    nc.fillRect(-fl, -fw, fl * 2, fw * 2);
+    nc.restore();
+  }
 }
 const nebTex = new THREE.CanvasTexture(nebCv);
-const NEB_ZB = 120, NEB_ZA = 420;
+// I59 P2: per-sector procedural vistas - far silhouettes ahead of the ship (unlit vertex colors, 0 lighting cost)
+function tintGeo(geo, c1, c2, pattern) {
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const a = new THREE.Color(c1), b = new THREE.Color(c2), tmp = new THREE.Color();
+  let miny = Infinity, maxy = -Infinity;
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); if (y < miny) miny = y; if (y > maxy) maxy = y; }
+  const span = Math.max(1e-6, maxy - miny);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (pattern === "band") tmp.copy(a).lerp(b, 0.5 + 0.5 * Math.sin(((y - miny) / span) * 14 + (x + z) * 0.05));
+    else if (pattern === "noise") tmp.copy(a).lerp(b, 0.5 + 0.25 * (Math.sin(x * 0.35) + Math.cos(y * 0.4 + z * 0.3)));
+    else if (pattern === "slit") { const t = (y - miny) / span; tmp.copy(a).lerp(b, (t > 0.3 && t < 0.38) || (t > 0.6 && t < 0.68) ? 1 : 0.07); }
+    else tmp.copy(a);
+    col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+const VISTA_Z = 460, VISTA_OP = 0.85; // I59 P2: camera-anchored ahead (far 600 keeps full spin-rotated extent in frustum)
+const vistas = [];
+{
+  const vr = new RNG(592026);
+  const mkVista = (ox, oy, build) => {
+    const g = new THREE.Group();
+    const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, fog: false, depthWrite: false, side: THREE.DoubleSide });
+    build(g, m);
+    g.userData = { mat: m, op: 0, opTarget: 0, spin: vr.range(0.02, 0.05), ox: ox, oy: oy };
+    scene.add(g);
+    vistas.push(g);
+  };
+  mkVista(120, 45, (g, m) => { // V0 OUTER ASTEROID BELT - ringed dwarf planet
+    const body = new THREE.Mesh(tintGeo(new THREE.IcosahedronGeometry(60, 2), 0x9aa7c8, 0x4a5578, "band"), m);
+    const ring = new THREE.Mesh(tintGeo(new THREE.TorusGeometry(95, 9, 6, 28), 0xc8d0e8, 0x6a7598, "noise"), m);
+    ring.rotation.x = 1.25; ring.rotation.y = 0.2;
+    g.add(body, ring);
+  });
+  mkVista(-150, 20, (g, m) => { // V1 COMET GRAVEYARD - shattered mega-comet
+    for (let i = 0; i < 4; i++) {
+      const sh = new THREE.Mesh(tintGeo(new THREE.IcosahedronGeometry(vr.range(14, 34), i === 0 ? 1 : 0), 0xd8f4ff, 0x2dd4bf, "noise"), m);
+      sh.position.set(vr.range(-70, 70), vr.range(-30, 30), vr.range(-20, 20));
+      sh.rotation.set(vr.range(0, 3), vr.range(0, 3), vr.range(0, 3));
+      g.add(sh);
+    }
+  });
+  mkVista(140, -35, (g, m) => { // V2 ABANDONED FRONTIER - derelict ring station
+    const ring = new THREE.Mesh(tintGeo(new THREE.TorusGeometry(55, 6, 6, 24), 0x8a6a3a, 0xc89050, "noise"), m);
+    ring.rotation.x = 1.1;
+    const core = new THREE.Mesh(tintGeo(new THREE.CylinderGeometry(12, 12, 44, 10, 4), 0x7a5a30, 0xb07840, "band"), m);
+    g.add(ring, core);
+    for (let i = 0; i < 3; i++) {
+      const st = new THREE.Mesh(tintGeo(new THREE.CylinderGeometry(1.5, 2.5, 46, 5, 2), 0x6a5a40, 0x906838, "solid"), m);
+      const ang = (i / 3) * Math.PI * 2 + vr.range(-0.3, 0.3);
+      st.position.set(Math.cos(ang) * 28, 0, Math.sin(ang) * 28);
+      st.rotation.z = (i === 1 ? -0.7 : 0.35) * (i % 2 ? 1 : -1); // broken, snapped off-center
+      g.add(st);
+    }
+  });
+  mkVista(-60, 60, (g, m) => { // V3 ENEMY-CONTROLLED - fortress gate: 3 tapered monoliths w/ bright slit bands
+    for (let i = 0; i < 3; i++) {
+      const mo = new THREE.Mesh(tintGeo(new THREE.CylinderGeometry(10, 22, 120, 4, 6), 0x2a1a3a, 0xc0a0ff, "slit"), m);
+      mo.position.set((i - 1) * 55, 0, 0);
+      mo.rotation.y = Math.PI / 4;
+      g.add(mo);
+    }
+  });
+  mkVista(40, -15, (g, m) => { // V4 MOTHERSHIP TERRITORY - looming mothership wedge + glowing porthole band
+    const hull = new THREE.Mesh(tintGeo(new THREE.CylinderGeometry(2, 90, 260, 3, 2), 0x3a1512, 0x8a2a1a, "noise"), m);
+    hull.rotation.z = Math.PI / 2;
+    const band = new THREE.Mesh(tintGeo(new THREE.BoxGeometry(230, 6, 26), 0xff5a2a, 0xffb08a, "solid"), m);
+    band.position.y = 18;
+    g.add(hull, band);
+  });
+}const NEB_ZB = 120, NEB_ZA = 420;
 const nebs = [];
 {
   const nr = new RNG(777);
@@ -148,6 +249,7 @@ function atmoStep(dt, sec) {
     atmo.sector = s;
     atmo.fading = 1;
     atmoTarget(s);
+    for (let i = 0; i < vistas.length; i++) vistas[i].userData.opTarget = i === s ? VISTA_OP : 0; // I59 P2: crossfade the sector vista in
     const rr = new RNG(0x5e01000 + s);
     for (let i = 0; i < nebs.length; i++) {
       if (i % 2 === 1) { nebs[i].position.x = rr.range(-260, 260); nebs[i].position.y = rr.range(-140, 140); }
@@ -1154,8 +1256,9 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   god() { enemies.hp = 1e9; return enemies.hp; }, // I46 debug hook (debug-only): make the ship effectively invincible for smoke runs
   spawn(type) { const r = new RNG(4040); if (type === "aegis") return enemies.spawnAegis(field, new RNG(4040), 1); // I48: the escort pick needs the live field, not a fixed slot
     return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); },
-  get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()] }; }, // I54 debug probe (debug-only)
-  atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
+  get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()], nebSize: nebCv.width }; }, // I54 debug probe (debug-only) + I59 nebSize
+  get vista() { return { cur: atmo.sector, op: vistas.map(v => Number(v.userData.op.toFixed(3))), size: nebCv.width }; }, // I59 P2 debug probe (debug-only)
+  atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
   view() { toggleView(); return viewMode; }, // I55 debug hook (debug-only): chase <-> cockpit
   get menu() { return { screen: menu.screen, runAlive: menu.runAlive, over: menu.over, inTitle, view: settings.view, quality: settings.quality, dpr: Number(renderer.getPixelRatio().toFixed(2)) }; }, // I56 debug probe (debug-only): menu state + applied settings
   menuNew() { restart(); return menuGo("start-new"); }, // I56 debug hook (debug-only)
@@ -1491,6 +1594,16 @@ function frame() {
   for (const sp of nebs) { // I54 P3: slow drift; respawn ahead of the ship (beyond fog far, pop invisible)
     sp.position.z -= 1.5 * dt;
     if (sp.position.z < cz - NEB_ZB) sp.position.z = cz + NEB_ZA;
+  }
+  for (let vi = 0; vi < vistas.length; vi++) { // I59 P2: camera-anchored vistas - crossfade (ATMO_T) + slow idle spin
+    const vu = vistas[vi].userData;
+    vu.op += (vu.opTarget - vu.op) * (1 - Math.exp(-dt / ATMO_T));
+    if (vu.opTarget === 0 && vu.op < 0.005) vu.op = 0;
+    if (vu.op <= 0.01) { vistas[vi].visible = false; continue; }
+    vistas[vi].visible = true;
+    vu.mat.opacity = vu.op;
+    vistas[vi].position.set(vu.ox, vu.oy, cz + VISTA_Z);
+    vistas[vi].rotation.y += vu.spin * dt;
   }
   atmoStep(dt, sectorOf(CONFIG.encounters, Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs))); // I54 P6: sector atmosphere, every frame (matches the old wrap's placement)
   if (flashOp > 0) {
