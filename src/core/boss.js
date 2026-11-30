@@ -26,6 +26,19 @@ import { CONFIG } from "./config.js";
 
 const BOSS_ID = 10000000; // id namespace above the enemies' (1e6)
 
+// I57: pure variant cfg merge. v == null/undefined -> the BASE object itself
+// (identity: the 1-entry / variant-0 path stays bit-identical to I17).
+// Otherwise a copy of base with the variant's name/hp/radius/palette overrides.
+export function variantCfg(base, v) {
+  if (!v) return base;
+  const c = Object.assign({}, base);
+  if (v.name !== undefined) c.name = v.name;
+  if (v.hp !== undefined) c.hp = v.hp;
+  if (v.radius !== undefined) c.radius = v.radius;
+  if (v.palette !== undefined) c.palette = v.palette;
+  return c;
+}
+
 export class Warden {
   constructor(x, y, z, cfg = CONFIG.boss) {
     const c = cfg;
@@ -39,6 +52,8 @@ export class Warden {
     this.radius = c.radius;
     this.hp = c.hp;
     this.maxHp = c.hp;
+    this.name = c.name || "WARDEN"; // I57: variant display name (base = "WARDEN")
+    this.palette = c.palette || null; // I57: variant tint; render swaps the 3 boss mats
     this.rot = 0; this.spin = 0; this.variant = 0;
     this.dead = false;
     this.frag = false;
@@ -178,15 +193,28 @@ export class Warden {
 }
 
 export class WardenRun {
-  constructor(seed, cfg = CONFIG.boss) {
+  constructor(seed, cfg = CONFIG.boss, queue = null) {
     this.cfg = cfg;
+    // I57: per-run boss queue. Default (queue omitted/empty) = the I17
+    // single-boss behavior at cfg.atZ, variant 0 - bit-identical.
+    this.queue = queue && queue.length ? queue : [{ atZ: cfg.atZ, variant: 0 }];
     this.reset(seed);
   }
   reset(seed = 1) {
     this.seed = seed >>> 0;
     this.status = "none"; // none -> ahead -> active -> clear
     this.warden = null;
+    this.i = 0;           // I57: index of the next queue entry
+    this.killed = 0;      // I57: bosses destroyed this run
+    this.lastName = null; // I57: display name of the last spawned variant
     return this;
+  }
+  // I57: display name of the next queued boss (banner "<NAME> AHEAD").
+  get pendingName() {
+    const q = this.queue[this.i];
+    if (!q) return null;
+    const v = this.cfg.variants ? this.cfg.variants[q.variant] : null;
+    return v && v.name ? v.name : "WARDEN";
   }
   /**
    * Advance the boss lifecycle.
@@ -198,15 +226,31 @@ export class WardenRun {
    */
   step(dt, ship, field, fire) {
     const c = this.cfg;
-    if (this.status === "none" && ship.z >= c.atZ - c.aheadZ) this.status = "ahead";
-    if (this.status === "ahead" && ship.z >= c.atZ - c.enterZ) {
-      this.warden = new Warden(0, 0, c.atZ + 20, c);
-      field.items.push(this.warden);
-      this.status = "active";
+    if (this.status === "none") {
+      const q = this.queue[this.i];
+      if (q && ship.z >= q.atZ - c.aheadZ) this.status = "ahead";
+    }
+    if (this.status === "ahead") {
+      const q = this.queue[this.i];
+      if (q && ship.z >= q.atZ - c.enterZ) {
+        const v = c.variants ? c.variants[q.variant] : null;
+        this.warden = new Warden(0, 0, q.atZ + 20, variantCfg(c, v));
+        this.warden.paletteIdx = q.variant; // I57: render swaps to this tint
+        this.lastName = this.warden.name;
+        field.items.push(this.warden);
+        this.status = "active";
+        this.i++;
+      }
     }
     if (this.status === "active" && this.warden) {
-      if (this.warden.dead) this.status = "clear";
-      else this.warden.step(dt, ship, fire);
+      if (this.warden.dead) {
+        this.status = "clear";
+        this.killed = this.i;
+        this.warden = null; // I57: free it; the field culls the item on its own step
+        if (this.i < this.queue.length) this.status = "none";
+      } else {
+        this.warden.step(dt, ship, fire);
+      }
     }
     return this.status;
   }

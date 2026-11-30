@@ -197,3 +197,86 @@ test("settingsToRaw round-trips through parseSettings", () => {
   assert.equal(back.view, "cockpit");
   assert.equal(back.quality, "med");
 });
+
+
+// ---------- I57: campaign level-clear + victory screens ----------
+
+test("I57 play --level-clear--> levelclear (run alive, not over)", () => {
+  const s = menuEvent({ screen: "play", runAlive: true, over: false }, "level-clear");
+  assert.equal(s.screen, "levelclear");
+  assert.equal(s.runAlive, true);
+  assert.equal(s.over, false);
+});
+
+test("I57 levelclear --next-level--> play (run alive)", () => {
+  const s = menuEvent({ screen: "levelclear", runAlive: true, over: false }, "next-level");
+  assert.equal(s.screen, "play");
+  assert.equal(s.runAlive, true);
+  assert.equal(s.over, false);
+});
+
+test("I57 play --victory--> victory (run alive, not over)", () => {
+  const s = menuEvent({ screen: "play", runAlive: true, over: false }, "victory");
+  assert.equal(s.screen, "victory");
+  assert.equal(s.runAlive, true);
+  assert.equal(s.over, false);
+});
+
+test("I57 victory --to-title--> title (run NOT alive)", () => {
+  const s = menuEvent({ screen: "victory", runAlive: true, over: false }, "to-title");
+  assert.equal(s.screen, "title");
+  assert.equal(s.runAlive, false);
+  assert.equal(s.over, false);
+});
+
+test("I57 victory --restart--> play (fresh run alive)", () => {
+  const s = menuEvent({ screen: "victory", runAlive: true, over: false }, "restart");
+  assert.equal(s.screen, "play");
+  assert.equal(s.runAlive, true);
+  assert.equal(s.over, false);
+});
+
+test("I57 illegal: title + level-clear is a no-op (same reference)", () => {
+  const st = createMenuState();
+  assert.equal(menuEvent(st, "level-clear"), st);
+});
+
+test("I57 illegal: play + next-level is a no-op (same reference)", () => {
+  const st = { screen: "play", runAlive: true, over: false };
+  assert.equal(menuEvent(st, "next-level"), st);
+});
+
+test("I57 illegal: levelclear + pause is a no-op (same reference)", () => {
+  const st = { screen: "levelclear", runAlive: true, over: false };
+  assert.equal(menuEvent(st, "pause"), st);
+});
+
+test("I57 illegal: levelclear + retry is a no-op (same reference)", () => {
+  const st = { screen: "levelclear", runAlive: true, over: false };
+  assert.equal(menuEvent(st, "retry"), st);
+});
+
+test("I57 illegal: levelclear + level-clear is a no-op (same reference)", () => {
+  const st = { screen: "levelclear", runAlive: true, over: false };
+  assert.equal(menuEvent(st, "level-clear"), st);
+});
+
+test("I57 illegal: victory + pause is a no-op (same reference)", () => {
+  const st = { screen: "victory", runAlive: true, over: false };
+  assert.equal(menuEvent(st, "pause"), st);
+});
+
+test("I57 illegal: victory + level-clear is a no-op (same reference)", () => {
+  const st = { screen: "victory", runAlive: true, over: false };
+  assert.equal(menuEvent(st, "level-clear"), st);
+});
+
+test("I57 illegal: victory + resume is a no-op (same reference)", () => {
+  const st = { screen: "victory", runAlive: true, over: false };
+  assert.equal(menuEvent(st, "resume"), st);
+});
+
+test("I57 canContinue unchanged: false on levelclear/victory", () => {
+  assert.equal(canContinue({ screen: "levelclear", runAlive: true, over: false }), false);
+  assert.equal(canContinue({ screen: "victory", runAlive: true, over: false }), false);
+});

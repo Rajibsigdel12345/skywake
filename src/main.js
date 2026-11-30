@@ -17,8 +17,9 @@ import { Combat } from "./core/combat.js";
 import { Targeting } from "./core/targeting.js";
 import { EnemySystem } from "./core/enemies.js";
 import { WardenRun } from "./core/boss.js"; // I17
-import { runSummary } from "./core/runStats.js"; // I18
+import { runSummary, fmtTime } from "./core/runStats.js"; // I18+I57
 import { windowInfo, sectorOf } from "./core/encounters.js"; // I54: atmo sector index
+import { levelTable, levelAt, bossQueue } from "./core/levels.js"; // I57: campaign level table
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
 import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
 import { RNG } from "./core/rng.js";
@@ -730,7 +731,7 @@ const combat = new Combat();
 const targeting = new Targeting();
 const enemies = new EnemySystem();
 field.enemies = enemies; // I24: splitter death hook (weapon-kill releases children)
-const warden = new WardenRun(SEED); // I17: the Warden mini-boss
+const warden = new WardenRun(SEED, CONFIG.boss, bossQueue()); // I17+I57: the 5-boss campaign queue (level = sector)
 const Q = new URLSearchParams(location.search);
 const AUTOFIRE = Q.get("autofire") === "1";
 const DEBUG = Q.get("debug") === "1";
@@ -916,6 +917,31 @@ goOv.appendChild(goTitle);
 goOv.appendChild(goStats);
 goOv.appendChild(makeMenuBtn("RETRY", () => { restart(); menuGo("retry"); }));
 goOv.appendChild(makeMenuBtn("TITLE", () => menuGo("to-title")));
+const clearOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.6);"); // I57: LEVEL CLEAR interlude
+const clearTitle = document.createElement("div");
+clearTitle.style.cssText = "font:700 30px Consolas,monospace;color:#8fd0ff;letter-spacing:.15em;text-shadow:0 1px 4px rgba(0,0,0,.8);";
+clearTitle.textContent = "LEVEL 1 CLEAR";
+const clearSub = document.createElement("div");
+clearSub.style.cssText = "margin-top:8px;font:600 14px Consolas,monospace;color:#cfe0ff;letter-spacing:.3em;";
+clearSub.textContent = "";
+const clearStats = document.createElement("div");
+clearStats.style.cssText = "margin-top:16px;font:600 15px/1.8 Consolas,monospace;color:#cfe0ff;text-align:center;letter-spacing:.08em;white-space:pre-line;";
+clearOv.appendChild(clearTitle);
+clearOv.appendChild(clearSub);
+clearOv.appendChild(clearStats);
+clearOv.appendChild(makeMenuBtn("CONTINUE", () => menuGo("next-level")));
+const victOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.72);"); // I57: CAMPAIGN COMPLETE
+const victTitle = document.createElement("div");
+victTitle.style.cssText = "font:700 32px Consolas,monospace;color:#ffe08a;letter-spacing:.12em;text-shadow:0 1px 4px rgba(0,0,0,.8);";
+victTitle.textContent = "CAMPAIGN COMPLETE";
+const victStats = document.createElement("div");
+victStats.style.cssText = "margin-top:16px;font:600 15px/1.8 Consolas,monospace;color:#cfe0ff;text-align:center;letter-spacing:.08em;white-space:pre-line;";
+victOv.appendChild(victTitle);
+victOv.appendChild(victStats);
+victOv.appendChild(makeMenuBtn("NEW GAME", () => { restart(); menuGo("restart"); }));
+victOv.appendChild(makeMenuBtn("TITLE", () => menuGo("to-title")));
+const toastEl = document.createElement("div");
+toastEl.style.cssText = "position:fixed;top:18%;left:0;right:0;z-index:10;display:none;pointer-events:none;text-align:center;font:700 22px Consolas,monospace;color:#cfe0ff;letter-spacing:.3em;text-shadow:0 1px 4px rgba(0,0,0,.9);";
 // ---------- I51: touch controls (mobile) + visual-viewport sizing ----------
 if (TOUCH_UI) {
   document.body.classList.add("touch-ui");
@@ -969,6 +995,12 @@ let flashOp = 0;
 let hudWin = -1;
 // I18: run stats + end-of-run score summary state
 let runTime = 0, bossKilled = false, wardenDownT = 0, goShown = false;
+const LEVELS = levelTable(); // I57
+let curLevel = -1, levelBase = { score: 0, kills: 0, time: 0 }; // I57: stats base = start of current level
+const bossDown = LEVELS.map(() => false); // I57: per-level boss-destroyed flags
+let pendingClear = -1, pendingVictory = false; // I57: interlude queued; fires when wardenDownT <= 0
+let toastT = 0, toastText = ""; // I57: level intro toast (render-only)
+let bossPaletteIdx = -1; // I57: last applied variant tint
 let bestScore = 0;
 try { bestScore = Number(localStorage.getItem("voidrunner-flight.best")) || 0; } catch (e) { bestScore = 0; }
 // I38: view modes - chase (default) <-> cockpit (first-person, KeyV).
@@ -1045,20 +1077,23 @@ function syncSettingsUI() {
 function applyMenu() {
   const s = menu.screen;
   inTitle = (s === "title" || s === "settings");
+  const menuHidden = inTitle || s === "levelclear" || s === "victory"; // I57: interludes hide the play HUD like the title
   titleEl.style.display = s === "title" ? "flex" : "none";
   settingsEl.style.display = s === "settings" ? "flex" : "none";
   pauseOv.style.display = s === "pause" ? "flex" : "none";
   goOv.style.display = s === "gameover" ? "flex" : "none";
+  clearOv.style.display = s === "levelclear" ? "flex" : "none"; // I57
+  victOv.style.display = s === "victory" ? "flex" : "none"; // I57
   const contOn = canContinue(menu);
   contBtn.style.opacity = contOn ? "1" : ".38";
   contBtn.style.pointerEvents = contOn ? "auto" : "none";
   titleBest.textContent = bestScore > 0 ? "BEST " + bestScore : "";
-  const hudShow = inTitle ? "none" : "block";
+  const hudShow = menuHidden ? "none" : "block"; // I57
   hudTL.style.display = hudShow;
   hudTR.style.display = hudShow;
   hint.style.display = hudShow;
-  crosshair.style.display = (!inTitle && viewMode === "cockpit") ? "block" : "none";
-  if (inTitle) {
+  crosshair.style.display = (!menuHidden && viewMode === "cockpit") ? "block" : "none"; // I57
+  if (menuHidden) { // I57: hide reticle/pips on ALL menu screens
     if (reticleEl.style.display !== "none") reticleEl.style.display = "none";
     reticleState.on = false;
     for (const p of pipEls) if (p.style.display !== "none") p.style.display = "none";
@@ -1081,7 +1116,7 @@ applyMenu(); // I56: boot - show the title, freeze the sim behind it
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (e.code === "Escape") { togglePause(); return; } // I51: shared toggle
-  if (e.code === "KeyR") { const ms = menu.screen; if (ms === "play" || ms === "pause") { restart(); menuGo("restart"); } else if (ms === "gameover") { restart(); menuGo("retry"); } else if (ms === "title" && menu.runAlive) { restart(); menuGo("start-new"); } return; } // I56: R acts on a live run / gameover / titled run only
+  if (e.code === "KeyR") { const ms = menu.screen; if (ms === "play" || ms === "pause") { restart(); menuGo("restart"); } else if (ms === "gameover") { restart(); menuGo("retry"); } else if (ms === "victory") { restart(); menuGo("restart"); } else if (ms === "title" && menu.runAlive) { restart(); menuGo("start-new"); } return; } // I56+I57: R acts on a live run / gameover / victory / titled run only
   if (e.code === "KeyV") { toggleView(); return; } // I38: chase <-> cockpit
   if (e.code === "Space") e.preventDefault();
   keys.add(e.code);
@@ -1128,6 +1163,12 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   menuQuit() { return menuGo("quit-title"); },
   menuRetry() { restart(); return menuGo("retry"); },
   menuToTitle() { return menuGo("to-title"); },
+  menuNext() { return menuGo("next-level"); }, // I57 debug hook
+  ff(steps) { let n = 0; for (let i = 0; i < steps; i++) { if (menu.screen !== "play" || paused || enemies.over) break; simStep(0.1); n++; } return n; }, // I57: real sim substeps (dt 0.1)
+  renderFrame() { frame(); return true; }, // I57 smoke: deterministic render tick (labels are set in the render pass)
+  bossKill() { const b = warden.warden; if (!b || b.dead) return false; b.hp = 0; b.dead = true; onBossDestroyed({ x: b.x, y: b.y, z: b.z }); return true; }, // I57 debug hook
+  get level() { const lv = levelAt(flight.z); return { idx: lv.idx, z: Math.round(flight.z), status: warden.status, killed: warden.killed, down: Number(wardenDownT.toFixed(2)), pendingClear, pendingVictory }; }, // I57 probe
+  get toast() { return { t: Number(toastT.toFixed(2)), text: toastText }; }, // I57 probe
   setView(v) { settings.view = v; saveSettings(); applyView(v); syncSettingsUI(); return viewMode; }, // I56 debug hook (debug-only)
   setQuality(q) { settings.quality = q; saveSettings(); applyQuality(); syncSettingsUI(); return settings.quality; },
   forceOver() { enemies.hp = 0; enemies.over = true; return true; },
@@ -1153,43 +1194,85 @@ function restart() {
   paused = false;
   pauseOv.style.display = "none";
   goOv.style.display = "none";
+  curLevel = -1; levelBase = { score: 0, kills: 0, time: 0 }; for (let i = 0; i < bossDown.length; i++) bossDown[i] = false; // I57
+  pendingClear = -1; pendingVictory = false; toastT = 0; toastText = ""; bossPaletteIdx = -1; // I57
+  clearOv.style.display = "none"; victOv.style.display = "none"; toastEl.style.display = "none"; // I57
+}
+
+function onBossDestroyed(d) { // I17+I57: kill ring + down beat + queue the interlude (DOM pre-filled NOW - at death the ship is ~30u short of the level boundary, so levelBase still holds this level's start stats)
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spawnSpark(d.x + Math.cos(a) * 2.5, d.y + Math.sin(a) * 2.5, d.z); } // I17 kill ring
+  bossKilled = true;
+  wardenDownT = 1.8; // I18 down beat
+  const li = warden.i - 1; // I57: the boss that just died (warden.i already points past it)
+  if (li < 0 || li >= LEVELS.length) return;
+  bossDown[li] = true;
+  if (li < LEVELS.length - 1) {
+    const L = LEVELS[li];
+    clearTitle.textContent = "LEVEL " + (li + 1) + " CLEAR";
+    clearSub.textContent = L.name.toUpperCase();
+    clearStats.textContent = "TIME " + fmtTime(runTime - levelBase.time) + "\nKILLS " + (combat.kills - levelBase.kills) + "\nSCORE +" + (combat.score - levelBase.score);
+    pendingClear = li;
+  } else {
+    const sum = runSummary({ z: flight.z, score: combat.score, kills: combat.kills, time: runTime, bossKilled: true, best: bestScore, seed: field.seed, enc: field.enc });
+    commitBest(sum);
+    victStats.textContent = "SCORE " + sum.score + (sum.newBest ? "   * NEW BEST *" : "   BEST " + sum.best) +
+      "\nDISTANCE " + sum.distance + "   TIME " + sum.time +
+      "\nKILLS " + sum.kills + "   WARDENS " + (li + 1) + " / " + LEVELS.length;
+    pendingVictory = true;
+  }
+}
+function commitBest(sum) { // I57: best-score commit (victory + game-over share it)
+  if (sum.newBest) { bestScore = sum.best; try { localStorage.setItem("voidrunner-flight.best", String(bestScore)); } catch (e) {} }
 }
 
 // ---------- loop ----------
 const NEG_X = new THREE.Vector3(-1, 0, 0); // comet model head axis
 const tmpDir = new THREE.Vector3();
 let last = performance.now() / 1000;
+function simStep(dt) { // I57: the sim body (frame() calls it once per play frame; __vr.ff drives real 0.1s substeps)
+  runTime += dt; // I18: run clock (frozen while paused or over)
+  flight.step(dt, {
+    left: keys.has("KeyA") || keys.has("ArrowLeft") || touch.left,
+    right: keys.has("KeyD") || keys.has("ArrowRight") || touch.right,
+    up: keys.has("KeyW") || keys.has("ArrowUp") || touch.up,
+    down: keys.has("KeyS") || keys.has("ArrowDown") || touch.down,
+    boost: keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.boost,
+    viewRoll: viewMode === "cockpit" ? -rig.roll : 0, // I39: view-relative steering (F3 applies R_worldz(-viewRoll) to the input; the fixed premultiply camera rotates the screen axes by +bank, so viewRoll = -bank)
+  });
+  const hits = field.step(dt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
+  if (hits.length) flashOp = 1;
+  for (const h of hits) if (h.kind === "enemy") { enemies.ramDamage(); break; } // I14: hostile contact costs 1 hp (one per frame); asteroid rams stay free
+  const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius };
+  const tg = targeting.step(dt, combatShip, field, { lock: lockHeld || touch.lock });
+  const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: tg.aim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
+  if (ev.shots > 0) spawnMuzzle();
+  for (const d of ev.destroyed) {
+    spawnSpark(d.x, d.y, d.z, d.golden ? 0xffe08a : undefined); // I22
+    if (d.kind === "boss") onBossDestroyed(d); // I17+I57: kill ring + down beat + interlude
+  }
+  const eEv = enemies.step(dt, combatShip, field);
+  if (eEv.hits > 0) flashOp = 1;
+  warden.step(dt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17
+  rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank });
+  const lv = levelAt(flight.z).idx; // I57: level crossing (continuous flight; the boundary is a marker, not a wall)
+  if (lv !== curLevel) {
+    if (curLevel >= 0) levelBase = { score: combat.score, kills: combat.kills, time: runTime };
+    if (lv > curLevel && curLevel >= 0) { toastText = "LEVEL " + (lv + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; }
+    curLevel = lv;
+  }
+  wardenDownT = Math.max(0, wardenDownT - dt); // I18: down-beat decay (in the sim so __vr.ff substeps drive it)
+  if (pendingClear >= 0 && wardenDownT <= 0) { pendingClear = -1; menuGo("level-clear"); } // I57: LEVEL CLEAR interlude (DOM pre-filled at boss death)
+  else if (pendingVictory && wardenDownT <= 0) { pendingVictory = false; menuGo("victory"); } // I57: CAMPAIGN COMPLETE
+  return tg;
+}
 function frame() {
   requestAnimationFrame(frame);
   const now = performance.now() / 1000;
   const dt = Math.min(now - last, 1 / 30);
   last = now;
   let tg = null;
-  if (!paused && !enemies.over && !inTitle) {
-    runTime += dt; // I18: run clock (frozen while paused or over)
-    flight.step(dt, {
-      left: keys.has("KeyA") || keys.has("ArrowLeft") || touch.left,
-      right: keys.has("KeyD") || keys.has("ArrowRight") || touch.right,
-      up: keys.has("KeyW") || keys.has("ArrowUp") || touch.up,
-      down: keys.has("KeyS") || keys.has("ArrowDown") || touch.down,
-      boost: keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.boost,
-      viewRoll: viewMode === "cockpit" ? -rig.roll : 0, // I39: view-relative steering (F3 applies R_worldz(-viewRoll) to the input; the fixed premultiply camera rotates the screen axes by +bank, so viewRoll = -bank)
-    });
-    const hits = field.step(dt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
-    if (hits.length) flashOp = 1;
-    for (const h of hits) if (h.kind === "enemy") { enemies.ramDamage(); break; } // I14: hostile contact costs 1 hp (one per frame); asteroid rams stay free
-    const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius };
-    tg = targeting.step(dt, combatShip, field, { lock: lockHeld || touch.lock });
-    const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: tg.aim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
-    if (ev.shots > 0) spawnMuzzle();
-    for (const d of ev.destroyed) {
-      spawnSpark(d.x, d.y, d.z, d.golden ? 0xffe08a : undefined); // I22
-      if (d.kind === "boss") { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spawnSpark(d.x + Math.cos(a) * 2.5, d.y + Math.sin(a) * 2.5, d.z); } bossKilled = true; wardenDownT = 1.8; } // I17 kill ring + I18 down beat
-    }
-    const eEv = enemies.step(dt, combatShip, field);
-    if (eEv.hits > 0) flashOp = 1;
-    warden.step(dt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17
-    rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank });
+  if (menu.screen === "play" && !paused && !enemies.over) { // I57: the sim steps ONLY on the play screen (levelclear/victory freeze it; title/settings were already frozen via inTitle)
+    tg = simStep(dt);
   }
   // render side
   camera.position.set(rig.x, rig.y, rig.z);
@@ -1309,6 +1392,7 @@ function frame() {
   {
     const b = warden.warden;
     if (b && !b.dead) {
+      if (b.palette && b.paletteIdx !== bossPaletteIdx) { bossHullMat.color.set(b.palette.hull); bossCrownMat.color.set(b.palette.crown); bossCoreMat.emissive.set(b.palette.core); bossPaletteIdx = b.paletteIdx; } // I57: variant tint (0 assets, 0 draw calls)
       bossMesh.visible = true;
       bossMesh.position.set(b.x, b.y, b.z);
       bossMesh.rotation.y += dt * 0.3;
@@ -1407,31 +1491,40 @@ function frame() {
     flashEl.style.opacity = String(flashOp);
     flashOp = Math.max(0, flashOp - dt * 1.6);
   }
+  if (toastT > 0 && menu.screen === "play") { // I57: level intro toast (render-only decay)
+    toastEl.style.display = "block";
+    toastEl.style.opacity = String(Math.min(1, toastT / 0.5));
+    toastEl.textContent = toastText;
+    toastT = Math.max(0, toastT - dt);
+  } else if (toastEl.style.display !== "none") toastEl.style.display = "none";
   if (enemies.over && !goShown) { // I18: end-of-run score summary (once per run; sim halts on over so values are frozen)
     goShown = true;
     const sum = runSummary({ z: flight.z, score: combat.score, kills: combat.kills, time: runTime, bossKilled, best: bestScore, seed: field.seed, enc: field.enc });
-    if (sum.newBest) { bestScore = sum.best; try { localStorage.setItem("voidrunner-flight.best", String(bestScore)); } catch (e) {} }
+    commitBest(sum); // I57: shared best-score commit
+    const goLv = levelAt(flight.z).idx; // I57: the level the run ended on
+    const gv = CONFIG.boss.variants ? CONFIG.boss.variants[goLv] : null;
+    const gName = gv && gv.name ? gv.name : "WARDEN";
     goStats.textContent = "SCORE " + sum.score + (sum.newBest ? "   * NEW BEST *" : "   BEST " + sum.best) +
-      "\nDISTANCE " + sum.distance + "   SECTOR S" + sum.sector + " " + sum.sectorName.toUpperCase() +
+      "\nDISTANCE " + sum.distance + "   LEVEL " + (goLv + 1) + " " + LEVELS[goLv].name.toUpperCase() +
       "\nTIME " + sum.time + "   KILLS " + sum.kills +
-      "\n" + (sum.bossKilled ? "WARDEN DESTROYED" : "WARDEN INTACT");
+      "\n" + (bossDown[goLv] ? gName + " DESTROYED" : gName + " INTACT");
+    pendingClear = -1; pendingVictory = false; // I57: death supersedes any queued interlude
     menuGo("over"); // I56: menu -> gameover (RETRY / TITLE button stack)
   }
-  if (!paused) wardenDownT = Math.max(0, wardenDownT - dt); // I18: down-beat decay
   hudTL1.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
-  { // I17: Warden banner (ahead -> phase + hp bar -> I18 WARDEN DESTROYED beat -> hidden); hidden on the title menu (I56)
-    if (inTitle) bossBanner.style.display = "none";
+  { // I17+I57: Warden banner (ahead -> phase + hp bar -> DESTROYED beat -> hidden); hidden on ALL non-play screens (was title-only, I56)
+    if (menu.screen !== "play") bossBanner.style.display = "none";
     else {
       const b = warden.warden;
       if (wardenDownT > 0) {
         bossBanner.style.display = "block";
         bossHpBar.style.display = "none";
-        bossLabel.textContent = "WARDEN DESTROYED";
+        bossLabel.textContent = (warden.lastName || "WARDEN") + " DESTROYED"; // I57: variant name
       } else if (warden.status === "ahead" || (warden.status === "active" && b && !b.dead)) {
         bossBanner.style.display = "block";
         bossHpBar.style.display = "block";
-        if (!b) { bossLabel.textContent = "WARDEN AHEAD"; bossHpFill.style.width = "100%"; }
-        else { bossLabel.textContent = "WARDEN  PHASE " + b.phase; bossHpFill.style.width = (100 * b.hp / b.maxHp).toFixed(1) + "%"; }
+        if (!b) { bossLabel.textContent = (warden.pendingName || "WARDEN") + " AHEAD"; bossHpFill.style.width = "100%"; }
+        else { bossLabel.textContent = (b.name || "WARDEN") + "  PHASE " + b.phase; bossHpFill.style.width = (100 * b.hp / b.maxHp).toFixed(1) + "%"; }
       } else bossBanner.style.display = "none";
     }
   }
@@ -1439,7 +1532,7 @@ function frame() {
   if (wNow !== hudWin) {
     hudWin = wNow;
     const wi = windowInfo(field.seed, field.enc, wNow);
-    hudTL2.textContent = "S" + (wi.sector + 1) + " " + wi.sectorName.toUpperCase() + " \u00B7 " + wi.type.toUpperCase();
+    hudTL2.textContent = "LV" + (wi.sector + 1) + " " + wi.sectorName.toUpperCase() + " \u00B7 " + wi.type.toUpperCase(); // I57: LV line (sector name + window type)
   }
   let boost = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
   if (tg && tg.locked) boost = "LOCK   " + boost;

@@ -162,6 +162,17 @@ export const CONFIG = Object.freeze({
     sweep: { tele: 1.0, x: 11, every: [7.0, 6.0, 5.0], time: [3.0, 2.4, 2.0] }, // corridor half-cross (inside halfW 14)
     ring: { every: 6.0, count: 8, from: 3, speed: 26, back: 18 }, // phase 3+: even x-y plane bolts, -z component toward the ship
     boltSpeed: 34,    // barrage bolt speed (the I14 drone speed: proven dodgeable)
+    // I57: per-level Warden ladder (level = sector; one variant boss per level end).
+    // Stat ladder FROZEN; re-tune only WITH MEASUREMENT in a later lever round.
+    // variant 0 == base values (bit-identity with the I17 Warden); palette =
+    // the 3 shared boss material tints (hull/crown/core) swapped at spawn.
+    variants: [
+      { name: "SENTINEL WARDEN",   hp: 60,  radius: 3.0, palette: { hull: 0x51486b, crown: 0x3a3352, core: 0xff8c3a } }, // L1 == base (bit-identity)
+      { name: "GRAVEMINDER",       hp: 72,  radius: 3.2, palette: { hull: 0x3a5a6b, crown: 0x2a4052, core: 0x4ad8ff } }, // L2 (teal, Comet Graveyard)
+      { name: "DUSTWRIGHT",        hp: 85,  radius: 3.4, palette: { hull: 0x6b5540, crown: 0x4a3a2a, core: 0xffb04a } }, // L3 (amber, Abandoned Frontier)
+      { name: "DOMINION WARDEN",   hp: 100, radius: 3.6, palette: { hull: 0x5a3a6b, crown: 0x3a2552, core: 0xc44aff } }, // L4 (violet, Enemy-Controlled)
+      { name: "MOTHERSHIP WARDEN", hp: 120, radius: 3.8, palette: { hull: 0x6b3a3a, crown: 0x4a2525, core: 0xff4a2a } }, // L5 (red, Mothership)
+    ],
   },
   // I10: test enemies (doc 6: Mine Drone / Stinger adapted for forward flight)
   enemies: {

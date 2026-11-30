@@ -2,7 +2,7 @@
 // Pure: no three.js, no DOM. The menu only gates the sim; once a run starts
 // the gameplay code paths are bit-identical (the menu never touches the sim).
 //
-// screens: title | play | pause | settings | gameover
+// screens: title | play | pause | settings | gameover | levelclear | victory  // I57: + campaign interludes
 //   - title:    on boot; sim FROZEN. NEW GAME / CONTINUE (if a run is alive) /
 //               SETTINGS.
 //   - play:     the run is live; sim runs. pause / restart / over.
@@ -30,6 +30,15 @@ export function menuEvent(st, ev) {
       if (ev === "pause") return { screen: "pause", runAlive: true, over: false };
       if (ev === "restart") return { screen: "play", runAlive: true, over: false };
       if (ev === "over") return { screen: "gameover", runAlive: false, over: true };
+      if (ev === "level-clear") return { screen: "levelclear", runAlive: true, over: false }; // I57
+      if (ev === "victory") return { screen: "victory", runAlive: true, over: false }; // I57
+      break;
+    case "levelclear":
+      if (ev === "next-level") return { screen: "play", runAlive: true, over: false }; // I57
+      break;
+    case "victory":
+      if (ev === "to-title") return { screen: "title", runAlive: false, over: false }; // I57
+      if (ev === "restart") return { screen: "play", runAlive: true, over: false }; // I57
       break;
     case "pause":
       if (ev === "resume") return { screen: "play", runAlive: st.runAlive, over: false };
