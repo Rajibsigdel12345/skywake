@@ -50,6 +50,7 @@ new THREE.TextureLoader().load(
   undefined,
   () => { /* keep the color background */ }
 );
+scene.backgroundRotation.set(0, 2.0, 0); // I97: skybox yaw 2.0 (sweep97: band sweeps diagonal through forward view; 0=none, 1.5=band right, 2.5=flat, pi=red); debug skyRotSet for A/B
 
 // ---------- lights ----------
 const dir = new THREE.DirectionalLight(0xbfd4ff, 1.4);
@@ -60,6 +61,7 @@ scene.add(amb);
 
 // ---------- atmosphere (I54, render-only): fog + 3-layer starfield + nebulae + dust ----------
 scene.fog = new THREE.Fog(0x04060f, 58, 300); // I69 P3: deeper fog keeps the 40-100 u mid-field readable (depth cue on geometry only; sky layers set fog:false)
+const _starSprite = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.4, "rgba(255,255,255,0.9)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(); // I97: soft round point sprite - the photo skybox (I96) reads cleaner than square gl points
 function starLayer(n, span, behind, halfX, halfY, size, opacity, base, seed) {
   const pos = new Float32Array(n * 3);
   const col = new Float32Array(n * 3);
@@ -80,15 +82,15 @@ function starLayer(n, span, behind, halfX, halfY, size, opacity, base, seed) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const mat = new THREE.PointsMaterial({ size, transparent: true, opacity, vertexColors: true, color: base, depthWrite: false, fog: false, sizeAttenuation: true });
+  const mat = new THREE.PointsMaterial({ size, transparent: true, opacity, vertexColors: true, color: base, depthWrite: false, fog: false, sizeAttenuation: true, map: _starSprite }); // I97: round sprite
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
   scene.add(pts);
   return { pos, geo, mat, pts, span, behind, n };
 }
-const STAR_FAR = starLayer(650, 700, 250, 340, 300, 0.45, 0.5, 0x8fa8d8, 777001); // P1: far layer, z -250..450
-const STAR_MID = starLayer(900, 600, 250, 300, 250, 0.7, 0.85, 0xcfe0ff, 1234567); // P1: old 900-pt layout + seed (positions identical to pre-I54)
-const STAR_NEAR = starLayer(280, 300, 60, 60, 60, 1.15, 0.95, 0xffffff, 777002); // P1: near layer, z -60..240
+const STAR_FAR = starLayer(650, 700, 250, 340, 300, 0.45, 0.3, 0x8fa8d8, 777001); // I97: photo skybox carries the base starfield // P1: far layer, z -250..450
+const STAR_MID = starLayer(900, 600, 250, 300, 250, 0.7, 0.55, 0xcfe0ff, 1234567); // I97: photo skybox carries the base starfield // P1: old 900-pt layout + seed (positions identical to pre-I54)
+const STAR_NEAR = starLayer(280, 300, 60, 60, 60, 1.15, 0.9, 0xffffff, 777002); // I97: photo skybox carries the base starfield // P1: near layer, z -60..240
 STAR_FAR.driftK = 0.5; STAR_MID.driftK = 1.0; STAR_NEAR.driftK = 1.5; // I72 P1: per-layer drift multipliers (near streams fastest)
 STAR_FAR.parK = 0.3; STAR_MID.parK = 0.8; STAR_NEAR.parK = 1.5; // I81: altitude parallax factors - the starfield shears against the ship's climb/dive (near moves most)
 const DUST_N = 240, DUST_X = 30, DUST_Y = 22, DUST_ZB = 20, DUST_ZA = 60; // P4: 60x44x80 box following the ship
@@ -103,7 +105,7 @@ const dustPos = new Float32Array(DUST_N * 3);
 }
 const dustGeo = new THREE.BufferGeometry();
 dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
-const dustMat = new THREE.PointsMaterial({ size: 0.3, color: 0x9db4ff, transparent: true, opacity: 0.28, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+const dustMat = new THREE.PointsMaterial({ size: 0.3, color: 0x9db4ff, transparent: true, opacity: 0.28, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, map: _starSprite }); // I97: round sprite
 const dust = new THREE.Points(dustGeo, dustMat);
 dust.frustumCulled = false;
 scene.add(dust);
@@ -1432,6 +1434,7 @@ window.addEventListener("keyup", (e) => { keys.delete(e.code); if (e.code === "K
 if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, // I70: boost-state probe (debug-only)
 get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.visible; }, get frameVisible() { return cockpitFrame.visible; }, get crosshairDisplay() { return crosshair.style.display; },
   get sky() { const b = scene.background; if (b && b.isTexture) return { tex: true, w: (b.image && b.image.width) || 0, h: (b.image && b.image.height) || 0, map: b.mapping }; if (b && b.isColor) return { color: b.getHexString() }; return "none"; }, // I96 skybox probe (debug-only)
+    get skyRot() { return scene.backgroundRotation ? { x: Number(scene.backgroundRotation.x.toFixed(3)), y: Number(scene.backgroundRotation.y.toFixed(3)), z: Number(scene.backgroundRotation.z.toFixed(3)) } : null; }, skyRotSet(x, y, z) { if (scene.backgroundRotation) scene.backgroundRotation.set(x || 0, y || 0, z || 0); return __vr.skyRot; }, // I97 skybox orientation probe/tuner (debug-only)
   get fieldTypes() { const m = {}; for (const o of field.items) if (o.kind === "enemy" && !o.dead) m[o.type] = (m[o.type] || 0) + 1; return m; }, // I40 smoke probe (debug-only)
   get phantoms() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "phantom" && !o.dead) a.push({ st: o.ph.st, cloaked: o.cloaked, fired: o.ph.fired }); return a; },
   get bulwarkTele() { let t = 0, n = 0; for (const o of field.items) if (o.kind === "enemy" && o.type === "bulwark" && !o.dead) { n++; if (o.bw.tele > t) t = o.bw.tele; } return { n, t: Number(t.toFixed(3)) }; },

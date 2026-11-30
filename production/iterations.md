@@ -1854,3 +1854,15 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
 - npm test 434/434 (render-only + debug probe, 0 core change). Build clean.
 - SMOKE96 PASS (S1-S3 + C1), console 0-0 no NaN: S2 __vr.sky = {tex:true, w:2048, h:1024, map:303} [equirect, not the fallback color]; S3 served asset 242,104 B sha256-16 5AF8A0F69223C2EE byte-matches local dist; C1 clean. (smoke96.cjs: ports 4211/9263, --disable-service-workers, rAF shim.)
 - Residual candidates: Poly Haven CC0 rock PBR on asteroids (budget-sensitive, KTX2 or ceiling bump), 2D Oga Space Kit HUD icons (cached at .evidence/I87/store/), Phase 6 device QA.
+
+## I97 - Starfield + skybox read rebalance: round point sprites + opacity cuts + skybox yaw 2.0 (2026-12-01)
+
+- Why: after the I96 photo skybox, the old 3-layer procedural starfield (square GL points, 650+900+280 at high opacity) double-cluttered the photo's own starfield, and the Milky-Way band + warm sun sat off-frame in the forward flight view (pre-patch title97/game97 screenshots). Render-only levers, 0 sim change.
+- P1 round sprite: _starSprite = 64x64 canvas radial-gradient CanvasTexture (main.js L64, white core -> transparent); map: _starSprite on the starLayer PointsMaterial (L85) AND dustMat (L108) - kills the square points.
+- P2 opacity: STAR_FAR 0.5->0.3, STAR_MID 0.85->0.55, STAR_NEAR 0.95->0.9 (L91-93); the photo skybox now carries the base starfield.
+- P3 skybox yaw: scene.backgroundRotation.set(0, 2.0, 0) (L53). sweep97 = 4 yaws {0, 1.0, 2.0, pi} + fine sweep {1.5, 2.0, 2.5}, 7 screenshots reviewed. Chose 2.0: galaxy band sweeps diagonal through the forward view center, ringed planet in the corner, rocks read clearly. 0 = no band, 1.5 = band biased right, 2.5 = flat/horizontal, pi = monochrome red sun corona.
+- P4 debug probe: __vr.skyRot getter + skyRotSet(x,y,z) (L1437, debug-only, 0 sim impact).
+- Budget: +665 B (sprite IIFE + opacity values + rotation line + probe). dist 8,073,685 -> 8,074,350 B / 98 files. Ceiling 8,300,000 B UNCHANGED, headroom 225,650 B.
+- npm test 434/434 (render-only, 0 core change). Build clean.
+- SMOKE97 PASS, console 0-0, no NaN: vis97 (4215/9267) sky {tex:true, w:2048, h:1024, map:303}, field 6; SMOKE97C (4221/9273, console-event collector) CONSOLE err=0 exc=0 nan=noNaN; sweep97 (4217/9269) + fine sweep (4219/9271) shots all reviewed.
+- Residual candidates: headless perf/device QA soak (frame-time p50/p95 + heap drift over 2-3 min gameplay; SwiftShader = pessimistic, drift/leak is the signal), Poly Haven CC0 rock PBR (budget-sensitive: 225 KB headroom, KTX2 or ceiling renegotiation), arena/zone variety.
