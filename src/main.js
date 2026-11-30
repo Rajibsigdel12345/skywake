@@ -20,6 +20,7 @@ import { WardenRun } from "./core/boss.js"; // I17
 import { runSummary } from "./core/runStats.js"; // I18
 import { windowInfo, sectorOf } from "./core/encounters.js"; // I54: atmo sector index
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
+import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
 
@@ -884,25 +885,37 @@ function updateAimReticle(tg) {
   reticleState.edge = rEdge;
 }
 
-const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
-pauseOv.textContent = "PAUSED - ESC TO RESUME";
-if (TOUCH_UI) pauseOv.textContent = "PAUSED - TAP TO RESUME";
-pauseOv.addEventListener("pointerdown", () => { if (TOUCH_UI && paused) { paused = false; pauseOv.style.display = "none"; } });
-function togglePause() { paused = !paused; pauseOv.style.display = paused ? "flex" : "none"; } // I51: shared by ESC + touch II button
-const goOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.7);font:700 34px Consolas,monospace;color:#ff5577;letter-spacing:.15em;text-shadow:0 2px 8px rgba(0,0,0,.9);");
+// I56: shared menu button (title / pause / game-over / settings stacks).
+const MENU_BTN = "display:block;width:230px;margin:10px auto;padding:10px 0;background:rgba(207,224,255,.08);border:1.5px solid rgba(207,224,255,.4);color:#cfe0ff;font:700 15px Consolas,monospace;letter-spacing:.18em;cursor:pointer;text-align:center;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;";
+function makeMenuBtn(label, onTap) {
+  const b = document.createElement("div");
+  b.style.cssText = MENU_BTN;
+  b.textContent = label;
+  b.addEventListener("pointerenter", () => { if (b.style.pointerEvents !== "none") b.style.background = "rgba(207,224,255,.2)"; });
+  b.addEventListener("pointerleave", () => { b.style.background = "rgba(207,224,255,.08)"; });
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); onTap(); });
+  return b;
+}
+const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.55);"); // I56: button-stack pause (was text + tap-to-resume)
+{
+  const pt = document.createElement("div");
+  pt.style.cssText = "font:700 30px Consolas,monospace;color:#cfe0ff;letter-spacing:.3em;margin-bottom:22px;text-shadow:0 1px 3px rgba(0,0,0,.8);";
+  pt.textContent = "PAUSED";
+  pauseOv.appendChild(pt);
+  pauseOv.appendChild(makeMenuBtn("RESUME", () => menuGo("resume")));
+  pauseOv.appendChild(makeMenuBtn("RESTART", () => { restart(); menuGo("restart"); }));
+  pauseOv.appendChild(makeMenuBtn("QUIT TO TITLE", () => menuGo("quit-title")));
+}
+const goOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.7);"); // I56: RUN OVER + button stack (was tap-to-restart)
 const goTitle = document.createElement("div");
 goTitle.style.cssText = "font:700 34px Consolas,monospace;color:#ff5577;letter-spacing:.15em;";
 goTitle.textContent = "RUN OVER";
 const goStats = document.createElement("div");
 goStats.style.cssText = "margin-top:16px;font:600 15px/1.8 Consolas,monospace;color:#cfe0ff;text-align:center;letter-spacing:.08em;white-space:pre-line;";
-const goHint = document.createElement("div");
-goHint.style.cssText = "margin-top:20px;font:600 14px Consolas,monospace;color:rgba(207,224,255,.7);letter-spacing:.25em;";
-goHint.textContent = "R TO RESTART";
-if (TOUCH_UI) goHint.textContent = "TAP TO RESTART";
-goOv.addEventListener("pointerdown", () => { if (TOUCH_UI) restart(); }); // I51: tap the RUN OVER overlay to restart
 goOv.appendChild(goTitle);
 goOv.appendChild(goStats);
-goOv.appendChild(goHint);
+goOv.appendChild(makeMenuBtn("RETRY", () => { restart(); menuGo("retry"); }));
+goOv.appendChild(makeMenuBtn("TITLE", () => menuGo("to-title")));
 // ---------- I51: touch controls (mobile) + visual-viewport sizing ----------
 if (TOUCH_UI) {
   document.body.classList.add("touch-ui");
@@ -960,8 +973,8 @@ let bestScore = 0;
 try { bestScore = Number(localStorage.getItem("voidrunner-flight.best")) || 0; } catch (e) { bestScore = 0; }
 // I38: view modes - chase (default) <-> cockpit (first-person, KeyV).
 let viewMode = "chase";
-function toggleView() {
-  viewMode = viewMode === "chase" ? "cockpit" : "chase";
+function applyView(v) { // I56: set a specific view mode (chase|cockpit); toggleView + settings share this
+  viewMode = v;
   rig.setMode(viewMode);
   camera.fov = viewMode === "cockpit" ? CONFIG.camera.cockpit.fov : CONFIG.camera.fov;
   camera.updateProjectionMatrix();
@@ -969,10 +982,106 @@ function toggleView() {
   cockpitFrame.visible = viewMode === "cockpit"; // I39: the ship frame around the FPV eye
   crosshair.style.display = viewMode === "cockpit" ? "block" : "none"; // I39: crosshair only in cockpit
 }
+function toggleView() { applyView(viewMode === "chase" ? "cockpit" : "chase"); } // I38: chase <-> cockpit
+// I56: settings (VIEW + QUALITY) persisted to localStorage; applied at boot.
+const SETTINGS_KEY = "voidrunner-flight.settings";
+let settings = parseSettings((() => { try { return localStorage.getItem(SETTINGS_KEY); } catch (e) { return null; } })());
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, settingsToRaw(settings)); } catch (e) {} }
+function applyQuality() { renderer.setPixelRatio(Math.min(window.devicePixelRatio, dprCapFor(settings.quality))); }
+applyView(settings.view); // I56: boot - sync the saved view
+applyQuality(); // I56: boot - sync the saved pixel-ratio cap
+// I56: title menu + settings sub-screen (render-layer DOM) + the pure-core menu
+// state machine (menuState.js). The sim only runs when the screen is "play".
+let menu = createMenuState();
+let inTitle = true;
+const titleEl = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.62);");
+const titleName = document.createElement("div");
+titleName.style.cssText = "font:700 44px Consolas,monospace;color:#8fd0ff;letter-spacing:.35em;text-shadow:0 0 18px rgba(53,200,255,.5);margin-bottom:6px;";
+titleName.textContent = "SKYWAKE";
+const titleBest = document.createElement("div");
+titleBest.style.cssText = "font:600 14px Consolas,monospace;color:rgba(207,224,255,.75);letter-spacing:.15em;margin-bottom:18px;min-height:16px;";
+const contBtn = makeMenuBtn("CONTINUE", () => menuGo("start-continue"));
+const newBtn = makeMenuBtn("NEW GAME", () => { restart(); menuGo("start-new"); });
+const setBtn = makeMenuBtn("SETTINGS", () => menuGo("settings"));
+const titleHint = document.createElement("div");
+titleHint.style.cssText = "font:13px Consolas,monospace;color:rgba(207,224,255,.55);letter-spacing:.08em;margin-top:16px;text-align:center;line-height:1.5;";
+titleHint.textContent = TOUCH_UI ? "D-PAD steer \u00B7 BST boost \u00B7 FIRE fire \u00B7 VIEW view" : "WASD steer \u00B7 SHIFT boost \u00B7 LMB fire \u00B7 RMB lock-on \u00B7 V view";
+titleEl.appendChild(titleName);
+titleEl.appendChild(titleBest);
+titleEl.appendChild(newBtn);
+titleEl.appendChild(contBtn);
+titleEl.appendChild(setBtn);
+titleEl.appendChild(titleHint);
+const settingsEl = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.74);");
+const setHead = document.createElement("div");
+setHead.style.cssText = "font:700 26px Consolas,monospace;color:#8fd0ff;letter-spacing:.3em;margin-bottom:20px;text-shadow:0 0 12px rgba(53,200,255,.4);";
+setHead.textContent = "SETTINGS";
+settingsEl.appendChild(setHead);
+const viewSegs = {}, qSegs = {};
+function makeSeg(label, vals, onPick, store) {
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;align-items:center;gap:10px;margin:12px 0;";
+  const lbl = document.createElement("div");
+  lbl.style.cssText = "width:96px;font:600 14px Consolas,monospace;color:rgba(207,224,255,.8);letter-spacing:.12em;";
+  lbl.textContent = label;
+  row.appendChild(lbl);
+  for (const v of vals) {
+    const b = document.createElement("div");
+    b.style.cssText = "padding:8px 16px;border:1.5px solid rgba(207,224,255,.4);color:#cfe0ff;font:700 13px Consolas,monospace;letter-spacing:.1em;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;";
+    b.textContent = v.toUpperCase();
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); onPick(v); saveSettings(); syncSettingsUI(); });
+    store[v] = b;
+    row.appendChild(b);
+  }
+  settingsEl.appendChild(row);
+}
+makeSeg("VIEW", ["chase", "cockpit"], (v) => { settings.view = v; applyView(v); }, viewSegs);
+makeSeg("QUALITY", ["high", "med", "low"], (v) => { settings.quality = v; applyQuality(); }, qSegs);
+settingsEl.appendChild(makeMenuBtn("BACK", () => menuGo("back")));
+function syncSettingsUI() {
+  for (const v in viewSegs) viewSegs[v].style.background = (settings.view === v) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)";
+  for (const q in qSegs) qSegs[q].style.background = (settings.quality === q) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)";
+}
+function applyMenu() {
+  const s = menu.screen;
+  inTitle = (s === "title" || s === "settings");
+  titleEl.style.display = s === "title" ? "flex" : "none";
+  settingsEl.style.display = s === "settings" ? "flex" : "none";
+  pauseOv.style.display = s === "pause" ? "flex" : "none";
+  goOv.style.display = s === "gameover" ? "flex" : "none";
+  const contOn = canContinue(menu);
+  contBtn.style.opacity = contOn ? "1" : ".38";
+  contBtn.style.pointerEvents = contOn ? "auto" : "none";
+  titleBest.textContent = bestScore > 0 ? "BEST " + bestScore : "";
+  const hudShow = inTitle ? "none" : "block";
+  hudTL.style.display = hudShow;
+  hudTR.style.display = hudShow;
+  hint.style.display = hudShow;
+  crosshair.style.display = (!inTitle && viewMode === "cockpit") ? "block" : "none";
+  if (inTitle) {
+    if (reticleEl.style.display !== "none") reticleEl.style.display = "none";
+    reticleState.on = false;
+    for (const p of pipEls) if (p.style.display !== "none") p.style.display = "none";
+  }
+  syncSettingsUI();
+}
+function menuGo(ev) {
+  menu = menuEvent(menu, ev);
+  paused = (menu.screen === "pause");
+  applyMenu();
+  return menu;
+}
+function togglePause() { // I56: menu-aware (ESC + touch II share this)
+  const s = menu.screen;
+  if (s === "play") menuGo("pause");
+  else if (s === "pause") menuGo("resume");
+  else if (s === "settings") menuGo("back");
+}
+applyMenu(); // I56: boot - show the title, freeze the sim behind it
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (e.code === "Escape") { togglePause(); return; } // I51: shared toggle
-  if (e.code === "KeyR") { restart(); return; }
+  if (e.code === "KeyR") { const ms = menu.screen; if (ms === "play" || ms === "pause") { restart(); menuGo("restart"); } else if (ms === "gameover") { restart(); menuGo("retry"); } else if (ms === "title" && menu.runAlive) { restart(); menuGo("start-new"); } return; } // I56: R acts on a live run / gameover / titled run only
   if (e.code === "KeyV") { toggleView(); return; } // I38: chase <-> cockpit
   if (e.code === "Space") e.preventDefault();
   keys.add(e.code);
@@ -1009,6 +1118,19 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()] }; }, // I54 debug probe (debug-only)
   atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
   view() { toggleView(); return viewMode; }, // I55 debug hook (debug-only): chase <-> cockpit
+  get menu() { return { screen: menu.screen, runAlive: menu.runAlive, over: menu.over, inTitle, view: settings.view, quality: settings.quality, dpr: Number(renderer.getPixelRatio().toFixed(2)) }; }, // I56 debug probe (debug-only): menu state + applied settings
+  menuNew() { restart(); return menuGo("start-new"); }, // I56 debug hook (debug-only)
+  menuCont() { return menuGo("start-continue"); },
+  menuSettings() { return menuGo("settings"); },
+  menuBack() { return menuGo("back"); },
+  menuPause() { return menuGo("pause"); },
+  menuResume() { return menuGo("resume"); },
+  menuQuit() { return menuGo("quit-title"); },
+  menuRetry() { restart(); return menuGo("retry"); },
+  menuToTitle() { return menuGo("to-title"); },
+  setView(v) { settings.view = v; saveSettings(); applyView(v); syncSettingsUI(); return viewMode; }, // I56 debug hook (debug-only)
+  setQuality(q) { settings.quality = q; saveSettings(); applyQuality(); syncSettingsUI(); return settings.quality; },
+  forceOver() { enemies.hp = 0; enemies.over = true; return true; },
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
 let mouseFire = false;
@@ -1043,7 +1165,7 @@ function frame() {
   const dt = Math.min(now - last, 1 / 30);
   last = now;
   let tg = null;
-  if (!paused && !enemies.over) {
+  if (!paused && !enemies.over && !inTitle) {
     runTime += dt; // I18: run clock (frozen while paused or over)
     flight.step(dt, {
       left: keys.has("KeyA") || keys.has("ArrowLeft") || touch.left,
@@ -1285,7 +1407,6 @@ function frame() {
     flashEl.style.opacity = String(flashOp);
     flashOp = Math.max(0, flashOp - dt * 1.6);
   }
-  goOv.style.display = enemies.over ? "flex" : "none";
   if (enemies.over && !goShown) { // I18: end-of-run score summary (once per run; sim halts on over so values are frozen)
     goShown = true;
     const sum = runSummary({ z: flight.z, score: combat.score, kills: combat.kills, time: runTime, bossKilled, best: bestScore, seed: field.seed, enc: field.enc });
@@ -1294,21 +1415,25 @@ function frame() {
       "\nDISTANCE " + sum.distance + "   SECTOR S" + sum.sector + " " + sum.sectorName.toUpperCase() +
       "\nTIME " + sum.time + "   KILLS " + sum.kills +
       "\n" + (sum.bossKilled ? "WARDEN DESTROYED" : "WARDEN INTACT");
+    menuGo("over"); // I56: menu -> gameover (RETRY / TITLE button stack)
   }
   if (!paused) wardenDownT = Math.max(0, wardenDownT - dt); // I18: down-beat decay
   hudTL1.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
-  { // I17: Warden banner (ahead -> phase + hp bar -> I18 WARDEN DESTROYED beat -> hidden)
-    const b = warden.warden;
-    if (wardenDownT > 0) {
-      bossBanner.style.display = "block";
-      bossHpBar.style.display = "none";
-      bossLabel.textContent = "WARDEN DESTROYED";
-    } else if (warden.status === "ahead" || (warden.status === "active" && b && !b.dead)) {
-      bossBanner.style.display = "block";
-      bossHpBar.style.display = "block";
-      if (!b) { bossLabel.textContent = "WARDEN AHEAD"; bossHpFill.style.width = "100%"; }
-      else { bossLabel.textContent = "WARDEN  PHASE " + b.phase; bossHpFill.style.width = (100 * b.hp / b.maxHp).toFixed(1) + "%"; }
-    } else bossBanner.style.display = "none";
+  { // I17: Warden banner (ahead -> phase + hp bar -> I18 WARDEN DESTROYED beat -> hidden); hidden on the title menu (I56)
+    if (inTitle) bossBanner.style.display = "none";
+    else {
+      const b = warden.warden;
+      if (wardenDownT > 0) {
+        bossBanner.style.display = "block";
+        bossHpBar.style.display = "none";
+        bossLabel.textContent = "WARDEN DESTROYED";
+      } else if (warden.status === "ahead" || (warden.status === "active" && b && !b.dead)) {
+        bossBanner.style.display = "block";
+        bossHpBar.style.display = "block";
+        if (!b) { bossLabel.textContent = "WARDEN AHEAD"; bossHpFill.style.width = "100%"; }
+        else { bossLabel.textContent = "WARDEN  PHASE " + b.phase; bossHpFill.style.width = (100 * b.hp / b.maxHp).toFixed(1) + "%"; }
+      } else bossBanner.style.display = "none";
+    }
   }
   const wNow = Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs);
   if (wNow !== hudWin) {
