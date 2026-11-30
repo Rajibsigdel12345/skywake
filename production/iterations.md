@@ -1591,3 +1591,30 @@ Harness notes WITH MEASUREMENT:
 
 Files: src/main.js, production/iterations.md.
 Residual (I81+): fleet remaster of the next-weakest ships if the 121,216 B headroom allows (budget one GLB <= ~90 KB encoded, ~5-6k tris @ ~19 B/tri, re-measure dist per landing); atmosphere pass (sector palettes, force a lighter sector for lineup shots); sense-of-height / cockpit micro-polish only if user re-reports (I76-I78 shipped steeper cam, yFollow, bounded crosshair, ALT gauge, cloud decks, cockpit streaks; the user's 'limited crosshair' is the existing design - do NOT un-bound it).
+## I81 - Chase camera C1 + sense-of-height cues (star parallax, deck proximity ramp, cockpit trim fix) (2026-12-01)
+
+Goal: user thread (verbatim intent): "we still donot have the sense of the height and its stillnot truly third person view spaceship shooter you can work on the camera angle" + "i like the cockpit view also, and some improvement can be done there" + "make the mouse cursor gone from the screen". A 5-arm feel sweep (probe81.cjs, .evidence/I81/ 16 PNGs) adjudicated C1_closer the win: the ship sits prominent in the lower third with horizon/planet anchors visible and not top-down - a true third-person chase, not a bird's-eye. P2/P3 add altitude cues (star parallax + cloud-deck proximity ramp) so climb/dive reads as real height; P4 fixes a cockpit bug where the frame's glowing console edge rendered as a giant bright-cyan slab filling the lower frame. The OS cursor is already hidden on play (I66 P2 / I76 P5) - re-verified as gate G5. The bounded crosshair (gun-aim cone) is the EXISTING design - NOT un-bounded; ship up/down keeps meaning.
+
+Changed:
+- src/core/config.js: chase camera C1 (height 8.5, followDist 13.5, lookAhead 12, aimUp 1.8, fov 66) - closer + lower than the I78 steeper angle.
+- src/main.js: (1) star altitude parallax - STAR_FAR/MID/NEAR per-layer parK 0.3/0.8/1.5, per-frame pts.position.y = -flight.y*parK (background shears against the climb; view-independent, no wrap); (2) cloud-deck proximity ramp - deckDn own material clone (deckMatDn), per-frame opacity = CD.opacity*(1+max(0,1-d/14)*2.2) with d the ship-to-deck altitude (deck brightens as the ship approaches its band; EXACTLY 0.16 at altitude 0, rest state unchanged); (3) cockpit trim fix - new consoleTrimMat (emissiveIntensity 0.85) + console box shrunk to 1.9x0.03x0.12 at (0,-0.412,1.0) rx -0.18 (reads as a thin lit console strip, not a wall); (4) debug hooks camSet(patch)/starPar/frameInfo() for feel sweeps.
+- tests/cameraRig.test.js: 10 camera-config re-pins (C1 values) re-pinned WITH MEASUREMENT.
+- No asset change.
+
+Verify WITH MEASUREMENT:
+- npm test 414/414 exit 0.
+- npm run build: dist 7,879,614 B / 94 files (I80 close 7,878,784 B / 94; +830 B = config/main.js/cameraRig deltas), under the 8,000,000 B ceiling (headroom 120,386 B). No ceiling change.
+- SMOKE81 (headless CDP, ports 4193/9245, .evidence/I81/smoke81.cjs) PASS all gates, stable across 3 runs, console 0-0 both arms, 0 uncaught exceptions:
+  - G1 level rest: cam dy=8.5 EXACT, lookY=1.8 EXACT, dz in behind-ship band -13.0..-14.8 (speed-lag settling), starPar [0,0,0], decks 0.16/0.16.
+  - G2 climb (KeyW ff14): shipY 7.14, cam dy 4.73, starPar[2] -10.711, deckUp 0.3395, deckDn stays 0.16.
+  - G3 dive (KeyS ff28): shipY -7.54, cam dy 12.63, starPar[2] +11.305, deckDn 0.3495.
+  - G4 cockpit: frameInfo children=11, trim {w:1.9,d:0.12,ei:0.85}, ship hidden + frame visible (the giant cyan slab is gone).
+  - G5 cursor none on play + PWA re-verify (manifest name=Skywake display=standalone orientation=landscape start_url=../ scope=../ icons=2; sw.js served 1755 B).
+  - C1 desktop 0-0; C-mobile boot (844x390 touch) 0-0.
+- SCREENSHOTS (view_image): smoke81_cockpit_after.png (cockpit: thin console trim, no cyan wall, ship hidden, planet ahead) + smoke81_climb.png + smoke81_dive.png + smoke81_cockpit_smoke.png + the 16 probe81 sweep PNGs.
+
+Harness notes WITH MEASUREMENT:
+- The G1 level dz point-pin (from the frozen measure81 baseline, -13.5) proved non-reproducible across runs (observed -13.5 / -13.82 / -13.93 / -14.12 / -14.16): the chase cam's z is an exponential chase toward ship.z - followDist with a speed-dependent lag (cameraRig.js L141), and at level the ship's vz at sample-time is timing-dependent under the headless rAF shim. Re-pinned to a behind-ship BAND (-13.0..-14.8) that checks the meaningful property (camera ~13.5u behind) and is stable across runs. Documented per the re-pin rule.
+
+Files: src/core/config.js, src/main.js, tests/cameraRig.test.js, production/iterations.md.
+Residual (I82+): fleet remaster of the next-weakest ships (budget one GLB <= ~90 KB encoded, ~5-6k tris @ ~19 B/tri, Blender 5.2.3 headless, I609 encode, re-measure dist per landing; reference builds in .evidence/I79/); atmosphere pass (sector palettes, force a lighter sector for lineup shots - I79 red-nebula wash); more cockpit polish (user explicitly likes the cockpit view).

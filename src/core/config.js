@@ -22,17 +22,17 @@ export const CONFIG = Object.freeze({
   },
   // doc 3 camera tuning list
   camera: {
-    followDist: 17,     // behind the ship - I74: closer (stronger parallax, bigger ship)
-    height: 10.5,         // I78: steeper overhead third-person (rest cam pitch below horizontal ~7deg -> ~14deg)
-    lookAhead: 14,      // in front of the ship (doc 3.2: threats visible early)
+    followDist: 13.5,  // I81: closer (C1 sweep winner: true third-person presence, ship fills the lower third)
+    height: 8.5,         // I81: lower overhead (C1 sweep winner: ship prominent, horizon/anchors stay in frame)
+    lookAhead: 12,      // I81: tighter look-ahead with the closer rig (doc 3.2: threats visible early)
     smoothing: 7.0,     // damper lambda (frame-rate independent exponential)
     yFollow: 0.45,      // I78: stronger altitude resistance (I69 origin; I76: look target uses yLookFollow)
     yLookFollow: 1.0,   // I76: look target follows ship altitude at this rate (1.0 = ship framing invariant at every altitude)
     chaseBank: 0.35,    // I76: chase camera roll = this fraction of ship bank (third-person presence; 0 = flat)
     cloudDeck: { y: 14, size: 400, opacity: 0.16 }, // I78: readable cloud floor/ceiling (height-reference sheets at y = +/-14)
-    aimUp: 2.4,         // I78: look-target offset (ship sits deeper in the lower third under the steeper angle)
+    aimUp: 1.8,         // I81: look-target offset (C1 sweep winner: ship lower third, aim space ahead)
     bankResponse: 0.22, // camera shift per radian of bank (doc 3.3 subtle response)
-    fov: 68,
+    fov: 66,      // I81: C1 sweep winner (was 68)
 fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoost = fov makes the punch a no-op
     // I38: cockpit (first-person) view - RIGID ship-attached camera (cameraRig.js);
     // offsets are in the fitted ship frame (nose +z, x-span = SHIP_SPAN 3.6).

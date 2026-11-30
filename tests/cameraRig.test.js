@@ -11,9 +11,9 @@ const fly = (r, s, n) => { for (let i = 0; i < n; i++) { s.z += 14 * DT; r.step(
 
 test("reset places the rig behind + above the ship, looking ahead", () => {
   const r = new CameraRig();
-  assert.equal(r.x, 0); assert.equal(r.y, 10.5); assert.equal(r.z, -17); // I78 re-pin WITH MEASUREMENT (height 7.0 -> 10.5 steeper overhead; z -17 unchanged)
-  assert.equal(r.lookX, 0); assert.equal(r.lookY, 2.4); // I78 re-pin WITH MEASUREMENT (aimUp 2.8 -> 2.4)
-  assert.equal(r.lookZ, 14);
+  assert.equal(r.x, 0); assert.equal(r.y, 8.5); assert.equal(r.z, -13.5); // I81 re-pin WITH MEASUREMENT (C1 sweep winner: height 10.5 -> 8.5, followDist 17 -> 13.5)
+  assert.equal(r.lookX, 0); assert.equal(r.lookY, 1.8); // I81 re-pin WITH MEASUREMENT (aimUp 2.4 -> 1.8)
+  assert.equal(r.lookZ, 12); // I81 re-pin WITH MEASUREMENT (lookAhead 14 -> 12)
 });
 
 test("steady-state offsets converge and are invariant at constant speed", () => {
@@ -26,9 +26,9 @@ test("steady-state offsets converge and are invariant at constant speed", () => 
   for (const k of ["x", "y", "z", "lz"]) assert.ok(Math.abs(off1[k] - off2[k]) < 1e-4, k + " invariant");
   // sanity bounds (the first-order lag at 14 u/s with lambda 7 is v/lambda = 2)
   assert.ok(off1.x > -0.01 && off1.x < 0.01);
-  assert.ok(Math.abs(off1.y - 10.5) < 0.01); // I78 re-pin WITH MEASUREMENT
+  assert.ok(Math.abs(off1.y - 8.5) < 0.01); // I81 re-pin WITH MEASUREMENT (height 10.5 -> 8.5)
   assert.ok(off1.z < 0 && off1.z > -26, "camera stays behind the ship, lag bounded");
-  assert.ok(off1.lz > 4 && off1.lz < 14.01, "look target stays ahead of the ship");
+  assert.ok(off1.lz > 4 && off1.lz < 12.01, "look target stays ahead of the ship"); // I81 re-pin WITH MEASUREMENT (lookAhead 14 -> 12)
 });
 
 test("look target stays ahead of the ship at all times", () => {
@@ -64,7 +64,7 @@ test("determinism + reset", () => {
   }
   for (const k of ["x", "y", "z", "lookX", "lookY", "lookZ"]) assert.equal(a[k], b[k]);
   a.reset();
-  assert.equal(a.y, 10.5); assert.equal(a.z, -17); assert.equal(a.lookZ, 14); // I78 re-pin WITH MEASUREMENT
+  assert.equal(a.y, 8.5); assert.equal(a.z, -13.5); assert.equal(a.lookZ, 12); // I81 re-pin WITH MEASUREMENT (C1 sweep winner)
 });
 
 // I38: cockpit (first-person) view mode + view-invariance proof.
@@ -107,8 +107,8 @@ test("I38: toggling back to chase re-converges to the chase steady state", () =>
   for (let i = 0; i < 120; i++) { s1.z += 14 * DT; r.step(DT, s1); }
   r.setMode("chase");
   for (let i = 0; i < 600; i++) { s1.z += 14 * DT; r.step(DT, s1); } // 10 s >> 1/lambda
-  assert.ok(Math.abs(r.y - (s1.y + 10.5)) < 1e-3, "height re-converged"); // I78 re-pin WITH MEASUREMENT
-  assert.ok(r.z < s1.z - 17 + 6 && r.z > s1.z - 17 - 6, "pulled back behind the ship (I74 re-pin WITH MEASUREMENT: followDist 20 -> 17)");
+  assert.ok(Math.abs(r.y - (s1.y + 8.5)) < 1e-3, "height re-converged"); // I81 re-pin WITH MEASUREMENT
+  assert.ok(r.z < s1.z - 13.5 + 6 && r.z > s1.z - 13.5 - 6, "pulled back behind the ship (I81 re-pin WITH MEASUREMENT: followDist 17 -> 13.5)");
   assert.ok(r.lookZ > s1.z, "looking ahead again");
   assert.ok(Math.abs(r.roll) < 1e-6, "roll unwound");
 });
@@ -149,9 +149,9 @@ test("I38: reset preserves the mode; unknown mode throws", () => {
   assert.equal(r.lookZ, k.lookAhead);
   r.setMode("chase");
   r.reset();
-  assert.equal(r.y, 10.5); // I78 re-pin WITH MEASUREMENT
-  assert.equal(r.z, -17); // I74 re-pin WITH MEASUREMENT
-  assert.equal(r.lookZ, 14);
+  assert.equal(r.y, 8.5); // I81 re-pin WITH MEASUREMENT
+  assert.equal(r.z, -13.5); // I81 re-pin WITH MEASUREMENT (followDist 17 -> 13.5)
+  assert.equal(r.lookZ, 12); // I81 re-pin WITH MEASUREMENT (lookAhead 14 -> 12)
   assert.throws(() => r.setMode("orbit"));
 });
 
@@ -267,7 +267,7 @@ test("I76 chase roll damps toward fraction of ship bank", () => {
 });
 test("I76 rest pose unchanged by yLookFollow/chaseBank", () => {
   const r = new CameraRig();
-  assert.equal(r.lookY, 2.4); assert.equal(r.roll, 0); assert.equal(r.y, 10.5); // I78 re-pin WITH MEASUREMENT
+  assert.equal(r.lookY, 1.8); assert.equal(r.roll, 0); assert.equal(r.y, 8.5); // I81 re-pin WITH MEASUREMENT (C1 sweep winner)
 });
 test("I76 cockpit mode unaffected (rigid, full bank roll)", () => {
   const r = new CameraRig(); r.setMode("cockpit");

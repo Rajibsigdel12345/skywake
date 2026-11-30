@@ -87,6 +87,7 @@ const STAR_FAR = starLayer(650, 700, 250, 340, 300, 0.45, 0.5, 0x8fa8d8, 777001)
 const STAR_MID = starLayer(900, 600, 250, 300, 250, 0.7, 0.85, 0xcfe0ff, 1234567); // P1: old 900-pt layout + seed (positions identical to pre-I54)
 const STAR_NEAR = starLayer(280, 300, 60, 60, 60, 1.15, 0.95, 0xffffff, 777002); // P1: near layer, z -60..240
 STAR_FAR.driftK = 0.5; STAR_MID.driftK = 1.0; STAR_NEAR.driftK = 1.5; // I72 P1: per-layer drift multipliers (near streams fastest)
+STAR_FAR.parK = 0.3; STAR_MID.parK = 0.8; STAR_NEAR.parK = 1.5; // I81: altitude parallax factors - the starfield shears against the ship's climb/dive (near moves most)
 const DUST_N = 240, DUST_X = 30, DUST_Y = 22, DUST_ZB = 20, DUST_ZA = 60; // P4: 60x44x80 box following the ship
 const dustPos = new Float32Array(DUST_N * 3);
 {
@@ -327,6 +328,7 @@ const hullMat = new THREE.MeshStandardMaterial({ color: 0x9fb4c8, roughness: 0.4
 const darkMat = new THREE.MeshStandardMaterial({ color: 0x3a4656, roughness: 0.6, metalness: 0.5, vertexColors: true });
 const cockpitMat = new THREE.MeshStandardMaterial({ color: 0x1b3a55, emissive: 0x35c8ff, emissiveIntensity: 1.6, roughness: 0.4, vertexColors: true });
 const glowMat = new THREE.MeshStandardMaterial({ color: 0x1b3a55, emissive: 0x35c8ff, emissiveIntensity: 1.6, roughness: 0.4, vertexColors: true });
+const consoleTrimMat = new THREE.MeshStandardMaterial({ color: 0x1b3a55, emissive: 0x35c8ff, emissiveIntensity: 0.85, roughness: 0.4, vertexColors: true }); // I81: dim cockpit console trim (the full-bright slab filled the FPV lower frame)
 
 function buildShip() {
   const g = new THREE.Group();
@@ -385,7 +387,7 @@ function buildCockpitFrame() {
   };
   add(new THREE.BoxGeometry(3.4, 0.5, 1.5), hullMat, 0, -0.82, 1.25, -0.26, 0, 0); // nose deck band (in front of the eye: camera looks down world +z)
   add(new THREE.BoxGeometry(2.3, 0.32, 0.7), darkMat, 0, -0.6, 0.95, -0.18, 0, 0); // instrument console (rises away from the pilot)
-  add(new THREE.BoxGeometry(2.2, 0.04, 0.5), cockpitMat, 0, -0.412, 1.0, -0.18, 0, 0); // glowing console edge (on the console top face; the console rises away from the pilot, so it reads as a diagonal lit trim)
+  add(new THREE.BoxGeometry(1.9, 0.03, 0.12), consoleTrimMat, 0, -0.412, 1.0, -0.18, 0, 0); // I81: thin glowing trim strip along the console top (the old 2.2x0.5 full-bright slab filled the FPV lower frame with cyan)
   add(new THREE.BoxGeometry(0.22, 1.6, 0.5), darkMat, -1.08, -0.05, 1.0, 0, 0, 0.5); // left canopy pillar
   add(new THREE.BoxGeometry(0.22, 1.6, 0.5), darkMat, 1.08, -0.05, 1.0, 0, 0, -0.5); // right canopy pillar
   add(new THREE.BoxGeometry(2.8, 0.14, 0.35), darkMat, 0, 0.56, 1.0, 0, 0, 0); // top header bar
@@ -941,7 +943,7 @@ const deckTex = (() => { const cv = document.createElement("canvas"); cv.width =
 const deckMat = new THREE.MeshBasicMaterial({ map: deckTex, color: 0x8fa8c8, transparent: true, opacity: CD.opacity, side: THREE.DoubleSide, depthWrite: false });
 const deckGeo = new THREE.PlaneGeometry(CD.size, CD.size);
 const deckUp = new THREE.Mesh(deckGeo, deckMat); deckUp.rotation.x = -Math.PI / 2; scene.add(deckUp);
-const deckDn = new THREE.Mesh(deckGeo, deckMat); deckDn.rotation.x = -Math.PI / 2; scene.add(deckDn);
+const deckMatDn = deckMat.clone(); const deckDn = new THREE.Mesh(deckGeo, deckMatDn); deckDn.rotation.x = -Math.PI / 2; scene.add(deckDn); // I81: own material (independent proximity-ramp opacity)
 const rig = new CameraRig();
 let swT = 0; let recoil = 0; // I77 P1/P2: render-side cockpit sway clock + recoil energy
 let simFrozen = false; // I77 R4: debug-only sim freeze for deterministic smoke windows (ff() drives simStep directly, unaffected)
@@ -1418,6 +1420,7 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   get aimReticle() { return { on: reticleState.on, x: reticleState.x, y: reticleState.y, state: reticleState.state, edge: reticleState.edge }; }, // I52 debug probe (debug-only): reticle state
   get pips() { return pipsState; }, // I55 debug probe (debug-only): off-screen hazard pips state
   touchBtn(name) { const b = touchBtns[name]; if (!b) return null; const rc = b.getBoundingClientRect(); return { x: rc.left + rc.width / 2, y: rc.top + rc.height / 2, w: rc.width, h: rc.height }; }, // I51 debug hook (debug-only): button center for CDP touch dispatch
+camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.keys(patch)) { if (typeof c[k] === "number" && Number.isFinite(patch[k])) { c[k] = patch[k]; out[k] = patch[k]; } } return out; }, // I81 debug hook (debug-only): live chase-camera config override for feel sweeps
   get ship() { return { hp: enemies.hp, over: enemies.over, maxHp: enemies.cfg.playerHp }; }, // I46 debug probe (debug-only): ship survival state (root-cause of the smoke freeze)
   get pos() { return { x: +flight.x.toFixed(2), y: +flight.y.toFixed(2), z: +flight.z.toFixed(1), vx: +flight.vx.toFixed(2), vy: +flight.vy.toFixed(2), bank: +flight.bank.toFixed(3), roll: +rig.roll.toFixed(3) }; }, // I65 debug probe (debug-only): cockpit steering measurement
   get vp() { const c = renderer.domElement.getBoundingClientRect(); const vv = window.visualViewport; return { cw: +c.width.toFixed(1), ch: +c.height.toFixed(1), cl: +c.left.toFixed(1), ct: +c.top.toFixed(1), iw: window.innerWidth, ih: window.innerHeight, vv: vv ? { w: Math.round(vv.width), h: Math.round(vv.height) } : null }; }, // I65 debug probe (debug-only): mobile viewport fill check
@@ -1459,6 +1462,8 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   get ndc() { return { x: +pointerNdc.x.toFixed(3), y: +pointerNdc.y.toFixed(3) }; }, // I66 debug probe (debug-only): pointer NDC
   setNdc(x, y) { pointerNdc.x = x; pointerNdc.y = y; return { x: pointerNdc.x, y: pointerNdc.y }; }, // I66 debug hook (debug-only): drive the pointer cone
   get cam() { return { x: +rig.x.toFixed(2), y: +rig.y.toFixed(2), z: +rig.z.toFixed(2), lookX: +rig.lookX.toFixed(2), lookY: +rig.lookY.toFixed(2), lookZ: +rig.lookZ.toFixed(2) }; }, // I66 debug probe (debug-only): camera pose
+  get starPar() { return [STAR_FAR, STAR_MID, STAR_NEAR].map((L) => +L.pts.position.y.toFixed(3)); }, // I81 debug hook (debug-only): altitude parallax offsets
+  frameInfo() { const g = cockpitFrame; let trim = null; g.traverse((n) => { if (n.isMesh && n.material && n.material.emissiveIntensity === 0.85) trim = n; }); return { children: g.children.length, trim: trim ? { w: trim.geometry.parameters.width, d: trim.geometry.parameters.depth, ei: trim.material.emissiveIntensity } : null, shipVisible: shipMesh.visible, frameVisible: g.visible }; }, // I81 debug hook (debug-only): cockpit trim + ship visibility
   get dustY() { return +dust.position.y.toFixed(3); }, // I66 debug probe (debug-only): dust parallax anchor
   get rockVz() { const base = [], all = []; for (const o of field.items) if (o.kind === "asteroid" && !o.dead) { all.push(+o.vz.toFixed(2)); if (!o.golden && !o.frag) base.push(+o.vz.toFixed(2)); } return { base, all }; }, // I66 debug probe (debug-only): live rock approach speeds (base = non-golden non-frag)
   get crosshairT() { return crosshair.style.transform; }, // I66 debug probe (debug-only): cockpit crosshair transform
@@ -1617,7 +1622,7 @@ function frame() {
   }
   // render side
   camera.position.set(rig.x, rig.y, rig.z);
-  deckUp.position.set(flight.x, CD.y, flight.z); deckDn.position.set(flight.x, -CD.y, flight.z); // I76 P4: decks follow the ship x/z (never cull)
+  deckUp.position.set(flight.x, CD.y, flight.z); deckDn.position.set(flight.x, -CD.y, flight.z); const _dU = CD.y - flight.y, _dD = flight.y + CD.y; deckMat.opacity = CD.opacity * (1 + Math.max(0, 1 - _dU / 14) * 2.2); deckMatDn.opacity = CD.opacity * (1 + Math.max(0, 1 - _dD / 14) * 2.2); // I81: proximity ramp - a deck brightens as the ship approaches its altitude (strong near-cue)
   camera.lookAt(rig.lookX, rig.lookY, rig.lookZ);
   if (rig.roll !== 0) { _rollAxis.set(0, 0, 1); _rollQ.setFromAxisAngle(_rollAxis, rig.roll); camera.quaternion.premultiply(_rollQ); } // I39 FIX: bank = world-z roll premultiplied on the lookAt pose (I38 rotation.z write clobbered lookAt Euler z=-pi -> 180-deg view flip in both modes)
   if (viewMode === "cockpit") { // I77 P1: idle engine sway (camera-local wobble, applied AFTER the roll premultiply)
@@ -1843,6 +1848,7 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
       L.pos[i * 3 + 2] = z;
     }
     if (d2) L.geo.attributes.position.needsUpdate = true;
+    L.pts.position.y = -flight.y * L.parK; // I81: altitude parallax (background shifts as the ship climbs; view-independent, no wrap needed in the wide bands)
   }
   dust.position.set(0, 0, flight.z); // I66 P4: world-anchored cloud layer (the height cue) - the ship climbs/descends past it
   for (let i = 0; i < DUST_N; i++) {
