@@ -1,11 +1,1 @@
-// Void Runner Flight - deterministic per-segment seed (Phase 2, doc 8.2/8.3).
-// The whole world is a pure function of one master seed: segment k is always
-// generated from segmentSeed(master, k). These are 32-bit, order-stable, and
-// distinct for distinct (master, k) pairs over the range the game uses, so a
-// replayed run reproduces a byte-identical world (doc 8.3).
-export function segmentSeed(master, index) {
-  let h = (master >>> 0) ^ Math.imul(index | 0, 0x9e3779b9);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  h = Math.imul(h ^ (h >>> 16), 0x27d4eb2f);
-  return (h ^ (h >>> 15)) >>> 0;
-}
+var h=Object.defineProperty;var a=(t,u)=>h(t,"name",{value:u,configurable:!0});function l(t,u){let e=t>>>0^Math.imul(u|0,2654435769);return e=Math.imul(e^e>>>13,3266489909),e=Math.imul(e^e>>>16,668265263),(e^e>>>15)>>>0}a(l,"segmentSeed");export{l as segmentSeed};
