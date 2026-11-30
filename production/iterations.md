@@ -1194,3 +1194,17 @@ assist indicator.
 **Bug found in smoke (fixed pre-commit):** the first __vr.level probe version set the key to ngPlusOn instead of the frozen contract field name ngPlus (value ngPlusOn); SMOKE63 a_ngplus asserted lvNg.ngPlus === true. Resolved to the frozen spec: key ngPlus, value ngPlusOn. One-line change in src/main.js only; no core impact.
 
 **Playtest observation (not a blocker, 0 console errors):** S1-victory screenshot shows a large dark-red triangle behind the victory text - likely a lingering kill-ring shard from the 5th Warden kill; cosmetic only, queue for a playtest watch.
+
+## I64 - Warden pattern evidence pass (5 mid-combat shots) + I63 observation resolved
+
+> **Goal:** evidence-only pass. Capture mid-combat screenshots of all 5 I62 per-level Warden patterns (I57 campaign levels 1-5, bosses SENTINEL WARDEN / GRAVEMINDER / DUSTWRIGHT / DOMINION WARDEN / MOTHERSHIP WARDEN) and close out the I63 playtest observation (dark-red triangle in the S1-victory shot). No source changes: dist must stay byte-identical 7,361,699 B / 93 files.
+
+**Method (smoke64.cjs, .evidence/I64/):** assets 30 -> menuNew + god -> for each of the 5 bosses: fast-forward (ffUntil) to status active + name check -> ff 120 mid-combat -> flashClear() (menuPause 1300 ms -> menuResume; required before shots or the #flash hit-overlay washes the frame, proven by the I64 first run on boss2) -> pump -> screenshot -> bossKill -> ffUntil interlude (levelclear x4 / victory) -> menuNext.
+
+**SMOKE64 PASS (2nd run):** all 5 bosses active with EXACT names, hp 60/72/85/100/120, interludes correct, victory reached, 0 console errors / 0 exceptions. All 5 shots viewed: boss1-sentinel (L2 CORRIDOR, Warden + core, red atmo), boss2-graveminder (L3 COMETSTORM, spiral debris arc around Warden + V2 derelict-ring-station vista crossfading + V1 comet shards), boss3-dustwright (L4 FORMATION, boss center + V3 monolith slabs + V2 ring mid-crossfade), boss4-dominion (L5, V4 mothership wedge + port band visible, boss + rocks), boss5-mothership (L5 COMETSTORM, wedge looming behind boss - the vista reads correctly in context).
+
+**Finding (I63 observation RESOLVED, no defect):** the "dark-red triangle" in the S1-victory shot is the V4 vista - main.js L5 MOTHERSHIP TERRITORY looming mothership wedge, CylinderGeometry(2, 90, 260, 3, 2) (3-sided tapered = triangle silhouette), vertex colors 0x3a1512 -> 0x8a2a1a, plus an orange port band Box(230, 6, 26). Intentional I59 P2 sector silhouette: per-sector groups, MeshBasicMaterial vertexColors, opacity crossfade ATMO_T 1.2 s, VISTA_Z 460 camera-anchored, slow spin. It reads correctly in the boss4/boss5 context shots; only looked odd behind the victory text.
+
+**Evidence only:** 0 source changes, dist byte-identical 7,361,699 B / 93 files. npm test 371/371 green (unchanged). Vendor pins 4/4 EXACT.
+
+**Process-hygiene note:** a stray-process scan after the smoke surfaced chrome.exe PIDs matching *playwright_chromiumdev_profile*. Verified via the Playwright MCP browser tab list: that browser is the current active MCP instance (one tab, about:blank), not my smoke chrome (mine used vr-cdp-i64-* user-data-dirs, fully self-killed). The PIDs were renderer churn of the MCP-held browser while it sat idle - left alone on purpose; killing them by hand would desync the MCP. No orphans remain.
