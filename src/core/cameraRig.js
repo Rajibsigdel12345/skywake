@@ -41,7 +41,7 @@ export class CameraRig {
       this.y = c.height;
       this.z = -c.followDist;
       this.lookX = 0;
-      this.lookY = 0;
+      this.lookY = c.aimUp; // I69: look target biased above the ship (true third-person framing)
       this.lookZ = c.lookAhead;
       this.roll = 0;
     }
@@ -81,11 +81,12 @@ export class CameraRig {
     }
     const bankShift = Math.sin(ship.bank) * c.bankResponse * c.followDist;
     const k = 1 - Math.exp(-c.smoothing * dt);
+    const F = c.yFollow; // I69: partial altitude follow (camera resists ship altitude -> world parallaxes, ship reads as an altitude meter)
     this.x += (ship.x + bankShift * 0.5 - this.x) * k;
-    this.y += (ship.y + c.height - this.y) * k;
+    this.y += (ship.y * F + c.height - this.y) * k;
     this.z += (ship.z - c.followDist - this.z) * k;
     this.lookX += (ship.x + bankShift - this.lookX) * k;
-    this.lookY += (ship.y - this.lookY) * k;
+    this.lookY += (ship.y * F + c.aimUp - this.lookY) * k;
     this.lookZ += (ship.z + c.lookAhead - this.lookZ) * k;
     this.roll += (0 - this.roll) * k; // unwind any cockpit roll on the way back
     return this;

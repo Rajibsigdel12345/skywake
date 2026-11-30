@@ -56,7 +56,7 @@ const amb = new THREE.AmbientLight(0x223344, 1.2);
 scene.add(amb);
 
 // ---------- atmosphere (I54, render-only): fog + 3-layer starfield + nebulae + dust ----------
-scene.fog = new THREE.Fog(0x04060f, 40, 240); // P2: depth cue on geometry only; sky layers set fog:false
+scene.fog = new THREE.Fog(0x04060f, 58, 300); // I69 P3: deeper fog keeps the 40-100 u mid-field readable (depth cue on geometry only; sky layers set fog:false)
 function starLayer(n, span, behind, halfX, halfY, size, opacity, base, seed) {
   const pos = new Float32Array(n * 3);
   const col = new Float32Array(n * 3);
@@ -102,6 +102,26 @@ const dustMat = new THREE.PointsMaterial({ size: 0.3, color: 0x9db4ff, transpare
 const dust = new THREE.Points(dustGeo, dustMat);
 dust.frustumCulled = false;
 scene.add(dust);
+// I69 P2: parallax dust belts - world-anchored slabs at fixed altitudes below/above the
+// flight plane; the ship climbs/descends past them (stronger height cue than the y=0 dust).
+function dustBelt(n, yFix, size, opacity, color, seed) {
+  const pos = new Float32Array(n * 3);
+  const rp = new RNG(seed);
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = rp.range(-DUST_X, DUST_X);
+    pos[i * 3 + 1] = rp.range(-4, 4); // thin slab around the anchor altitude
+    pos[i * 3 + 2] = rp.range(-DUST_ZB, DUST_ZA);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ size, color, transparent: true, opacity, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  scene.add(pts);
+  return { pos, geo, n, yFix, pts };
+}
+const DUST_DEEP = dustBelt(160, -16, 0.42, 0.22, 0x8aa0c8, 777004); // I69 P2: low belt (below the flight plane)
+const DUST_HIGH = dustBelt(120, +14, 0.28, 0.18, 0xb8c8e8, 777005); // I69 P2: high belt (above the flight plane)
 const nebCv = document.createElement("canvas"); // I59 P1: shared 256x256 structured nebula (organic clusters + filaments)
 nebCv.width = 256; nebCv.height = 256;
 {
@@ -231,7 +251,7 @@ const nebs = [];
 const ATMO_T = 1.2; // P6: ~1.2 s time constant, ~2.5 s to 90%
 const atmo = {
   sector: -1, force: null, fading: 0,
-  fogC: new THREE.Color(0x04060f), fogN: 40, fogF: 240,
+  fogC: new THREE.Color(0x04060f), fogN: 58, fogF: 300, // I69 P3: deeper fog
   starC: new THREE.Color(0xcfe0ff), dirC: new THREE.Color(0xbfd4ff), dirI: 1.4,
   ambC: new THREE.Color(0x223344), neb1: new THREE.Color(0x2a4a8a), neb2: new THREE.Color(0x8a6a2a),
   tgt: null,
@@ -360,10 +380,25 @@ function buildCockpitFrame() {
   add(new THREE.BoxGeometry(0.22, 1.6, 0.5), darkMat, -1.08, -0.05, 1.0, 0, 0, 0.5); // left canopy pillar
   add(new THREE.BoxGeometry(0.22, 1.6, 0.5), darkMat, 1.08, -0.05, 1.0, 0, 0, -0.5); // right canopy pillar
   add(new THREE.BoxGeometry(2.8, 0.14, 0.35), darkMat, 0, 0.56, 1.0, 0, 0, 0); // top header bar
+const barrelGroup = new THREE.Group(); // I69 P4: gun barrels - bonnet view: the cockpit shows part of your own ship
+for (const sx of [-1, 1]) {
+const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.0, 8), darkMat);
+ensureWhiteColors(barrel.geometry);
+barrel.position.set(sx * 0.17, -0.30, 0.5);
+barrel.rotation.x = Math.PI / 2 + 0.05; // +z, slight down-pitch
+barrelGroup.add(barrel);
+const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.14), hullMat);
+ensureWhiteColors(muzzle.geometry);
+muzzle.position.set(sx * 0.17, -0.315, 1.02);
+barrelGroup.add(muzzle);
+}
+g.add(barrelGroup);
+g.userData.barrels = barrelGroup;
   g.visible = false;
   return g;
 }
 const cockpitFrame = buildCockpitFrame();
+const _barrelDir = new THREE.Vector3(); const _barrelQuat = new THREE.Quaternion(); // I69 P4: barrel aim scratch
 scene.add(cockpitFrame);
 
 const shipMesh = buildShip();
@@ -1506,6 +1541,19 @@ function frame() {
     cockpitFrame.visible = true;
     cockpitFrame.position.set(flight.x, flight.y + CONFIG.camera.cockpit.height, flight.z + CONFIG.camera.cockpit.z);
     cockpitFrame.rotation.z = rig.roll;
+if (cockpitFrame.userData.barrels) { // I69 P4: barrels track the aim (camera-local, clamped +/-0.12 rad); rest pose when unaimed
+const b = cockpitFrame.userData.barrels;
+if (curAim) {
+_barrelDir.set(curAim.x - flight.x, curAim.y - (flight.y + CONFIG.camera.cockpit.height), curAim.z - (flight.z + CONFIG.camera.cockpit.z));
+_barrelDir.normalize();
+_barrelQuat.copy(camera.quaternion).invert();
+_barrelDir.applyQuaternion(_barrelQuat);
+const yaw = Math.atan2(_barrelDir.x, _barrelDir.z);
+const pitch = Math.atan2(_barrelDir.y, Math.hypot(_barrelDir.x, _barrelDir.z));
+b.rotation.y = THREE.MathUtils.clamp(yaw, -0.12, 0.12);
+b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
+} else { b.rotation.set(0, 0, 0); }
+}
   } else if (cockpitFrame.visible) {
     cockpitFrame.visible = false;
   }
@@ -1704,6 +1752,15 @@ function frame() {
     dustPos[i * 3 + 2] = dz;
   }
   dustGeo.attributes.position.needsUpdate = true;
+for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track the ship in z only; altitude is fixed (the cue)
+  belt.pts.position.set(0, belt.yFix, flight.z);
+  for (let i = 0; i < belt.n; i++) {
+    let dz = belt.pos[i * 3 + 2] - 2.0 * dt;
+    if (dz < -DUST_ZB) dz += DUST_ZA + DUST_ZB;
+    belt.pos[i * 3 + 2] = dz;
+  }
+  belt.geo.attributes.position.needsUpdate = true;
+}
   for (const sp of nebs) { // I54 P3: slow drift; respawn ahead of the ship (beyond fog far, pop invisible)
     sp.position.z -= 1.5 * dt;
     if (sp.position.z < cz - NEB_ZB) sp.position.z = cz + NEB_ZA;

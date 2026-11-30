@@ -1303,3 +1303,27 @@ assist indicator.
 **Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 of /src/main.js + /assets/enemy_aegis.glb on rajibsigdel12345.github.io/skywake/.
 
 **Next: I69** = queued user-facing items: atmosphere polish + sense-of-height / true third-person feel (I66 set cam h9.5 / d20 / lookAhead14 - the user still feels the height is lacking; the crosshair bounded-cone already gives aim meaning, so the remaining lever is vertical camera framing) + cockpit-view improvements + PWA/mobile re-check + NG+ depth.
+
+## I69 - Altitude-locked chase framing + parallax dust belts + fog depth + cockpit gun barrels (383 tests, SMOKE69 15/15)
+
+> **Goal:** user feedback - the chase view lacks a sense of height (the ship always "feels" level) and the game is not yet a true third-person feel; the cockpit should show more of the ship (sit-behind-the-controls vibe). I69 = altitude-locked chase framing (P1), parallax dust belts for vertical depth (P2), deeper fog for atmospheric depth (P3), cockpit gun barrels as in-frame ship geometry (P4). Frozen spec: .evidence/I69/README.md.
+
+**P1 - altitude-locked chase framing (core, unit-tested) WITH MEASUREMENT:** config.camera gains `yFollow: 0.55` + `aimUp: 2.2`. cameraRig.js chase: `this.y += (ship.y*F + c.height - this.y)*k` and `this.lookY += (ship.y*F + c.aimUp - this.y)*k` (lookY follows the ship at a 2.2 u offset ABOVE the new origin line, rest pose lookY = c.aimUp). Rigid-pitch invariant: camY - lookY is constant (= height 9.5 - aimUp 2.2 = 7.3) at ALL altitudes - the camera NEVER pitches with ship altitude, so vertical ship movement reads as the ship moving within a fixed frame instead of the whole view tilting. Effect (SMOKE69 A1-A12, exact): mid {shipY 0, camY 9.5, lookY 2.2, gap 7.3, dz -21.44}; high {shipY 7.67, camY 13.71, lookY 6.41, gap 7.3}; low {shipY -7.66, camY 5.29, lookY -2.01, gap 7.3}. The ship now sits below frame-center when high (lookY - shipY < 0) and deep-low when low (lookY - shipY = +5.65) - the altitude meter. Tests: line-15 re-pin lookY 0 -> 2.2 + 2 new I69 tests (exact steady states at y=+9/0/-9 + the exact pitch-gap invariant at 1e-9). 383/383 green. CAVEAT recorded: a blind `git checkout -- src/main.js src/core/config.js` mid-iteration wiped the uncommitted P1 config lines (yFollow/aimUp) -> 6 camera tests failed undefined; re-applied via .evidence/I69/p1cfg.cjs. Lesson: never blind-checkout a file holding uncommitted patch work - diff first.
+
+**P2 - parallax dust belts (render-only):** `dustBelt()` helper in main.js + two fixed-altitude point clouds tracking the ship in z only: DUST_DEEP (y=-16, 160 pts, size 0.42, opacity 0.22, 0x8aa0c8, seed 777004) below the arena + DUST_HIGH (y=+14, 120 pts, 0.28, 0.18, 0xb8c8e8, seed 777005) above. Vertical parallax gives the eye a depth ruler for the ship altitude. +2 draw calls / 280 pts, 0 assets.
+
+**BUG FOUND BY SMOKE69 + FIXED:** first belt run produced 1,556 per-frame exceptions `Cannot read properties of undefined (reading 'set')` - dustBelt returned a plain object without the THREE.Points reference; the per-frame tracking called `belt.position.set`. Fix (.evidence/I69/beltfix.cjs): helper returns `{ pos, geo, n, yFix, pts }` and the loop uses `belt.pts.position.set(0, belt.yFix, flight.z)`. Post-fix: console errors 0, exceptions 0.
+
+**P3 - fog depth (render/config):** base fog deepened from the shallow default to `new THREE.Fog(0x04060f, 58, 300)` with atmo base fogN 58 / fogF 300, and all 5 sector palettes shifted (near+18 / far+60): V0 [58,300] / V1 [54,288] / V2 [48,268] / V3 [52,280] / V4 [48,272]. Distant rocks/planet fade with altitude distance instead of popping at full brightness.
+
+**P4 - cockpit gun barrels (render-only, 0 assets):** two gun barrels (cylinders r 0.035/0.045, len 1.0) + muzzle boxes mounted in `buildCockpitFrame()` as `barrelGroup` (userData.barrels) at x +/-0.17, y -0.30, z 0.5 in cockpit-cam local space. Per-frame in the cockpit branch: aim direction transformed to camera-local via an inverted camera quaternion, yaw/pitch clamped to +/-0.12 rad, rest pose when no aim. The player now sees the ship nose guns - the "sitting in the cockpit" frame. 0 new draw calls beyond the 2 barrels (cockpit-only; 0 pin-frame draws in chase).
+
+**Verification:** SMOKE69 (.evidence/I69/smoke69.cjs, headless Chrome CDP 9231 + serve 4179): A1-A12 chase framing asserts PASS with the exact numbers above (gap 7.3 at all three altitudes, altitude-meter sweep direction correct), B0-B2 cockpit frame + crosshair (I66 regression) + aim-follow PASS. CONSOLE_ERRORS 0, EXCEPTIONS 0. SMOKE69 PASS 15/15. 5 screenshots reviewed: shot-chase-mid (ship lower-center, dust field, ringed planet), shot-chase-high (ship mid-frame after climb), shot-chase-low (ship low in frame = the altitude meter), shot-cockpit-rest (both barrels bottom-center), shot-cockpit-aim-right (aim crosshair shifted right, barrels track). All read correctly - P4 positions accepted as-is.
+
+**Tests:** npm test 383/383. Build green, vendor pins 4/4 EXACT.
+
+**Dist:** 7,822,399 B / 94 files (re-measured after the belt-fix rebuild). Ceiling 8,000,000 B UNCHANGED (headroom 177,601 B).
+
+**Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 on rajibsigdel12345.github.io/skywake/.
+
+**Next: I70** = queued: NG+ depth (cycles 2+, unmeasured), PWA/mobile re-check, boost FOV punch (deferred from I69 P4), atmosphere polish.

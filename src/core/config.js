@@ -26,6 +26,8 @@ export const CONFIG = Object.freeze({
     height: 9.5,          // above the ship
     lookAhead: 14,      // in front of the ship (doc 3.2: threats visible early)
     smoothing: 7.0,     // damper lambda (frame-rate independent exponential)
+    yFollow: 0.55,      // I69: camera + look target follow ship altitude at this rate (resist -> vertical parallax / height cue)
+    aimUp: 2.2,         // I69: look target sits this far above the resisted altitude plane (ship lower-third = true third-person)
     bankResponse: 0.22, // camera shift per radian of bank (doc 3.3 subtle response)
     fov: 68,
     // I38: cockpit (first-person) view - RIGID ship-attached camera (cameraRig.js);
@@ -89,11 +91,11 @@ export const CONFIG = Object.freeze({
     sectors: [         // doc 5.1 - cumulative window counts, clamped at last;
       // I14: per-sector difficulty scale (doc 9 step: difficulty scaling) - the
       // enemy spawner multiplies enemy hp and speed by diff (1.0 -> 1.6).
-      { name: "Outer Asteroid Belt",     wins: 8,  diff: 1.0,  atmo: { star: 0xcfe0ff, fog: [0x04060f, 40, 240], dir: [0xbfd4ff, 1.4], amb: 0x223344, neb: [0x2a4a8a, 0x8a6a2a] },  types: { corridor: 3, rockfield: 3, cometstorm: 1, formation: 3, ambush: 0 } },
-      { name: "Comet Graveyard",         wins: 10, diff: 1.15, atmo: { star: 0xd8f4ff, fog: [0x04101a, 36, 228], dir: [0xcfe8ff, 1.25], amb: 0x1e3340, neb: [0x2dd4bf, 0x38bdf8] }, types: { corridor: 1, rockfield: 2, cometstorm: 3, formation: 3, ambush: 2 } },
-      { name: "Abandoned Frontier",      wins: 10, diff: 1.3,  atmo: { star: 0xe8e0d0, fog: [0x0a0806, 30, 208], dir: [0xd8c8a8, 1.1], amb: 0x2a2620, neb: [0x8a6a3a, 0x5a5a6a] },  types: { corridor: 1, rockfield: 2, cometstorm: 2, formation: 3, ambush: 3 } },
-      { name: "Enemy-Controlled Territory", wins: 10, diff: 1.45, atmo: { star: 0xd8ccff, fog: [0x08040f, 34, 220], dir: [0xc9a0ff, 1.3], amb: 0x241a38, neb: [0x7a4dff, 0xff4a2a] }, types: { corridor: 1, rockfield: 1, cometstorm: 2, formation: 4, ambush: 4 } },
-      { name: "Mothership Territory",    wins: 10, diff: 1.6,  atmo: { star: 0xffd8c8, fog: [0x0f0505, 30, 212], dir: [0xffb08a, 1.35], amb: 0x331a12, neb: [0xff5a2a, 0x8a1a1a] },  types: { corridor: 1, rockfield: 1, cometstorm: 2, formation: 4, ambush: 4 } },
+      { name: "Outer Asteroid Belt",     wins: 8,  diff: 1.0,  atmo: { star: 0xcfe0ff, fog: [0x04060f, 58, 300], dir: [0xbfd4ff, 1.4], amb: 0x223344, neb: [0x2a4a8a, 0x8a6a2a] },  types: { corridor: 3, rockfield: 3, cometstorm: 1, formation: 3, ambush: 0 } },
+      { name: "Comet Graveyard",         wins: 10, diff: 1.15, atmo: { star: 0xd8f4ff, fog: [0x04101a, 54, 288], dir: [0xcfe8ff, 1.25], amb: 0x1e3340, neb: [0x2dd4bf, 0x38bdf8] }, types: { corridor: 1, rockfield: 2, cometstorm: 3, formation: 3, ambush: 2 } },
+      { name: "Abandoned Frontier",      wins: 10, diff: 1.3,  atmo: { star: 0xe8e0d0, fog: [0x0a0806, 48, 268], dir: [0xd8c8a8, 1.1], amb: 0x2a2620, neb: [0x8a6a3a, 0x5a5a6a] },  types: { corridor: 1, rockfield: 2, cometstorm: 2, formation: 3, ambush: 3 } },
+      { name: "Enemy-Controlled Territory", wins: 10, diff: 1.45, atmo: { star: 0xd8ccff, fog: [0x08040f, 52, 280], dir: [0xc9a0ff, 1.3], amb: 0x241a38, neb: [0x7a4dff, 0xff4a2a] }, types: { corridor: 1, rockfield: 1, cometstorm: 2, formation: 4, ambush: 4 } },
+      { name: "Mothership Territory",    wins: 10, diff: 1.6,  atmo: { star: 0xffd8c8, fog: [0x0f0505, 48, 272], dir: [0xffb08a, 1.35], amb: 0x331a12, neb: [0xff5a2a, 0x8a1a1a] },  types: { corridor: 1, rockfield: 1, cometstorm: 2, formation: 4, ambush: 4 } },
     ],
     // doc 5.2 templates -> per-segment content: rocks/comets are multipliers
     // on the world base values; drone/stinger are per-segment spawn chances.

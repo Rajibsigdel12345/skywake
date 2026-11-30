@@ -12,7 +12,8 @@ const fly = (r, s, n) => { for (let i = 0; i < n; i++) { s.z += 14 * DT; r.step(
 test("reset places the rig behind + above the ship, looking ahead", () => {
   const r = new CameraRig();
   assert.equal(r.x, 0); assert.equal(r.y, 9.5); assert.equal(r.z, -20);
-  assert.equal(r.lookX, 0); assert.equal(r.lookY, 0); assert.equal(r.lookZ, 14);
+  assert.equal(r.lookX, 0); assert.equal(r.lookY, 2.2); // I69: rest-pose look target = aimUp
+  assert.equal(r.lookZ, 14);
 });
 
 test("steady-state offsets converge and are invariant at constant speed", () => {
@@ -152,4 +153,38 @@ test("I38: reset preserves the mode; unknown mode throws", () => {
   assert.equal(r.z, -20);
   assert.equal(r.lookZ, 14);
   assert.throws(() => r.setMode("orbit"));
+});
+
+// I69: altitude-locked chase framing - the camera resists ship altitude (yFollow F),
+// so the ship sweeps the frame as an altitude meter while the look target carries aimUp.
+test("I69: chase framing resists altitude - exact steady states at y=+9 / 0 / -9", () => {
+  const c = CONFIG_CAMERA;
+  const F = c.yFollow;
+  const cases = [
+    { y: 9,  camY: 9 * F + c.height,  lookY: 9 * F + c.aimUp },
+    { y: 0,  camY: c.height,           lookY: c.aimUp },
+    { y: -9, camY: -9 * F + c.height,  lookY: -9 * F + c.aimUp },
+  ];
+  for (const t of cases) {
+    const r = new CameraRig();
+    const s = { x: 0, y: t.y, z: 0, bank: 0 };
+    for (let i = 0; i < 600; i++) { s.z += 14 * DT; r.step(DT, s); }
+    assert.ok(Math.abs(r.y - t.camY) < 1e-3, `y=${t.y} camY ${r.y} -> ${t.camY}`);
+    assert.ok(Math.abs(r.lookY - t.lookY) < 1e-3, `y=${t.y} lookY ${r.lookY} -> ${t.lookY}`);
+  }
+});
+
+test("I69: camera pitch is rigid - the camY-lookY gap is exactly height - aimUp at all times", () => {
+  // F_pos == F_look makes both recurrences lag by the same factor, so the vertical
+  // camera->look gap converges to (height - aimUp) from the reset pose and stays there:
+  // constant pitch, world parallaxes, ship reads as the altitude meter.
+  const c = CONFIG_CAMERA;
+  const r = new CameraRig();
+  const s = { x: 0, y: 0, z: 0, bank: 0 };
+  for (let i = 0; i < 600; i++) {
+    s.y = Math.sin(i / 40) * 9; // full altitude swing
+    s.z += 14 * DT;
+    r.step(DT, s);
+    assert.ok(Math.abs((r.y - r.lookY) - (c.height - c.aimUp)) < 1e-9, "pitch gap exact at step " + i);
+  }
 });
