@@ -193,6 +193,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     diffCap: 2.6,      // NG+ difficulty ceiling (base sectors top out at 1.6)
     wardenRamp: 0.10,  // I71: NG+ Warden hp ramp per appended Warden (x(1 + ramp*n), n = appended-boss index)
     wardenCap: 2.5,    // I71: NG+ Warden hp ceiling (x the variant's base hp; reached at n = 15)
+    ringFromFloor: 2,   // I73: NG+ Warden ring-unlock floor (phase) for appended Wardens n>=1 (n=0 keeps the variant's own from; key absent = no-op rollback)
   },
   // I10: test enemies (doc 6: Mine Drone / Stinger adapted for forward flight)
   enemies: {

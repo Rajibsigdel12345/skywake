@@ -58,6 +58,20 @@ export function endlessWardenScale(n, endlessCfg) {
   return Math.min(cap, 1 + ramp * i);
 }
 
+// I73: NG+ Warden ring-unlock escalation (pure). n = the appended Warden's index
+// (0-based; n=0 -> EXACTLY ringFrom, bit-identical to I63/I71). For n>=1 the ring
+// unlocks no earlier than endlessCfg.ringFromFloor (2): later NG+ Wardens join the
+// radial ring one phase sooner, but phase 1 (the readable arrival) is never armed.
+// Non-number ringFrom or an absent/numberless cfg fall back to the base phase 3
+// (no escalation, no crash; key absent = rollback no-op).
+export function endlessWardenRingFrom(n, ringFrom, endlessCfg) {
+  const i = Math.max(0, n | 0);
+  if (typeof ringFrom !== "number" || !Number.isFinite(ringFrom)) return 3; // corrupt/missing from: no escalation, base phase 3
+  const f = endlessCfg && endlessCfg.ringFromFloor;
+  const floor = typeof f === "number" && Number.isFinite(f) ? f : ringFrom;
+  return i >= 1 ? Math.min(ringFrom, floor) : ringFrom;
+}
+
 export class Warden {
   constructor(x, y, z, cfg = CONFIG.boss) {
     const c = cfg;
@@ -91,6 +105,7 @@ export class Warden {
     this.sweepTo = 0;
     this.sweepAlt = -1;    // first sweep crosses to +x
     this.ringCd = c.ring.every;
+    this.ringShots = 0; // I73: ring-firing telemetry (never read by the sim; debug probe)
     // I62: pattern state (base cfg: streamN stays 0, tUp unused, vx path dead)
     this.tUp = 0;
     this.streamN = 0; this.streamT = 0; this.streamTwist = 0; this.streamDt = 0.1;
@@ -212,6 +227,7 @@ export class Warden {
       this.ringCd -= dt;
       if (this.ringCd <= 0) {
         this.ringCd = c.ring.every;
+        this.ringShots++; // I73: telemetry (never read by the sim)
         for (let i = 0; i < c.ring.count; i++) {
           const th = (i / c.ring.count) * Math.PI * 2;
           fire(this.x, this.y, this.z,
@@ -304,7 +320,7 @@ export class WardenRun {
       // (i == queue.length) where the lifecycle would otherwise stall.
       const v = this.endless.variants;
       const mul = endlessWardenScale(this.endlessN, this.endless); // I71: per-Warden hp escalation (1.0 at n=0)
-      this.queue.push({ atZ: this.queue[this.queue.length - 1].atZ + this.endless.wardenEvery, variant: v[this.endlessN % v.length], mul });
+      this.queue.push({ atZ: this.queue[this.queue.length - 1].atZ + this.endless.wardenEvery, variant: v[this.endlessN % v.length], mul, n: this.endlessN }); // I73: n indexes the ring-unlock escalation (base entries: no n key)
       this.endlessN++;
       if (this.status === "clear") this.status = "none";
     }
@@ -318,6 +334,7 @@ export class WardenRun {
         const v = c.variants ? c.variants[q.variant] : null;
         let vc = variantCfg(c, v);
         if (q.mul !== undefined && q.mul !== 1) vc = Object.assign({}, vc, { hp: Math.max(1, Math.round(vc.hp * q.mul)) }); // I71: NG+ Warden hp escalation (fresh copy - variantCfg returns base by identity when v is null)
+        if (typeof q.n === "number") vc = Object.assign({}, vc, { ring: Object.assign({}, vc.ring, { from: endlessWardenRingFrom(q.n, vc.ring.from, this.endless) }) }); // I73: NG+ Warden ring-unlock escalation (fresh ring copy ALWAYS - variants 1-3 share the base ring object by identity)
         this.warden = new Warden(0, 0, q.atZ + 20, vc);
         this.warden.paletteIdx = q.variant; // I57: render swaps to this tint
         this.lastName = this.warden.name;

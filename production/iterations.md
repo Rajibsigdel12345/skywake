@@ -1388,3 +1388,24 @@ Screenshot: .evidence/I72/shot-v0-gasgiant.png - banded gas giant + 2 distinct r
 **Quality bar:** npm test 397/397 green. npm run build green, vendor pins 4/4 EXACT, dist byte-identical on rebuild.
 
 **Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 of the changed dist files on rajibsigdel12345.github.io/skywake/.
+## I73 - NG+ Warden pattern escalation: radial ring unlock at phase 2 for appended Wardens n>=1 (401 tests, SMOKE73 11/11)
+
+> **Goal:** NG+ cycles must be *structurally* deeper, not just numerically. I71 escalated Warden HP (endlessWardenScale, ramp 0.10 cap 2.5). I73 escalates the PATTERN: appended NG+ Wardens with index n>=1 unlock the radial ring one phase EARLIER (ring.from 3 -> 2, floor at 2). n=0 stays bit-identical to I63/I71; the base campaign (endless=null) and the key-absent rollback are untouched. Phase 1 (the readable arrival) is deliberately NEVER armed - the floor is 2, not 1 (doc 6: patterns readable/telegraphed, arrival clean). Frozen spec: .evidence/I73/README.md.
+
+**P1 - core (src/core/boss.js LF + src/core/config.js CRLF):** (a) NEW exported pure fn `endlessWardenRingFrom(n, ringFrom, endlessCfg)` - i = max(0, n|0); non-number ringFrom -> base 3 (no escalation, no crash); floor = endlessCfg.ringFromFloor if number else ringFrom; return i>=1 ? min(ringFrom, floor) : ringFrom (n=0 -> EXACTLY ringFrom, bit-identity). (b) Warden ctor `this.ringShots = 0` (telemetry; the sim never reads it -> determinism preserved). (c) WardenRun lazy-append: queue entry gains `n: this.endlessN` (base entries: NO n key). (d) WardenRun spawn path, after the I71 mul line: `if (typeof q.n === "number")` -> fresh `ring` copy with `from: endlessWardenRingFrom(...)` (fresh copy ALWAYS - variants 1-3 share the base ring object by identity; the base cfg is never mutated). (e) ring fire block `this.ringShots++`. config.boss.endless gains `ringFromFloor: 2` (key absent = no-op rollback: the fn falls back to the variant's own from).
+
+**P2 - probes (src/main.js CRLF):** `__vr.bossDmg(frac)` (set hp = max(0.001, maxHp*frac); no RNG, no kill) + `get boss()` gains `ringShots: b.ringShots`. Debug-only.
+
+**P3 - unit tests (+4, tests/boss.test.js LF):** (1) endlessWardenRingFrom ladder incl. bit-identity (0,3)=3 / (0,2)=2, (1,3)=2, (5,3)=2, (2,2)=2 (MOTHERSHIP own 2 stays), null/{} cfg -> 3, "x"/NaN -> 3, -1 -> 3. (2) appends carry n 0/1/2 alongside mul; base entries have no n key. (3) SPAWN ladder: ring.from 3/2/2 EXACT (GRAVEMINDER 3 / DUSTWRIGHT 3->2 / DOMINION 3->2) + hp 72/94/120 re-pin + n 0/1/2. (4) BEHAVIOR: spawned n=1 cfg (from 2) fires the 8-bolt ring in phase 2 (I62-5 isolation: barrage/sweep cd 9999, hp 0.4, window ring.every+2) = 8; n=0 cfg (from 3) = 0; CONFIG.boss.ring.from stays 3 (base never mutated). 401/401 green.
+
+**P4 - SMOKE73 (headless Chrome CDP, serve 4179, fine ff() sim windows, WITH MEASUREMENT):** menuNew -> god -> fly the campaign (kill the 5 base Wardens 60/72/85/100/120, ride levelclear/victory) -> ngPlus() at the victory screen (z 8887) -> measure the appended NG+ Wardens with fine ff() windows:
+- Warden A (n=0 GRAVEMINDER, 72hp, ringFrom 3): arrival clean - ff(120) no-damage -> phase 1, ringShots 0 (never armed on entry); hold phase 2 (frac 0.60) over 12s (2x ring.every) -> ringShots stays 0 (ring gated at from 3); drop to phase 3 (frac 0.30) -> ring FIRES (ringShots 1, phase 3) - base behavior retained.
+- Warden B (n=1 DUSTWRIGHT, 94hp, ringFrom 2): arrival clean - ff(120) -> phase 1, ringShots 0; THE I73 ASSERTION: hold phase 2 (frac 0.60) -> ring FIRES in phase 2 (ringShots 1, phase 2).
+- F hygiene: no NaN in any boss probe, ship alive (over false, z 14478), console 0-0, exceptions 0. 11/11.
+Screenshot: .evidence/I73/shot-i73-warden-b-phase2-ring.png - the n=1 DUSTWRIGHT Warden firing the radial ring in phase 2.
+
+**Dist:** 7,824,745 B / 94 files WITH MEASUREMENT (+541 B vs the I72 baseline 7,824,204 B - code-only: boss.js pure fn + telemetry + spawn/append, config.js ringFromFloor, main.js 2 probes). Ceiling 8,000,000 B UNCHANGED (headroom 175,255 B).
+
+**Quality bar:** npm test 401/401 green. npm run build green, vendor pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017), dist byte-identical on rebuild.
+
+**Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 of the changed dist files (boss.js + config.js + main.js) on rajibsigdel12345.github.io/skywake/.

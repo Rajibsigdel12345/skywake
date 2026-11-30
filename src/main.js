@@ -1400,8 +1400,9 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   ff(steps) { let n = 0; for (let i = 0; i < steps; i++) { if (menu.screen !== "play" || paused || enemies.over) break; simStep(0.1); n++; } return n; }, // I57: real sim substeps (dt 0.1)
   renderFrame() { frame(); return true; }, // I57 smoke: deterministic render tick (labels are set in the render pass)
   bossKill() { const b = warden.warden; if (!b || b.dead) return false; b.hp = 0; b.dead = true; onBossDestroyed({ x: b.x, y: b.y, z: b.z }); return true; }, // I57 debug hook
+  bossDmg(frac) { const b = warden.warden; if (!b || b.dead) return false; b.hp = Math.max(0.001, b.maxHp * frac); return b.hp; }, // I73 debug hook (set the hp fraction; no RNG, no kill)
   get level() { const lvFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); return { idx: lvFull.idx, ngPlus: ngPlusOn, cycle: lvFull.cycle, z: Math.round(flight.z), status: warden.status, killed: warden.killed, down: Number(wardenDownT.toFixed(2)), pendingClear, pendingVictory }; }, // I57 + I63 probe
-  get boss() { const b = warden.warden; if (!b) return null; return { status: warden.status, name: b.name, phase: b.phase, hp: b.hp, x: +b.x.toFixed(3), streamN: b.streamN, tele: +b.barrageTele > 0, stream: !!b.cfg.barrage.stream, sway: !!b.cfg.sway, ringFrom: b.cfg.ring.from }; }, // I62 debug probe (debug-only)
+  get boss() { const b = warden.warden; if (!b) return null; return { status: warden.status, name: b.name, phase: b.phase, hp: b.hp, x: +b.x.toFixed(3), streamN: b.streamN, tele: +b.barrageTele > 0, stream: !!b.cfg.barrage.stream, sway: !!b.cfg.sway, ringFrom: b.cfg.ring.from, ringShots: b.ringShots }; }, // I62/I73 debug probe (debug-only)
   get campaign() { let raw = null; try { raw = localStorage.getItem(CAMPAIGN_KEY); } catch (e) {} return { cleared: campaignCleared, raw }; }, // I58 debug probe (debug-only)
   get toast() { return { t: Number(toastT.toFixed(2)), text: toastText }; }, // I57 probe
   setView(v) { settings.view = v; saveSettings(); applyView(v); syncSettingsUI(); return viewMode; }, // I56 debug hook (debug-only)

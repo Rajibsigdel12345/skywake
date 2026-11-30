@@ -7,7 +7,7 @@ import { CONFIG } from "../src/core/config.js";
 import { AsteroidField } from "../src/core/asteroidField.js";
 import { EnemySystem } from "../src/core/enemies.js";
 import { Targeting } from "../src/core/targeting.js";
-import { WardenRun, Warden, variantCfg, endlessWardenScale } from "../src/core/boss.js"; // I71
+import { WardenRun, Warden, variantCfg, endlessWardenScale, endlessWardenRingFrom } from "../src/core/boss.js"; // I71/I73
 import { bossQueue, bossQueueFrom } from "../src/core/levels.js"; // I57 + I63
 
 const DT = 1 / 60;
@@ -750,4 +750,98 @@ test("I71 base: 5 campaign Wardens untouched (60/72/85/100/120, no mul key)", ()
   for (let i = 0; i < 5; i++) hps.push(i71ActivateKill(w, ship, field).hp);
   assert.deepEqual(hps, [60, 72, 85, 100, 120]);
   for (const q of w.queue) assert.equal("mul" in q, false); // base queue entries: no mul key
+});
+// ---------- I73: NG+ Warden ring-unlock escalation (n>=1: ring.from -> floor 2) ----------
+
+// I73: advance to the current queue boss, capture spawn stats + ring.from, kill,
+// step once (death -> clear/none). Returns { hp, name, ringFrom, n }.
+function i73ActivateKill(w, ship, field) {
+  w.step(0.016, ship, field, i63Fire); // trigger the lazy NG+ append (if any) before reading the queue
+  const q73 = w.queue[w.i];
+  assert.ok(q73, "queue entry for boss " + w.i);
+  i63Advance(w, ship, field, q73.atZ - CONFIG.boss.enterZ + 1);
+  assert.equal(w.status, "active", "boss at queue " + w.i + " active");
+  const out = { hp: w.warden.maxHp, name: w.warden.name, ringFrom: w.warden.cfg.ring.from, n: typeof q73.n === "number" ? q73.n : null };
+  w.warden.hp = 0; w.warden.dead = true;
+  w.step(0.016, ship, field, i63Fire);
+  return out;
+}
+
+test("I73 ringFrom: n=0 bit-identity EXACT; n>=1 floors at ringFromFloor 2", () => {
+  const cfg = CONFIG.endless;
+  assert.equal(endlessWardenRingFrom(0, 3, cfg), 3);
+  assert.equal(endlessWardenRingFrom(0, 2, cfg), 2); // n=0: EXACTLY the variant's own from (MOTHERSHIP keeps 2)
+  assert.equal(endlessWardenRingFrom(1, 3, cfg), 2);
+  assert.equal(endlessWardenRingFrom(5, 3, cfg), 2);
+  assert.equal(endlessWardenRingFrom(2, 2, cfg), 2); // already 2: min stays 2
+  assert.equal(endlessWardenRingFrom(3, 3, null), 3); // null cfg: no escalation (base campaign safe)
+  assert.equal(endlessWardenRingFrom(3, 3, {}), 3); // key absent: rollback no-op
+  assert.equal(endlessWardenRingFrom(3, "x", cfg), 3); // non-number ringFrom -> base 3, no crash
+  assert.equal(endlessWardenRingFrom(3, NaN, cfg), 3); // NaN ringFrom -> base 3, no NaN leak
+  assert.equal(endlessWardenRingFrom(-1, 3, cfg), 3); // negative clamps to n=0
+});
+
+test("I73 WardenRun: appends carry n 0 / 1 / 2 alongside mul; base entries: no n key", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue(), CONFIG.endless);
+  const ship = i63Ship(0);
+  const field = i63Field();
+  i63Kills(w, ship, field, 5);
+  w.step(0.016, ship, field, i63Fire); // append #1 (n=0)
+  assert.equal(w.queue[5].n, 0);
+  i63KillOne(w, ship, field); // kill #6
+  w.step(0.016, ship, field, i63Fire); // append #2 (n=1)
+  assert.equal(w.queue[6].n, 1);
+  i63KillOne(w, ship, field); // kill #7
+  w.step(0.016, ship, field, i63Fire); // append #3 (n=2)
+  assert.equal(w.queue[7].n, 2);
+  assert.equal(w.endlessN, 3);
+  for (let k = 0; k < 5; k++) assert.equal("n" in w.queue[k], false); // base queue entries: no n key
+});
+
+test("I73 spawn: appended Warden ring ladder 3 / 2 / 2 EXACT (hp 72/94/120 re-pin)", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue(), CONFIG.endless);
+  const ship = i63Ship(0);
+  const field = i63Field();
+  i63Kills(w, ship, field, 5);
+  w.step(0.016, ship, field, i63Fire); // append #1
+  const got = [i73ActivateKill(w, ship, field), i73ActivateKill(w, ship, field), i73ActivateKill(w, ship, field)];
+  assert.deepEqual(got.map((g) => g.ringFrom), [3, 2, 2]); // GRAVEMINDER 3 / DUSTWRIGHT 3->2 / DOMINION 3->2
+  assert.deepEqual(got.map((g) => g.hp), [72, 94, 120]); // I71 hp ladder re-pin
+  assert.deepEqual(got.map((g) => g.n), [0, 1, 2]);
+});
+
+test("I73 behavior: spawned n=1 cfg (from 2) fires the 8-bolt ring in phase 2; n=0 (from 3) does not", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue(), CONFIG.endless);
+  const ship = i63Ship(0);
+  const field = i63Field();
+  i63Kills(w, ship, field, 5);
+  w.step(0.016, ship, field, i63Fire); // append #1 (n=0)
+  i63Advance(w, ship, field, w.queue[5].atZ - CONFIG.boss.enterZ + 1);
+  assert.equal(w.status, "active");
+  const cfg0 = w.warden.cfg; // n=0 spawn (GRAVEMINDER, from 3)
+  w.warden.hp = 0; w.warden.dead = true;
+  w.step(0.016, ship, field, i63Fire); // death -> clear
+  w.step(0.016, ship, field, i63Fire); // append #2 (n=1)
+  i63Advance(w, ship, field, w.queue[6].atZ - CONFIG.boss.enterZ + 1);
+  assert.equal(w.status, "active");
+  const cfg1 = w.warden.cfg; // n=1 spawn (DUSTWRIGHT, from 2)
+  assert.equal(cfg0.ring.from, 3);
+  assert.equal(cfg1.ring.from, 2);
+  // I62-5 isolation pattern (fresh copies - never mutate a shared cfg)
+  const iso = (c) => Object.assign({}, c, {
+    barrage: Object.assign({}, c.barrage, { cd: [9999, 9999, 9999] }),
+    sweep: Object.assign({}, c.sweep, { every: [9999, 9999, 9999] }),
+  });
+  const ringShotsInPhase2 = (c) => {
+    const b = new Warden(0, 0, 100, iso(c));
+    b.state = "active";
+    b.hp = 0.4 * b.maxHp; // phase 2 on first step
+    const sh = { x: 0, y: 0, z: 45, vx: 0, vy: 0, vz: 14, radius: CONFIG.ship.radius };
+    let fired = 0;
+    for (let f = 0; f < Math.round((c.ring.every + 2) / DT); f++) { b.step(DT, sh, () => fired++); sh.z += 14 * DT; }
+    return fired;
+  };
+  assert.equal(ringShotsInPhase2(cfg1), 8); // I73: the ring fires in phase 2 (8 bolts)
+  assert.equal(ringShotsInPhase2(cfg0), 0); // n=0: the phase-3 gate holds
+  assert.equal(CONFIG.boss.ring.from, 3); // base never mutated
 });
