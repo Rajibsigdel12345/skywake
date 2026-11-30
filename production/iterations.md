@@ -1685,3 +1685,23 @@ Verified WITH MEASUREMENT:
 
 Files: assets/stinger.glb, tests/assetDecode.test.js, src/main.js (nodeProbe), production/iterations.md.
 Residual (I85+): fleet remaster next-weakest - drone 70.0 KB / artillery 71.4 / splitter 74.7 / carrier 78.1 / warden 82.3 / sentry 88.7; same pipeline (scope/build/encode/probe/repin/smoke with nodeProbe gate per ship; check each ship's node routing in main.js setEnemyGLB BEFORE freezing node names; ~90 KB budget each, re-measure dist per landing).
+
+## I85 - Fleet remaster: drone v3 "base grunt" Blender remaster (2026-12-01)
+
+Goal: continuing the user standing critique - the enemy fleet must read as real spaceships. I85 = remaster of the weakest fleet GLB (drone, 70,024 B v2) in Blender 5.2.3 headless with the I79 silhouette-first greeble language. Drone is the most common enemy (chance 0.55) so it must read clearly at long range. FROZEN scope .evidence/I85/scope-check-I85.md.
+
+Changes:
+- assets/drone.glb: v3 "base grunt" - single node VR_Drone 5,572 t (pass 1 was 4,816 t, under the frozen 5400-6800 band -> frozen P2 detail pass re-bake; ALL_GATES_PASS). Silhouette: compact angular 30-gon flattened fuselage (x -0.82 to tip 1.12) + WIDE flat swept wings to +/-0.87 (xspan 2.283, wingspan zspan 1.740, RAD 1.47) + root fillets + LE pod rows (4/side) + wingtip pods + single dorsal fin to z 0.42 + 2 side intakes (14-gon) + 18-gon rear engine + 12 exhaust slats + dense greeble (spine ridge, vent rows, flanks, belly, keel, nose rings 9/7/8, probe collar + mid-ring facets) + nose 6-gon probe to 1.34 + canopy lens sphere at (0.72,0,0.145). Color bakes: canopy 0.84 / wingtips 0.52 / probe 0.58 / rear 0.40 / spine+fin 0.58 / base hband 0.44-0.54.
+- MID-RUN ENVELOPE FIX (patch85.cjs): P2 first bake xspan 2.362 FAIL (frozen 2.10-2.30) - a rear flank greeble row (9 boxes at 0.26-i*0.155) extended to x -1.022 behind the engine. Patched 3 rear greeble rows to stay inside the hull (mid-flank 0.30-i*0.13, rear-flank -0.02-i*0.115, keel -0.04-i*0.10); counts + tris unchanged.
+- I609 encode (encode85.cjs, INDICES mode, byteStride on all views, determinism + lossless checks): assets/drone.glb = 87,360 B sha16 ED017EEDB3FE62EA (cap 90,000 B; v2 70,024 B backed up .evidence/I85/orig/drone_v2_current.glb).
+- tests/assetDecode.test.js re-pin WITH MEASUREMENT, 4 replacements (title, tris 4244->5572, xspan 2.10->2.28, byte-cap comment; zspan 1.74 line unchanged; node name VR_Drone preserved from v2 -> zero code change, drone routing = all nodes -> droneMat color 0x5a7089 emissive 0x37d5ff).
+
+Verified WITH MEASUREMENT:
+- npm test 414/414 green.
+- dist 7,910,572 B / 94 files WITH MEASUREMENT (pre 7,893,236; delta exactly the GLB delta +17,336 B; under 8,000,000 ceiling, headroom 89,428 B).
+- probe85 (glb, Y-up): tris 5,572 / xspan 2.283 / zspan(wings) 1.740 / yspan(up) 0.633.
+- SMOKE85 PASS 15/15: S1 spawn("drone") alive (fieldTypes {drone:1}, ship pos finite no NaN); S2 nodeProbe("VR_Drone") vis=1/tot=12 (pool 12) + emissive 37d5ff (droneMat); S3 cockpit children=13 + ship hidden/frame visible (I83 intact); G4 cursor none + PWA manifest (Skywake/standalone/landscape ../+../ 512+192) + sw.js; C1 desktop 0-0 no-NaN + C-mobile 844x390 0-0. TOTAL console errors=0 exceptions=0.
+- SCREENSHOTS (view_image): smoke85_chase.png - player ship + drone at z+32 read well among the belt. smoke85_cockpit.png - I83 cockpit frame intact. vis85_close.png - drone at z+14 reads as a small cyan-lit winged shape. vis85_top.png - 2nd drone above-left at (-3.5,+4.5,+16) reads as a small real winged grunt.
+
+Files: assets/drone.glb, tests/assetDecode.test.js, production/iterations.md.
+Residual (I86+): fleet remaster next-weakest - artillery 71.4 KB / splitter 74.7 / carrier 78.1 / warden 82.3 / sentry 88.7; same pipeline (scope/build/encode/probe/repin/smoke with nodeProbe gate per ship; check each ship's node routing in main.js setEnemyGLB BEFORE freezing node names - carrier has shield-bubble child vrCarrierBubble + shield state, preserve the node names the runtime depends on; ~90 KB budget each, re-measure dist per landing).

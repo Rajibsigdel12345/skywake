@@ -187,7 +187,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "artillery.glb": 120000, // I27 pre-registered cap (measured 49,552 B; I27.1 rev A 49,504 B; I30 rev B 71,368 B)
     "carrier.glb": 120000, // I29 pre-registered cap (I31 rev C measured 78,148 B)
     "stinger.glb": 90000, // I34 NEW cap (v1 57,100 B; v2 measured 67,752 B; I84 v3 measured 80,564 B)
-    "drone.glb": 90000, // I36 NEW cap (v1 61,272 B; v2 measured 70,024 B)
+    "drone.glb": 90000, // I36 NEW cap (v1 61,272 B; v2 measured 70,024 B; I85 v3 measured 87,360 B)
     "boss.glb": 260000, // I37 NEW cap (v1 79,996 B; v2 measured 202,216 B)
     "enemy_phantom.glb": 320000, // I40 NEW cap (measured 299,136 B)
     "enemy_bulwark.glb": 200000, // I40 NEW cap (measured 183,852 B)
@@ -290,12 +290,12 @@ test("I30: artillery GLB v2 (art pass 2) - single node VR_Artillery + 1 prim + t
   assert.equal(d.prims[0].color, true);
 });
 
-test("I36: drone v2 GLB - single node VR_Drone + 1 prim + tris EXACT 4,244 + forward xspan 2.10 (+/-2%) + wingspan zspan 1.74 (+/-2%) + COLOR_0", () => {
+test("I85: drone v3 GLB - single node VR_Drone + 1 prim + tris EXACT 5,572 + forward xspan 2.28 (+/-2%) + wingspan zspan 1.74 (+/-2%) + COLOR_0", () => {
   const d = all()["drone.glb"];
   assert.deepEqual(d.nodeNames, ["VR_Drone"]);
   assert.equal(d.prims.length, 1);
-  assert.equal(d.prims[0].tris, 4244);
-  assert.ok(Math.abs(d.prims[0].xspan - 2.10) / 2.10 < 0.02, "drone forward xspan drift");
+  assert.equal(d.prims[0].tris, 5572);
+  assert.ok(Math.abs(d.prims[0].xspan - 2.28) / 2.28 < 0.02, "drone forward xspan drift");
   assert.ok(Math.abs(d.prims[0].zspan - 1.74) / 1.74 < 0.02, "drone wingspan zspan drift");
   assert.equal(d.prims[0].color, true);
 });
