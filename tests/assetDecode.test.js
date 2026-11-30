@@ -180,7 +180,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "asteroid_S.glb": 40000,
     "asteroid_S_B.glb": 40000,
     "asteroid_comet.glb": 50500,
-    "seeker.glb": 110000, // I79 v3 measured 104,608 B (v2 68,020 B; v1 75,340 B)
+    "seeker.glb": 110000, // I90 v4 measured 68,788 B (I79 v3 104,608 B; v2 68,020 B)
     "flyer.glb": 105000, // I79 v3 measured 99,180 B (v2 80,216 B; v1 60,676 B)
     "golden_rock.glb": 120000, // I23 renegotiated WITH MEASUREMENT (measured 116,196 B; initial 95,000 cap assumed per-vertex export)
     "splitter.glb": 120000, // I25 pre-registered cap (I32 rev B 74,740 B; I87 v3 measured 59,572 B)
@@ -207,14 +207,14 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     assert.ok(d[f].bytes <= caps[f], f + " over byte cap: " + d[f].bytes);
   }
 });
-test("I79: seeker v3 GLB - 3 flat identity nodes + per-prim tris EXACT (7,276 total) + +X-forward contract", () => {
+test("I90: seeker v4 GLB - 3 flat identity nodes + per-prim tris EXACT (2,720 total) + +X-forward contract", () => {
   const d = all()["seeker.glb"];
   assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Seeker_Engine", "VR_Seeker_Hull", "VR_Seeker_Wing"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Seeker_Hull"].tris, 3084);
-  assert.equal(p["VR_Seeker_Wing"].tris, 2616);
-  assert.equal(p["VR_Seeker_Engine"].tris, 1576);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 7276);
+  assert.equal(p["VR_Seeker_Hull"].tris, 1188);
+  assert.equal(p["VR_Seeker_Wing"].tris, 864);
+  assert.equal(p["VR_Seeker_Engine"].tris, 668);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2720);
   assert.ok(Math.abs(p["VR_Seeker_Hull"].xspan - 2.75) / 2.75 < 0.02, "seeker hull xspan drift (forward contract)");
   assert.ok(Math.abs(p["VR_Seeker_Wing"].zspan - 1.66) / 1.66 < 0.02, "seeker wing span drift");
   assert.equal(p["VR_Seeker_Hull"].color, true);

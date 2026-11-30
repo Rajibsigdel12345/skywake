@@ -1783,3 +1783,15 @@ Verified WITH MEASUREMENT:
 
 Files: assets/enemy_sentry.glb, tests/assetDecode.test.js, production/iterations.md.
 Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Remaining un-remastered fleet: seeker + flyer (candidates craft_racer -> seeker, craft_speederC -> flyer) - only if the user asks. warden.glb = ORPHAN (no loader entry), do not remaster. Ceiling 8,300,000 B, headroom 358,580 B.
+
+## I90 - Fleet remaster: seeker v4 store-first remaster (Kenney craft_racer, CC0)
+
+- Source: Kenney "craft_racer" (CC0) from the I87 store pack (.evidence/I87/store/extracted/Models/GLTF format/), reused not re-downloaded.
+- Decision (I89 precedent): store mesh is one welded mesh with 4 overlapping materials -> parametric store-seeded rebuild borrowing proportions; 3 contract nodes preserved (VR_Seeker_Hull / VR_Seeker_Wing / VR_Seeker_Engine) so zero runtime code change (main.js L847 routes all nodes to single seekerMat, flatShading + vertexColors).
+- Root-caused the wing-zspan overshoot bug: add_box face winding was inverted on top/bottom faces (verified: a 0.10 half-extent cube beveled at 0.02 measured 0.12 - the bevel modifier cuts OUTWARD on inverted normals). Fixed with bmesh.ops.recalc_face_normals before to_mesh on all 3 nodes; also thickened the wing window frame plate (sy 0.020 -> 0.030, center s*0.822 -> s*0.81) so opposing bevels (width 0.02) do not degenerate on the thin plate. Post-fix measured: Hull xspan 2.755 (pin 2.75 +/-2% OK), Wing zspan 1.680 (pin 1.66 +/-2% OK), Engine spans unchanged.
+- Rebuilt seeker_raw90.glb (103,712 B raw) -> I609 encode pattern (encode90.cjs, INDICES/byteStride/determinism/lossless) -> assets/seeker.glb 68,788 B (v3 was 104,608 B, backed up .evidence/I90/orig/seeker_v3_current.glb).
+- Re-pin WITH MEASUREMENT (tests/assetDecode.test.js): I90 seeker v4, per-prim tris Hull 1188 / Wing 864 / Engine 668 = 2,720 total (v3 7,276), spans 2.75/1.66 held, COLOR_0 x3, byte cap comment updated.
+- npm test 414/414. Build: dist 7,905,600 B / 94 files (pre 7,941,420 B / 94, delta -35,820 B = exact seeker swap; ceiling 8,300,000 B unchanged).
+- SMOKE90 PASS 15/15 (seeker spawn + fieldTypes.seeker=1 + 3 nodes vis=1/tot=12 + emissive ff5533 x3 + cockpit frame 13 + cursor none + PWA + C1 desktop 0-0 + C-mobile 0-0; shots seek_{side,front,top}90.png viewed: wide low blocky dart, nose wedge, dorsal spine, windowed side pods, stepped tail + twin nozzles - distinct silhouette vs v3).
+- FINDING FOR FUTURE BUILDS: all Blender parametric builds in this project use the add_box pattern - any node built before this fix may carry the same inverted-winding/bevel-overshoot in its envelope; pins were re-pinned WITH MEASUREMENT at each landing so tests stay green, but new builds MUST call bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]) before to_mesh.
+- Residual: I91 = flyer v4 store-first remaster (Kenney craft_speederC CC0) is the LAST store-first remaster in the program (per .evidence/I87/candidates.md); warden.glb remains an orphan (no store candidate) untouched.
