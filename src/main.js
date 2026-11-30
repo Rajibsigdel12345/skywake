@@ -671,6 +671,73 @@ crosshair.innerHTML =
   '<div style="position:absolute;top:-15px;left:-1px;width:2px;height:10px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
   '<div style="position:absolute;top:5px;left:-1px;width:2px;height:10px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
   '<div style="position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#dff4ff;box-shadow:0 0 6px #35c8ff;"></div>';
+// I52: chase-view aim reticle - projects the ACTUAL cannon aim line (DOM, render-only).
+// Bullet velocity direction (combat.js): ship.v + cannon.speed*aim (locked) or +Z (free).
+const reticleEl = el("position:fixed;left:0;top:0;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:10;pointer-events:none;display:none;color:#8fd0ff;");
+reticleEl.id = "aimreticle";
+{
+  const AR_T = "position:absolute;background:currentColor;box-shadow:0 0 6px currentColor;";
+  reticleEl.innerHTML =
+    '<div style="' + AR_T + 'left:13px;top:0;width:2px;height:8px;"></div>' +
+    '<div style="' + AR_T + 'left:13px;top:20px;width:2px;height:8px;"></div>' +
+    '<div style="' + AR_T + 'left:0;top:13px;width:8px;height:2px;"></div>' +
+    '<div style="' + AR_T + 'left:20px;top:13px;width:8px;height:2px;"></div>' +
+    '<div style="' + AR_T + 'left:12px;top:12px;width:4px;height:4px;border-radius:50%;"></div>';
+}
+const reticleState = { on: false, x: 0, y: 0, state: "free", edge: false };
+const _retV = new THREE.Vector3();
+const _retW = new THREE.Vector3();
+const _retCamDir = new THREE.Vector3();
+function updateAimReticle(tg) {
+  if (viewMode !== "chase") {
+    if (reticleEl.style.display !== "none") reticleEl.style.display = "none";
+    reticleState.on = false;
+    return;
+  }
+  if (!tg) return; // paused / game over: freeze the last pose
+  const sp = CONFIG.combat.cannon.speed;
+  const ax = tg.aim ? tg.aim.x : 0, ay = tg.aim ? tg.aim.y : 0, az = tg.aim ? tg.aim.z : 1;
+  const ddx = flight.vx + ax * sp, ddy = flight.vy + ay * sp, ddz = flight.speed + az * sp;
+  const dl = Math.hypot(ddx, ddy, ddz) || 1;
+  let D = 30; // free aim: a fixed readable range
+  if (tg.aim) { // locked: the clamped distance to the locked target
+    for (const o2 of field.items) if (o2.id === tg.lockedId && !o2.dead) {
+      const qx = o2.x - flight.x, qy = o2.y - flight.y, qz = o2.z - flight.z;
+      D = Math.min(45, Math.max(10, Math.hypot(qx, qy, qz)));
+      break;
+    }
+  }
+  _retV.set(flight.x + (ddx / dl) * D, flight.y + (ddy / dl) * D, flight.z + (ddz / dl) * D);
+  camera.updateMatrixWorld(); // I52: same-frame camera pose for the projection
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); // I52: the renderer refreshes this later in the frame
+  camera.getWorldDirection(_retCamDir);
+  _retW.copy(_retV).sub(camera.position);
+  if (_retW.dot(_retCamDir) <= 0) { // defensive: aim line behind the camera (cannot happen in chase)
+    if (reticleEl.style.display !== "none") reticleEl.style.display = "none";
+    reticleState.on = false;
+    return;
+  }
+  _retV.project(camera);
+  const RW = renderer.domElement.clientWidth, RH = renderer.domElement.clientHeight;
+  let rpx = (_retV.x * 0.5 + 0.5) * RW, rpy = (-_retV.y * 0.5 + 0.5) * RH;
+  let rEdge = false;
+  const RM = 24;
+  if (rpx < RM || rpx > RW - RM || rpy < RM || rpy > RH - RM) {
+    rEdge = true;
+    rpx = Math.min(RW - RM, Math.max(RM, rpx));
+    rpy = Math.min(RH - RM, Math.max(RM, rpy));
+  }
+  const rState = tg.aim ? "lock" : (tg.best ? "track" : "free");
+  reticleEl.style.color = rState === "lock" ? "#9dffb0" : rState === "track" ? "#ffd28a" : "#8fd0ff";
+  reticleEl.style.opacity = rEdge ? "0.55" : "1";
+  reticleEl.style.transform = "translate(" + rpx.toFixed(1) + "px," + rpy.toFixed(1) + "px)";
+  if (reticleEl.style.display !== "block") reticleEl.style.display = "block";
+  reticleState.on = true;
+  reticleState.x = Math.round(rpx);
+  reticleState.y = Math.round(rpy);
+  reticleState.state = rState;
+  reticleState.edge = rEdge;
+}
 
 const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
 pauseOv.textContent = "PAUSED - ESC TO RESUME";
@@ -787,6 +854,7 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
     get batterDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "batter") a.push({ st: o.bt.st, age: Number(o.bt.age.toFixed(1)), charged: o.bt.charged, ring: Number(o.bt.ring.toFixed(1)), exit: !!o.bt.exit, dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I49 debug probe (debug-only): per-entry FSM state
   get touch() { return { ui: TOUCH_UI, up: touch.up, down: touch.down, left: touch.left, right: touch.right, boost: touch.boost, fire: touch.fire, lock: touch.lock }; }, // I51 debug probe (debug-only): touch state
   get paused() { return paused; }, // I51 debug probe (debug-only): pause state
+  get aimReticle() { return { on: reticleState.on, x: reticleState.x, y: reticleState.y, state: reticleState.state, edge: reticleState.edge }; }, // I52 debug probe (debug-only): reticle state
   touchBtn(name) { const b = touchBtns[name]; if (!b) return null; const rc = b.getBoundingClientRect(); return { x: rc.left + rc.width / 2, y: rc.top + rc.height / 2, w: rc.width, h: rc.height }; }, // I51 debug hook (debug-only): button center for CDP touch dispatch
   get ship() { return { hp: enemies.hp, over: enemies.over, maxHp: enemies.cfg.playerHp }; }, // I46 debug probe (debug-only): ship survival state (root-cause of the smoke freeze)
   god() { enemies.hp = 1e9; return enemies.hp; }, // I46 debug hook (debug-only): make the ship effectively invincible for smoke runs
@@ -1040,6 +1108,7 @@ function frame() {
       chargeRing.scale.setScalar((tg.best.radius * 1.35 + 0.3) * (1 + (1 - tg.charge) * 1.5));
     } else chargeRing.visible = false;
   }
+  updateAimReticle(tg); // I52: chase aim reticle (DOM, render-only)
   const cz = camera.position.z;
   let dirty = false;
   for (let i = 0; i < STARS; i++) {
