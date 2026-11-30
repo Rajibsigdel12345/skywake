@@ -38,7 +38,8 @@ export class EnemySystem {
     this.over = false;
     return this;
   }
-  materialize(shipZ, field) {
+  materialize(shipZ, field, ship) { // I48: ship ref (x/y) for the Aegis escort pick; 2-arg test calls get the corridor center
+    this.lastShip = ship || { x: 0, y: 0, z: shipZ };
     const c = this.world;
     const target = Math.floor((shipZ + c.horizon) / c.segmentLen);
     while (this.nextSeg < target) this.spawnSegment(this.nextSeg++, field);
@@ -183,6 +184,9 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
+    if (b.aegis > 0 && b.sector >= c.aegisSector && r.chance(b.aegis)) { // I48: the Aegis - shield escort (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+      this.spawnAegis(field, r, sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -203,6 +207,86 @@ export class EnemySystem {
     this.spawnEnemy(field, "wasp", x0, y0, z, r, sc);
     this.spawnEnemy(field, "wasp", x0 - pk.spread, y0 + pk.rise, z + pk.gap, r, sc);
     this.spawnEnemy(field, "wasp", x0 + pk.spread, y0 - pk.rise, z + pk.gap, r, sc);
+  }
+  /** I48 (E:/Game ST-666 legacy, forward-flight adaptation): the Aegis - shield escort.
+   * Escorts the nearest LIVING non-aegis enemy to the ship (3D distance - the
+   * legacy was 2D; VR-F is a 3D corridor). Its shield arc faces THROUGH the
+   * escort and negates far-side player bullets (combat.js pass). 8 negations
+   * -> STUN 1.8 s + exactly ONE lead-aimed bolt. Escort gone -> FLEE 4 s.
+   * RNG: offset 130001, 3 frozen draws (orbitR / bearing / orbitDir) at spawn. */
+  spawnAegis(field, r, sc = 1) {
+    const e = this.cfg.aegis;
+    const sh = this.lastShip;
+    if (!sh) return null;
+    let live = 0;
+    for (const it of field.items) if (!it.dead && it.kind === "enemy" && it.type === "aegis") live++;
+    if (live >= e.maxConcurrent) return null; // cap BEFORE any per-id draws
+    let esc = null, d2 = 1e18;
+    for (const it of field.items) {
+      if (it.dead || it.kind !== "enemy" || it.type === "aegis") continue;
+      const dx = it.x - sh.x, dy = it.y - sh.y, dz = it.z - sh.z;
+      const q = dx * dx + dy * dy + dz * dz;
+      if (q < d2) { d2 = q; esc = it; }
+    }
+    if (!esc) return null; // no escort -> no aegis (before per-id draws)
+    const id = this.nextId; // peek: no draws between peek and spawnEnemy
+    const r7 = new RNG(segmentSeed(this.seed, id + 130001));
+    const orbitR = r7.next() * (e.orbitMax - e.orbitMin) + e.orbitMin;
+    const bearing = r7.next() * Math.PI * 2; // consumed for stream parity; used only for static escorts
+    const orbitDir = r7.next() < 0.5 ? -1 : 1;
+    let ox, oy;
+    const esp = Math.hypot(esc.vx, esc.vy);
+    if (esp > 0.15) { ox = esc.x - (esc.vx / esp) * orbitR; oy = esc.y - (esc.vy / esp) * orbitR; } // behind the travel
+    else { ox = esc.x + Math.cos(bearing) * orbitR; oy = esc.y + Math.sin(bearing) * orbitR; } // static: polar
+    const o = this.spawnEnemy(field, "aegis", ox, oy, esc.z, r, sc);
+    if (!o) return null;
+    o.ae.escortId = esc.id;
+    o.ae.orbitA = Math.atan2(oy - esc.y, ox - esc.x); // safePos nudge self-corrects on the first step (orbit ring snap; documented)
+    return o;
+  }
+  /** I48: the Aegis shield pass (combat.js calls it BEFORE any hit test).
+   * Legacy 2D geometry in the x/y plane: a player bullet is negated when it
+   * is on the FAR side of the aegis relative to its escort (dd >= 0.95*cd)
+   * and inside the shield arc (dot >= cos(arcHalf)). Returns true when eaten.
+   * 8 negations -> STUN + exactly ONE lead-aimed bolt (stun enters even if
+   * the bullet cap blocks the bolt). */
+  tryAegisNegate(bl, field, ship) {
+    const c = this.cfg, e = c.aegis;
+    for (const o of field.items) {
+      if (o.dead || o.kind !== "enemy" || o.type !== "aegis" || o.ae.st !== 0) continue;
+      let esc = null;
+      for (const it of field.items) if (!it.dead && it.kind === "enemy" && it.id === o.ae.escortId) { esc = it; break; }
+      if (!esc) continue;
+      const cx = esc.x - o.x, cy = esc.y - o.y;
+      const cd = Math.hypot(cx, cy) || 1;
+      const dx = bl.x - o.x, dy = bl.y - o.y;
+      const dd = Math.hypot(dx, dy) || 1;
+      if (dd < 0.95 * cd) continue; // bullet not beyond the escort
+      if ((cx * dx + cy * dy) / (cd * dd) < Math.cos(e.arcHalf)) continue; // outside the arc
+      const a48 = o.ae;
+      a48.negations++;
+      a48.negFlash = 1;
+      if (a48.negations >= e.negationsToStun) {
+        a48.negations = 0;
+        a48.st = 1;
+        a48.t = e.stunDur;
+        if (this.bullets.length < c.bullet.max) {
+          const ddx = ship.x - o.x, ddy = ship.y - o.y, ddz = ship.z - o.z;
+          const dist = Math.hypot(ddx, ddy, ddz) || 1;
+          const radial = (ship.vx * ddx + ship.vy * ddy + ship.vz * ddz) / dist;
+          const closing = e.stunBoltSpeed - radial;
+          const t = dist / (closing > 1 ? closing : e.stunBoltSpeed); // slow bolt: no fast-fallback
+          const tx = ship.x + ship.vx * t - o.x;
+          const ty = ship.y + ship.vy * t - o.y;
+          const tz = ship.z + ship.vz * t - o.z;
+          const d2 = Math.hypot(tx, ty, tz) || 1;
+          const sp = e.stunBoltSpeed / d2;
+          this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: tx * sp, vy: ty * sp, vz: tz * sp, life: c.bullet.life, r: e.stunBoltRadius });
+        }
+      }
+      return true; // the shield ate this bullet (first shield in line wins)
+    }
+    return false;
   }
   /** I13: ambush flank pair - one drone near each corridor edge, straddling
    * the player's straight line, slightly z-staggered. */
@@ -275,6 +359,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
       wp: type === "wasp" ? (() => { const r5 = new RNG(segmentSeed(this.seed, id + 100001)); return { st: 0, t: 0, exit: false, ang: 0, dir: r5.next() < 0.5 ? -1 : 1, age: 0, tele: e.tele }; })() : null, // I45: swarm-darter FSM (RNG drawn at spawn, step is RNG-free)
       bc: type === "beacon" ? { st: 0, t: 0, exit: false, releases: 0, charge: 0, age: 0 } : null, // I46: signal-island FSM (RNG-free at spawn; the release draws from o.rng)
       sw: type === "sweeper" ? (() => { const r6 = new RNG(segmentSeed(this.seed, id + 120001)); return { st: 0, t: 0, exit: false, hoverA: 0, facing: 0, nextFan: r6.next() * e.cadence, sweepDir: r6.next() < 0.5 ? -1 : 1, age: 0, fans: 0 }; })() : null, // I47: arc-triangle FSM (RNG drawn at spawn, step is RNG-free)
+      ae: type === "aegis" ? (() => { const r7 = new RNG(segmentSeed(this.seed, id + 130001)); const orbitR = r7.next() * (e.orbitMax - e.orbitMin) + e.orbitMin; r7.next(); /* bearing: consumed for stream parity */ const orbitDir = r7.next() < 0.5 ? -1 : 1; return { st: 0, t: 0, exit: false, orbitR, orbitA: 0, orbitDir, negations: 0, negFlash: 0, facing: 0, fx: 1, fy: 0, escortId: 0, lastEscX: x, lastEscY: y, lastEscZ: z, fvx: 0, fvy: 0, fvz: 0, age: 0 }; })() : null, // I48: shield-escort FSM (RNG drawn at spawn, step is RNG-free)
       cloaked: type === "phantom", // I40: true while the cloak FSM says invisible (st0 / st3); targeting.js skips cloaked items
       rng: new RNG(segmentSeed(this.seed, id)),
     };
@@ -403,7 +488,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
     const c = this.cfg;
     const ev = { hits: 0, spawns: 0, over: false };
     const before = field.items.length;
-    this.materialize(ship.z, field);
+    this.materialize(ship.z, field, ship); // I48: ship ref for the Aegis escort pick
     ev.spawns = field.items.length - before;
     // enemy behavior
     if (!this.over) {
@@ -939,6 +1024,45 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
             if (s47.t <= 0) { s47.st = 3; s47.t = e47.reaimDur; }
           }
           if (!s47.exit && s47.age >= e47.maxAge) s47.exit = true;
+        } else if (o.type === "aegis") { // I48: shield-escort FSM (st0 ORBIT / st1 STUN / st2 FLEE) - NO RNG in step
+          const a48 = o.ae, e48 = c.aegis;
+          a48.age += dt;
+          a48.negFlash = Math.max(0, a48.negFlash - 3 * dt);
+          let esc = null;
+          if (a48.st === 0) {
+            for (const it of field.items) if (!it.dead && it.kind === "enemy" && it.id === a48.escortId) { esc = it; break; }
+            if (!esc) { // escort gone -> flee
+              a48.st = 2; a48.t = 0;
+              let fx = o.x - a48.lastEscX, fy = o.y - a48.lastEscY;
+              const fl = Math.hypot(fx, fy) || 1;
+              a48.fvx = (fx / fl) * e48.fleeSpeed; a48.fvy = (fy / fl) * e48.fleeSpeed; a48.fvz = -(e48.fleeSpeed + 6);
+            } else {
+              a48.orbitA += a48.orbitDir * (e48.orbitSpeed / a48.orbitR) * dt;
+              o.x = esc.x + Math.cos(a48.orbitA) * a48.orbitR;
+              o.y = esc.y + Math.sin(a48.orbitA) * a48.orbitR;
+              o.z = esc.z;
+              o.vx = -Math.sin(a48.orbitA) * a48.orbitDir * e48.orbitSpeed;
+              o.vy = Math.cos(a48.orbitA) * a48.orbitDir * e48.orbitSpeed;
+              o.vz = esc.vz || 0;
+              a48.lastEscX = esc.x; a48.lastEscY = esc.y; a48.lastEscZ = esc.z;
+              const want = Math.atan2(esc.y - o.y, esc.x - o.x); // shield faces THROUGH the escort
+              let dw = want - a48.facing;
+              while (dw > Math.PI) dw -= 2 * Math.PI;
+              while (dw < -Math.PI) dw += 2 * Math.PI;
+              a48.facing += Math.max(-e48.yawRate * dt, Math.min(e48.yawRate * dt, dw));
+              a48.fx = Math.cos(a48.facing); a48.fy = Math.sin(a48.facing);
+            }
+          } else if (a48.st === 1) {
+            o.vx = 0; o.vy = 0; o.vz = 0; // frozen (the field integrates zero velocity)
+            a48.t -= dt;
+            if (a48.t <= 0) { a48.st = 0; a48.negations = 0; }
+          } else {
+            o.x += a48.fvx * dt; o.y += a48.fvy * dt; o.z += a48.fvz * dt;
+            o.vx = a48.fvx; o.vy = a48.fvy; o.vz = a48.fvz;
+            a48.t += dt;
+            if (a48.t >= e48.fleeDur) o.dead = true;
+          }
+          if (!o.dead && a48.age >= e48.maxAge) o.dead = true;
         } else {
           o.vx = 0;
           o.vy = 0;

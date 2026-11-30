@@ -39,7 +39,7 @@ export class Combat {
    */
   step(dt, ship, field, input) {
     const c = this.cfg;
-    const ev = { shots: 0, hits: 0, missiles: 0, destroyed: [] };
+    const ev = { shots: 0, hits: 0, missiles: 0, negated: 0, destroyed: [] }; // I48: negated = Aegis shield-eaten bullets
     this.fireCd -= dt;
     if (input.fire && this.fireCd <= 0 && this.bullets.length < c.bullets.max) {
       this.fireCd = c.cannon.fireEvery;
@@ -66,6 +66,12 @@ export class Combat {
       bl.x += bl.vx * dt; bl.y += bl.vy * dt; bl.z += bl.vz * dt;
       bl.life -= dt;
       if (bl.life <= 0 || bl.z < ship.z - c.bullets.behindCull || bl.z > ship.z + c.bullets.aheadCull) b.splice(i, 1);
+    }
+    // I48: the Aegis shield pass - negates far-side player bullets BEFORE any hit test
+    if (field.enemies && field.enemies.tryAegisNegate) {
+      for (let i = b.length - 1; i >= 0; i--) {
+        if (field.enemies.tryAegisNegate(b[i], field, ship)) { b.splice(i, 1); ev.negated++; }
+      }
     }
     // hit test: the first live item whose sphere contains the bullet is hit
     // (field order is the deterministic tie-break)
