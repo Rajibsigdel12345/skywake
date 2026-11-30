@@ -28,6 +28,18 @@ export class Combat {
     this.shots = 0;
     return this;
   }
+  /** I92: Rodrigues rotation of the aim dir about an axis perpendicular to it
+   *  (the swarm fan). For dir (0,0,1) and angle a gives (sin a, 0, cos a). */
+  _rotAim(ax, ay, az, ang) {
+    const l = Math.hypot(ax, ay, az) || 1;
+    const x = ax / l, y = ay / l, z = az / l;
+    let kx = -x * y, ky = 1 - y * y, kz = -z * y; // k = Y - (Y.d)d
+    if (Math.hypot(kx, ky, kz) < 1e-6) { kx = 1 - x * x; ky = -y * x; kz = -z * x; } // k = X - (X.d)d
+    const kl = Math.hypot(kx, ky, kz) || 1;
+    const ux = kx / kl, uy = ky / kl, uz = kz / kl;
+    const cs = Math.cos(ang), sn = Math.sin(ang);
+    return { x: x * cs + (uy * z - uz * y) * sn, y: y * cs + (uz * x - ux * z) * sn, z: z * cs + (ux * y - uy * x) * sn };
+  }
   /**
    * Advance combat: fire (if held and ready), integrate + cull bullets,
    * launch + steer + hit-test missiles, hit test against the field.
@@ -42,7 +54,7 @@ export class Combat {
     const ev = { shots: 0, hits: 0, missiles: 0, negated: 0, destroyed: [] }; // I48: negated = Aegis shield-eaten bullets
     this.fireCd -= dt;
     if (input.fire && this.fireCd <= 0 && this.bullets.length < c.bullets.max) {
-      this.fireCd = c.cannon.fireEvery;
+      this.fireCd = c.cannon.fireEvery / (input.rateMul > 0 ? input.rateMul : 1); // I92: rapid
       for (const sx of [-1, 1]) {
         if (this.bullets.length >= c.bullets.max) break;
         this.bullets.push({
@@ -57,6 +69,19 @@ export class Combat {
         });
         this.shots++;
         ev.shots++;
+      }
+      if (input.spreadArc > 0) { // I92: swarm fan - 2 extra bolts, center muzzle (bit-identical when 0)
+        const sa = input.spreadArc;
+        for (const s of [-1, 1]) {
+          if (this.bullets.length >= c.bullets.max) break;
+          const d = this._rotAim(input.aim ? input.aim.x : 0, input.aim ? input.aim.y : 0, input.aim ? input.aim.z : 1, s * sa * 0.5);
+          this.bullets.push({
+            x: ship.x, y: ship.y + c.cannon.muzzle.y, z: ship.z + c.cannon.muzzle.z,
+            vx: ship.vx + d.x * c.cannon.speed, vy: ship.vy + d.y * c.cannon.speed, vz: ship.vz + d.z * c.cannon.speed,
+            dmg: c.cannon.dmg, life: c.bullets.life,
+          });
+          this.shots++; ev.shots++;
+        }
       }
     }
     // integrate + cull (expired, or outside the forward band)
@@ -137,7 +162,7 @@ export class Combat {
         field.damage(hit, c.missile.dmg, ev, ship); // I24: ship for the Splitter child fairness clamp
       }
     }
-    for (const d of ev.destroyed) this.score += d.score;
+    for (const d of ev.destroyed) this.score += d.score * (input.scoreMul > 0 ? input.scoreMul : 1); // I92: overdrive
     this.kills += ev.destroyed.length;
     return ev;
   }

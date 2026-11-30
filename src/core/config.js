@@ -143,6 +143,29 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     hp: { L: 3, M: 2, S: 1, comet: 2 },
     score: { L: 50, M: 25, S: 10, comet: 75, drone: 40, stinger: 35, seeker: 45, flyer: 55, splitter: 60, artillery: 70, carrier: 120, phantom: 80, bulwark: 150, hunter: 100, sentry: 200, gunship: 250, hauler: 300, wasp: 50, beacon: 750, sweeper: 225, aegis: 350, batter: 450, boss: 1000 }, // I17: the Warden; I20: the Flyer; I24: the Splitter; I26: the Artillery; I28: the Shield Carrier
   },
+  // I92: power-up field (content roadmap Phase 5 P1). Drops on rock/comet
+  // kills only; timed effects refresh (never stack); bomb is instant (main
+  // resolves the forward blast); shield absorbs exactly 1 hit per pickup.
+  powerup: {
+    dropChance: 0.22,    // per rock/comet kill
+    dropLife: 18,        // s (unscaled player dt)
+    fadeTime: 2.5,       // s shrink-out before expiry (render)
+    pickupRadius: 2.0,   // u
+    maxActiveDrops: 2,   // live drop cap
+    weights: { rapid: 20, spread: 20, shield: 15, magnet: 15, bomb: 10, overdrive: 10, slowmo: 10 },
+    magnetRadius: 8,     // u
+    magnetAccel: 45,     // u/s^2
+    drift: 1.2,          // u/s drop drift
+    types: {
+      rapid: { dur: 8, rate: 2 },       // fire rate x2
+      spread: { dur: 8, arc: 0.24 },    // +2 bolts fanned +/-arc/2 (twin stays 2)
+      shield: { dur: 12 },              // absorbs exactly 1 hit
+      bomb: { dur: 0, invuln: 1.0, radius: 26 },
+      magnet: { dur: 6 },
+      overdrive: { dur: 6, mult: 2 },   // 2x SCORE (ST-057 semantics, not speed)
+      slowmo: { dur: 5, scale: 0.45 },  // world dt scale (rocks/enemies/boss)
+    },
+  },
   // Phase 3 targeting / lock-on (doc 4.2, I8): a forward cone independent
   // of the camera, RMB charge to lock, grace + hysteresis to maintain, and an
   // aim assist clamped to maxDeflect from forward.

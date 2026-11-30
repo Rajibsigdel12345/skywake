@@ -23,6 +23,8 @@ import { levelTable, levelAt, levelAtWrap, bossQueue, bossQueueFrom } from "./co
 import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.js"; // I58: checkpoint save
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
 import { aimDir, AimCone } from "./core/aimCone.js"; // I66 P1: bounded-cone pointer aim
+import { PowerUpField } from "./core/powerups.js"; // I92: power-up field (drops + timed effects)
+import { createPowerupRenderer } from "./render/powerupMesh.js"; // I92: pooled emblems + letter badges
 import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
@@ -963,6 +965,14 @@ const targeting = new Targeting();
 const enemies = new EnemySystem();
 field.enemies = enemies; // I24: splitter death hook (weapon-kill releases children)
 const warden = new WardenRun(SEED, CONFIG.boss, bossQueue()); // I17+I57: the 5-boss campaign queue (level = sector)
+const powerups = new PowerUpField(new RNG(920001)); // I92: dedicated seed (drop table + drift)
+const puRenders = createPowerupRenderer(scene); // I92: pooled emblem meshes + badge sprites
+let bombInvulnT = 0, shieldPopT = 0, puBannerT = 0, magnetTrailT = 0, __vrHurt = false; // I92: shield/bomb/banner state
+let __vrSip = null; // I92: debug siphon trace (off by default)
+const shieldDomeMat = new THREE.MeshBasicMaterial({ color: 0x53d8ff, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }); // I92
+const shieldDome = new THREE.Mesh(new THREE.SphereGeometry(1.6, 20, 14), shieldDomeMat);
+shieldDome.visible = false;
+scene.add(shieldDome);
 const Q = new URLSearchParams(location.search);
 const AUTOFIRE = Q.get("autofire") === "1";
 const DEBUG = Q.get("debug") === "1";
@@ -986,6 +996,15 @@ hudTL.appendChild(hudTL1);
 const hudTL2 = document.createElement("div");
 hudTL2.style.cssText = "font-size:12px;line-height:1.3;letter-spacing:.06em;color:rgba(170,205,255,.8);margin-top:2px;";
 hudTL.appendChild(hudTL2);
+const PU_LABEL = { rapid: "RAPID FIRE", spread: "SWARM SHOT", shield: "SHIELD", bomb: "BOMB", magnet: "MAGNET", overdrive: "OVERDRIVE", slowmo: "SLOW-MO" }; // I92
+const PU_CHIPS = { rapid: "RAPID", spread: "SWARM", shield: "SHIELD", magnet: "MAGNET", overdrive: "OVRDR", slowmo: "SLOW" }; // I92
+const PU_COLORS = { rapid: 0xffc300, spread: 0xff9f43, shield: 0x53d8ff, bomb: 0xffa84a, magnet: 0x69f0ae, overdrive: 0xff4dd8, slowmo: 0x9fe8ff }; // I92
+const puChips = document.createElement("div"); // I92: active power-up chips (string write on change only)
+puChips.style.cssText = "font-size:11px;line-height:1.3;letter-spacing:.08em;margin-top:2px;white-space:nowrap;color:rgba(255,215,106,.9);";
+puChips.id = "vr-pu-chips";
+hudTL.appendChild(puChips);
+const puBanner = el("position:fixed;top:88px;left:50%;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;font:800 20px Consolas,monospace;letter-spacing:.22em;color:#ffd76a;text-shadow:0 0 12px rgba(255,180,40,.55),0 1px 3px rgba(0,0,0,.8);"); // I92 pickup banner
+puBanner.id = "vr-pu-banner";
 const hudTR = el("position:fixed;top:12px;right:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#8fd0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:right;");
 // I76 P3: altitude gauge - thin vertical meter at the left edge; needle = ship.y over the +/-10.35 hard clamp (halfH 9 * 1.15).
 const ALT_HALF = 9 * 1.15;
@@ -1420,6 +1439,20 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
     get aegisDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "aegis") a.push({ st: o.ae.st, t: o.ae.t === undefined ? "U" : Number(o.ae.t.toFixed(3)), neg: o.ae.negations, age: Number(o.ae.age.toFixed(1)), dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I48 debug probe (debug-only): per-entry FSM state
     get batter() { const a = []; let ch = false; for (const o of field.items) if (o.kind === "enemy" && o.type === "batter" && !o.dead) { a.push(o.bt.st); if (o.bt.charged) ch = true; } return { n: a.length, sts: a, charged: ch, bolts: enemies.bullets.length }; }, // I49 smoke probe (debug-only): OBJECT shape (I47 lesson)
     get batterDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "batter") a.push({ st: o.bt.st, age: Number(o.bt.age.toFixed(1)), charged: o.bt.charged, ring: Number(o.bt.ring.toFixed(1)), exit: !!o.bt.exit, dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I49 debug probe (debug-only): per-entry FSM state
+  get powerups() { const a = {}; for (const t of ["rapid", "spread", "shield", "magnet", "overdrive", "slowmo"]) if (powerups.timeLeft[t] > 0) a[t] = +powerups.timeLeft[t].toFixed(2); return { active: a, drops: powerups.drops.map((d) => ({ id: d.id, type: d.type, z: +d.z.toFixed(1), pull: !!d.magnetPull, life: +d.life.toFixed(1) })), shieldHits: powerups.shieldHits, bombInvuln: +bombInvulnT.toFixed(2) }; }, // I92 smoke probe (debug-only)
+  get score() { return combat.score; }, // I92 smoke probe (debug-only)
+  get kills() { return combat.kills; }, // I92 smoke probe (debug-only)
+  get shots() { return combat.shots; }, // I92 smoke probe (debug-only)
+  clearBullets() { combat.bullets.length = 0; return true; }, // I92 debug hook (debug-only)
+  fieldClear() { field.items.length = 0; return true; }, // I92 debug hook (debug-only)
+  powerupApply(type) { powerups.apply(type); return { active: powerups.active(type) || null, instant: powerups.pendingInstant, shieldHits: powerups.shieldHits }; }, // I92 debug hook (debug-only)
+  powerupDrop(type) { const d = powerups.forceDrop({ x: flight.x, y: flight.y, z: flight.z + 20 }, type || null); return d ? { id: d.id, type: d.type, z: d.z } : null; }, // I92 debug hook (debug-only): force-drop at ship z+20, zero drift
+  powerupClear() { powerups.clear(); return true; }, // I92 debug hook (debug-only)
+  hurt() { __vrHurt = true; return true; }, // I92 debug hook (debug-only): damage lands in the next simStep siphon window
+  sip(on) { if (on === true) __vrSip = []; else if (on === false) __vrSip = null; return __vrSip; }, // I92 debug siphon trace toggle
+  get shieldDome() { return { vis: shieldDome.visible, op: +shieldDomeMat.opacity.toFixed(3) }; }, // I92 smoke probe (debug-only)
+  rockIds() { const a = []; for (const o of field.items) if (o.kind === "asteroid" && !o.golden && !o.frag && !o.dead && Math.abs(o.vz) > 0.5 && Math.abs(o.x - flight.x) > 3 && a.length < 8) a.push(o.id); return a; }, // I92 smoke probe (debug-only)
+  rockById(id) { const o = field.items.find((i) => i.id === id); return o ? { x: +o.x.toFixed(2), y: +o.y.toFixed(2), z: +o.z.toFixed(2), vz: +o.vz.toFixed(2), hp: o.hp, dead: !!o.dead } : null; }, // I92 smoke probe (debug-only)
   get touch() { return { ui: TOUCH_UI, up: touch.up, down: touch.down, left: touch.left, right: touch.right, boost: touch.boost, fire: touch.fire, lock: touch.lock }; }, // I51 debug probe (debug-only): touch state
   get paused() { return paused; }, // I51 debug probe (debug-only): pause state
   get aimReticle() { return { on: reticleState.on, x: reticleState.x, y: reticleState.y, state: reticleState.state, edge: reticleState.edge }; }, // I52 debug probe (debug-only): reticle state
@@ -1492,7 +1525,7 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   rockProbe() { const out = { rocks: [] }; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.rocks.length < 3) { const g = o.geometry; const c = g.getAttribute("color"); const n = g.getAttribute("normal"); let col = null; if (c) { let s = 0; const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let i = 0; i < c.count; i++) { const r = c.getX(i), gg = c.getY(i), b = c.getZ(i); s += r + gg + b; if (r < mn[0]) mn[0] = r; if (r > mx[0]) mx[0] = r; if (gg < mn[1]) mn[1] = gg; if (gg > mx[1]) mx[1] = gg; if (b < mn[2]) mn[2] = b; if (b > mx[2]) mx[2] = b; } col = { mean: +(s / (c.count * 3)).toFixed(3), mn: mn.map((v) => +v.toFixed(3)), mx: mx.map((v) => +v.toFixed(3)) }; } else col = "ABSENT"; let norm = null; if (n) { let s = 0, zero = 0; for (let i = 0; i < n.count; i++) { const l = Math.hypot(n.getX(i), n.getY(i), n.getZ(i)); if (l < 1e-6) zero++; s += l; } norm = { meanLen: +(s / n.count).toFixed(3), zero: zero }; } out.rocks.push({ x: o.position.x.toFixed(1), y: o.position.y.toFixed(1), z: o.position.z.toFixed(1), verts: g.attributes.position.count, indexed: g.index !== null, col: col, norm: norm }); } }); out.glb = { L: !!glbRocks.L[0], M: !!glbRocks.M[0], S: !!glbRocks.S[0], comet: !!glbComet, golden: !!glbGolden }; out.mat = { color: rockMat.color.getHexString(), vc: rockMat.vertexColors }; return out; }, // I75 debug probe (debug-only): live rock geometry/material state
   rockProbe2() { const out = {}; const f = scene.fog; out.fog = f ? { type: f.isFog ? "linear" : "exp2", near: f.near, far: f.far, density: f.density, color: f.color.getHexString() } : null; const lights = []; scene.traverse((o) => { if (o.isLight) lights.push({ t: o.type, i: o.intensity, c: o.color.getHexString(), p: [o.position.x, o.position.y, o.position.z].map((v) => +v.toFixed(1)), vis: o.visible }); }); out.lights = lights; out.renderer = { tm: renderer.toneMapping, cs: renderer.outputColorSpace, exp: renderer.toneMappingExposure }; const m = rockMat; out.rockMat = { color: m.color.getHexString(), emissive: m.emissive.getHexString(), side: m.side, flat: m.flatShading, obc: !!m.onBeforeCompile, op: m.opacity, tr: m.transparent, env: m.envMapIntensity }; let best = null; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && !best) best = o; }); if (best) { const g = best.geometry; const pos = g.getAttribute("position"); const nrm = g.getAttribute("normal"); const c = [0, 0, 0]; for (let i = 0; i < pos.count; i++) { c[0] += pos.getX(i); c[1] += pos.getY(i); c[2] += pos.getZ(i); } c[0] /= pos.count; c[1] /= pos.count; c[2] /= pos.count; let ssum = 0, neg = 0; for (let i = 0; i < pos.count; i++) { const vx = pos.getX(i) - c[0], vy = pos.getY(i) - c[1], vz = pos.getZ(i) - c[2]; const l = Math.hypot(vx, vy, vz) || 1; const d = (nrm.getX(i) * vx + nrm.getY(i) * vy + nrm.getZ(i) * vz) / l; ssum += d; if (d < 0) neg++; } out.rock0 = { outward: +(ssum / pos.count).toFixed(3), negFrac: +(neg / pos.count).toFixed(3) }; } return out; }, // I75 debug probe (debug-only): fog/lights/material/normal-orientation
   nodeProbe(prefix) { const tot = {}; const vis = {}; const em = {}; (function walk(n, hid) { const h = hid || !n.visible; if (n.isMesh && (n.name || "").indexOf(prefix) === 0) { tot[n.name] = (tot[n.name] || 0) + 1; if (!h) { vis[n.name] = (vis[n.name] || 0) + 1; if (n.material && n.material.emissive) em[n.name] = n.material.emissive.getHexString(); } } for (let i = 0; i < n.children.length; i++) walk(n.children[i], h); })(scene, false); return { tot: tot, vis: vis, emissive: em }; }, // I84 debug probe (debug-only): GLB node set + world-visible count + per-node material emissive (fleet remaster gate)
-  addTestRock() { if (window.__vr._testRock) return "already"; const ts = new THREE.Mesh(new THREE.SphereGeometry(2, 20, 14), rockMat); ts.name = "vr_testrock"; ts.position.set(flight.x, flight.y, flight.z + 16); scene.add(ts); window.__vr._testRock = ts; field.items.push({ id: 999999, kind: "asteroid", size: "M", x: flight.x + 6, y: flight.y, z: flight.z + 30, vx: 0, vy: 0, vz: 0, radius: 1.6, rot: 0, spin: 0, variant: 0, hp: 2, dead: false, frag: false, golden: false, rng: new RNG(1) }); return "added"; }, // I75 debug probe (debug-only): isolated same-material sphere
+  addTestRock(dz = 30, dx = 6, kind = "asteroid") { if (window.__vr._testRock) return "already"; const ts = new THREE.Mesh(new THREE.SphereGeometry(2, 20, 14), rockMat); ts.name = "vr_testrock"; ts.position.set(flight.x + dx, flight.y, flight.z + dz - 14); scene.add(ts); window.__vr._testRock = ts; field.items.push({ id: 999999, kind, size: "M", x: flight.x + dx, y: flight.y, z: flight.z + dz, vx: 0, vy: 0, vz: 0, radius: 1.6, rot: 0, spin: 0, variant: 0, hp: 2, dead: false, frag: false, golden: false, rng: new RNG(1) }); return "added"; }, // I75 + I92 (dz/dx/kind opts, default-identical): isolated same-material sphere
   rmTestRock() { const t = window.__vr._testRock; if (!t) return "none"; scene.remove(t); t.geometry.dispose(); const ii = field.items.findIndex((o) => o.id === 999999); if (ii !== -1) field.items.splice(ii, 1); window.__vr._testRock = null; return "removed"; }, // I75 debug probe (debug-only)
   setLights(px, py, pz, ai) { dir.position.set(px, py, pz); amb.intensity = ai; return "set " + dir.position.toArray().join(",") + " amb " + amb.intensity; }, // I75 debug probe (debug-only): live light experiment
   rockScreen() { const out = []; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.length < 10) { const v = o.position.clone().project(camera); if (v.z < 1) out.push({ x: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), y: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight), d: +o.position.distanceTo(camera.position).toFixed(1) }); } }); return out; }, // I75 debug probe (debug-only): rock screen positions + camera distance
@@ -1521,6 +1554,8 @@ function restart() {
   enemies.reset(SEED);
   warden.reset(SEED); // I17
   runTime = 0; bossKilled = false; wardenDownT = 0; goShown = false; // I18: per-run summary state (bestScore persists)
+  powerups.clear(); bombInvulnT = 0; shieldPopT = 0; puBannerT = 0; magnetTrailT = 0; __vrHurt = false; // I92
+  puBanner.style.display = "none"; puChips.textContent = ""; shieldDome.visible = false; // I92
   flashOp = 0;
   paused = false;
   pauseOv.style.display = "none";
@@ -1584,7 +1619,10 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
     boost: keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.boost,
     viewRoll: viewMode === "cockpit" ? -rig.roll : 0, // I39: view-relative steering (F3 applies R_worldz(-viewRoll) to the input; the fixed premultiply camera rotates the screen axes by +bank, so viewRoll = -bank)
   });
-  const hits = field.step(dt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
+  const sm = powerups.active("slowmo") ? CONFIG.powerup.types.slowmo.scale : 1; // I92: world-time scale (ship keeps full speed)
+  const wdt = dt * sm;
+  const hp0 = enemies.hp; // I92: shield siphon baseline (all damage lands as hp deltas this frame)
+  const hits = field.step(wdt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
   if (hits.length) flashOp = 1;
   for (const h of hits) if (h.kind === "enemy") { enemies.ramDamage(); break; } // I14: hostile contact costs 1 hp (one per frame); asteroid rams stay free
   const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius };
@@ -1592,16 +1630,31 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   const pointerActive = !TOUCH_UI && (Math.abs(pointerNdc.x) > 1e-6 || Math.abs(pointerNdc.y) > 1e-6); // I66 P1: a live pointer drives the bounded cone
   pointerAim = pointerActive ? aimCone.step(dt, pointerNdc.x, pointerNdc.y) : (aimCone.reset(), null);
   curAim = tg.aim || pointerAim; // I66 P1: lock-on wins; else the bounded pointer cone; else null (free +Z)
-  const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: curAim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
+  const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: curAim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null), rateMul: powerups.active("rapid") ? CONFIG.powerup.types.rapid.rate : 1, spreadArc: powerups.active("spread") ? CONFIG.powerup.types.spread.arc : 0, scoreMul: powerups.active("overdrive") ? CONFIG.powerup.types.overdrive.mult : 1 }); // I92 seams (bit-identical when inactive)
   if (ev.shots > 0) spawnMuzzle();
   if (ev.shots > 0 && viewMode === "cockpit") recoil = 1; // I77 P2: fire recoil (capped, not additive; render-only)
   for (const d of ev.destroyed) {
     spawnSpark(d.x, d.y, d.z, d.golden ? 0xffe08a : undefined); // I22
     if (d.kind === "boss") onBossDestroyed(d); // I17+I57: kill ring + down beat + interlude
+    if (d.kind !== "enemy" && d.kind !== "boss") powerups.maybeDrop(d); // I92: rock/comet kills drop
   }
-  const eEv = enemies.step(dt, combatShip, field);
+  const eEv = enemies.step(wdt, combatShip, field);
   if (eEv.hits > 0) flashOp = 1;
-  warden.step(dt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17
+  warden.step(wdt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17
+  const __hurtPre = __vrHurt; // I92 trace
+  if (DEBUG && __vrHurt) { __vrHurt = false; enemies.ramDamage(); } // I92 debug hook: damage inside the siphon window
+  if (bombInvulnT > 0) { enemies.hp = hp0; enemies.over = false; } // I92: bomb invuln siphon
+  else if (enemies.hp < hp0 && powerups.consumeShieldHit()) { enemies.hp = hp0; enemies.over = false; shieldPopT = 1; } // I92: shield absorbs
+  if (__vrSip) __vrSip.push({ hp0: hp0, hp: enemies.hp, bomb: +bombInvulnT.toFixed(3), sh: powerups.shieldHits, hurt: __hurtPre }); // I92 trace
+  bombInvulnT -= dt; if (bombInvulnT <= 1e-6) bombInvulnT = 0; // I92: snap to zero (fp residue 1.4e-16 must not extend the invuln siphon a frame)
+  for (const pk of powerups.step(dt, { x: flight.x, y: flight.y, z: flight.z })) { // I92: pickups (player-side dt)
+    spawnSpark(pk.x, pk.y, pk.z, PU_COLORS[pk.type]);
+    puBanner.textContent = PU_LABEL[pk.type];
+    puBanner.style.display = "block";
+    puBannerT = 1.2;
+  }
+  const puInst = powerups.takeInstant();
+  if (puInst === "bomb") doBomb(combatShip); // I92: forward blast
   rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank }, flight.boosting); // I70: boost drives the FOV punch
 if (viewMode === "chase") { camera.fov = rig.fov(); camera.updateProjectionMatrix(); } // I70: chase fov tracks the damped punch (cockpit keeps its fixed fov)
   const lvFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); // I63: NG+ wraps the level table
@@ -1617,6 +1670,23 @@ if (viewMode === "chase") { camera.fov = rig.fov(); camera.updateProjectionMatri
   else if (pendingVictory && wardenDownT <= 0) { pendingVictory = false; menuGo("victory"); } // I57: CAMPAIGN COMPLETE
   return tg;
 }
+function doBomb(ship) { // I92: forward blast - live field items within radius (boss excluded; carrier shield redirect applies naturally)
+  const r = CONFIG.powerup.types.bomb.radius;
+  const evB = { destroyed: [] };
+  for (const o of field.items) {
+    if (o.dead || o.kind === "boss") continue;
+    const dx = o.x - flight.x, dy = o.y - flight.y, dz = o.z - flight.z;
+    if (dx * dx + dy * dy + dz * dz <= (r + o.radius) * (r + o.radius)) field.damage(o, 1e9, evB, ship);
+  }
+  for (const d of evB.destroyed) {
+    combat.score += d.score * (powerups.active("overdrive") ? CONFIG.powerup.types.overdrive.mult : 1);
+    combat.kills++;
+    spawnSpark(d.x, d.y, d.z, 0xffa84a);
+  }
+  bombInvulnT = CONFIG.powerup.types.bomb.invuln;
+  flashOp = 1;
+}
+
 function frame() {
   requestAnimationFrame(frame);
   const now = performance.now() / 1000;
@@ -1640,6 +1710,24 @@ function frame() {
   swT += dt; if (!simFrozen) recoil *= Math.exp(-8 * dt); // I77 P1/P2: sway clock + recoil decay (render-side only; decay HELD while simFrozen - debug window - so smoke K2 measures the kick pose without the real-time CDP decay race)
   shipMesh.position.set(flight.x, flight.y, flight.z);
   shipMesh.rotation.z = flight.bank;
+  puRenders.sync(powerups, dt); // I92: power-up emblems (pool + badges)
+  { // I92: shield dome (visible while shielding; scale-pop + opacity pulse on absorb)
+    const shUp = powerups.isShielding() && (menu.screen === "play" || menu.screen === "pause");
+    shieldDome.visible = shUp;
+    if (shUp) {
+      shieldDome.position.set(flight.x, flight.y, flight.z);
+      shieldDome.scale.setScalar(1 + shieldPopT * 0.5);
+      shieldDomeMat.opacity = 0.12 + 0.05 * (0.5 + 0.5 * Math.sin(runTime * 4)) + shieldPopT * 0.25;
+    }
+  }
+  if (shieldPopT > 0) shieldPopT = Math.max(0, shieldPopT - dt * 3); // I92: pop decay (render-only)
+  if (powerups.active("magnet") && menu.screen === "play" && !paused) { // I92: magnet trail (throttled ~20 Hz)
+    magnetTrailT += dt;
+    if (magnetTrailT > 0.05) {
+      magnetTrailT = 0;
+      for (const d of powerups.drops) if (d.magnetPull && !d.dead) spawnSpark(d.x, d.y, d.z, 0x69f0ae);
+    }
+  }
   if (viewMode === "cockpit") { // I39: rigid cockpit frame = exact copy of the cockpit camera transform
     cockpitFrame.visible = true;
     cockpitFrame.position.copy(camera.position); // I77 P3: rigid position copy (includes the I77 sway offset)
@@ -1910,6 +1998,18 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     toastEl.textContent = toastText;
     toastT = Math.max(0, toastT - dt);
   } else if (toastEl.style.display !== "none") toastEl.style.display = "none";
+  if (puBannerT > 0 && menu.screen === "play") { // I92: pickup banner (render-only decay)
+    puBanner.style.display = "block";
+    puBanner.style.opacity = String(Math.min(1, puBannerT / 0.4));
+    puBannerT = Math.max(0, puBannerT - dt);
+  } else if (puBanner.style.display !== "none") puBanner.style.display = "none";
+  { // I92: active power-up chips (string write on change only)
+    let chips = "";
+    for (const t of ["rapid", "spread", "shield", "magnet", "overdrive", "slowmo"]) {
+      if (powerups.timeLeft[t] > 0) chips += (chips ? "   " : "") + PU_CHIPS[t] + " " + powerups.timeLeft[t].toFixed(1);
+    }
+    if (chips !== puChips.textContent) puChips.textContent = chips;
+  }
   if (enemies.over && !goShown) { // I18: end-of-run score summary (once per run; sim halts on over so values are frozen)
     goShown = true;
     const sum = runSummary({ z: flight.z, score: combat.score, kills: combat.kills, time: runTime, bossKilled, best: bestScore, seed: field.seed, enc: field.enc });
