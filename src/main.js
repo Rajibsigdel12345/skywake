@@ -295,6 +295,7 @@ assets.onAsset((name, entry) => {
   else if (name === "beacon") setEnemyGLB("beacon", entry.object); // I46 (E:/Game I618 remaster: 4,830 t)
   else if (name === "sweeper") setEnemyGLB("sweeper", entry.object); // I47 (E:/Game I617 remaster: 4,004 t)
   else if (name === "aegis") setEnemyGLB("aegis", entry.object); // I48 (E:/Game ST-666 legacy: 2,046 t)
+  else if (name === "batter") setEnemyGLB("batter", entry.object); // I49 (E:/Game ST-665 legacy: 2,176 t)
   else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
@@ -364,6 +365,7 @@ for (let i = 0; i < MISSILE_MAX; i++) {
 // Enemy slots are Groups (the stinger GLB has two nodes: body + core).
 // userData.body = procedural stand-in until the GLB swap replaces it.
 const X_AXIS = new THREE.Vector3(1, 0, 0); // enemy model forward axis
+const Z_AXIS = new THREE.Vector3(0, 0, 1); // I49: model forward axis (batter GLB: +Z)
 const droneMat = new THREE.MeshStandardMaterial({ color: 0x5a7089, roughness: 0.45, metalness: 0.55, flatShading: true, vertexColors: true, emissive: 0x37d5ff, emissiveIntensity: 0.7 });
 const stingerBodyMat = new THREE.MeshStandardMaterial({ color: 0x54688a, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x22344d, emissiveIntensity: 0.35 });
 const stingerCoreMat = new THREE.MeshStandardMaterial({ color: 0x16324a, roughness: 0.35, metalness: 0.4, vertexColors: true, emissive: 0x37d5ff, emissiveIntensity: 1.4 });
@@ -414,6 +416,9 @@ const sweeperArcTeleMat = sweeperArcMat.clone(); sweeperArcTeleMat.emissiveInten
 const aegisBodyMat = new THREE.MeshStandardMaterial({ color: 0x66a8bc, roughness: 0.6, metalness: 0.4, flatShading: true, vertexColors: true, emissive: 0x0b1c20, emissiveIntensity: 0.3 }); // I48: ice-cyan hull
 const aegisShieldMat = new THREE.MeshStandardMaterial({ color: 0x8fd8e8, roughness: 0.4, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x2a7fb8, emissiveIntensity: 0.6 }); // I48: shield arc (idle)
 const aegisShieldTeleMat = aegisShieldMat.clone(); aegisShieldTeleMat.emissiveIntensity = 2.4; // I48: negation/stun flash
+const batterBodyMat = new THREE.MeshStandardMaterial({ color: 0xe280a8, roughness: 0.6, metalness: 0.4, flatShading: true, vertexColors: true, emissive: 0x1c0b10, emissiveIntensity: 0.3 }); // I49: rose hull
+const batterBarrelMat = new THREE.MeshStandardMaterial({ color: 0x5c3346, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x200b12, emissiveIntensity: 0.3 }); // I49: gun barrel (idle, low emissive)
+const batterTeleMat = batterBarrelMat.clone(); batterTeleMat.emissive = new THREE.Color(0xff3b30); batterTeleMat.emissiveIntensity = 2.4; // I49: charge tele (burns red-hot while charging, the RM-safe cue)
 
 function enemyProtoGeo(kind) {
   // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
@@ -435,11 +440,12 @@ function enemyProtoGeo(kind) {
   else if (kind === "beacon") geo.scale(1.8, 1.6, 1.6); // I46: big signal island
   else if (kind === "sweeper") geo.scale(1.6, 1.3, 1.4); // I47: the arc triangle
   else if (kind === "aegis") geo.scale(1.6, 1.2, 1.3); // I48: shield escort
+  else if (kind === "batter") geo.scale(1.7, 1.3, 1.5); // I49: artillery kiter (long gun hull)
   else geo.scale(2.3, 0.55, 0.55);
   unitSphereGeo(geo);
   return geo;
 }
-const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier"), phantom: enemyProtoGeo("phantom"), bulwark: enemyProtoGeo("bulwark"), hunter: enemyProtoGeo("hunter"), sentry: enemyProtoGeo("sentry"), gunship: enemyProtoGeo("gunship"), hauler: enemyProtoGeo("hauler"), wasp: enemyProtoGeo("wasp"), beacon: enemyProtoGeo("beacon"), sweeper: enemyProtoGeo("sweeper"), aegis: enemyProtoGeo("aegis") }; // I48 // I20 + I24 + I26 + I28 + I40 + I41 + I42 + I43 + I44 + I45
+const procEnemy = { drone: enemyProtoGeo("drone"), stinger: enemyProtoGeo("stinger"), seeker: enemyProtoGeo("seeker"), flyer: enemyProtoGeo("flyer"), splitter: enemyProtoGeo("splitter"), artillery: enemyProtoGeo("artillery"), carrier: enemyProtoGeo("carrier"), phantom: enemyProtoGeo("phantom"), bulwark: enemyProtoGeo("bulwark"), hunter: enemyProtoGeo("hunter"), sentry: enemyProtoGeo("sentry"), gunship: enemyProtoGeo("gunship"), hauler: enemyProtoGeo("hauler"), wasp: enemyProtoGeo("wasp"), beacon: enemyProtoGeo("beacon"), sweeper: enemyProtoGeo("sweeper"), aegis: enemyProtoGeo("aegis"), batter: enemyProtoGeo("batter") }; // I48 // I20 + I24 + I26 + I28 + I40 + I41 + I42 + I43 + I44 + I45
 
 function makeGroupPool(key, count, mat) {
   const meshes = [];
@@ -471,6 +477,7 @@ makeGroupPool("wasp", 10, waspHullMat); // I45: swarm-darter pool (packs of 3)
 makeGroupPool("beacon", 6, beaconBaseMat); // I46: slow armored signal-island pool
 makeGroupPool("sweeper", 6, sweeperBodyMat); // I47: arc-triangle pool
 makeGroupPool("aegis", 4, aegisBodyMat); // I48: shield-escort pool
+makeGroupPool("batter", 2, batterBodyMat); // I49: artillery-kiter pool
 { // I28: shield bubble child (child scale is relative to the group: world radius = shield.radius)
   const bubGeo = new THREE.IcosahedronGeometry(1, 1);
   const bubScale = CONFIG.enemies.carrier.shield.radius / CONFIG.enemies.carrier.radius;
@@ -512,6 +519,8 @@ else if (kind === "sweeper" && nm.indexOf("Arc") !== -1) n.material = sweeperArc
 else if (kind === "sweeper") n.material = sweeperBodyMat; // I47: hull
     else if (kind === "aegis" && nm.indexOf("Shield") !== -1) n.material = aegisShieldMat; // I48: the shield arc
     else if (kind === "aegis") n.material = aegisBodyMat; // I48: hull
+    else if (kind === "batter" && nm.indexOf("Barrel") !== -1) n.material = batterBarrelMat; // I49: gun barrel (burns while charging)
+    else if (kind === "batter") n.material = batterBodyMat; // I49: hull
     else n.material = kind === "drone" ? droneMat : kind === "seeker" ? seekerMat : kind === "flyer" ? flyerMat : kind === "splitter" ? splitterMat : kind === "artillery" ? artilleryMat : kind === "carrier" ? carrierMat : kind === "phantom" ? phantomMat : kind === "bulwark" ? bulwarkMat : kind === "hunter" ? hunterMat : stingerBodyMat; // I20 + I24 + I26 + I28 + I29 + I40 + I41
   });
   const wrap = new THREE.Group();
@@ -722,10 +731,12 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
     get sweeperDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "sweeper") a.push({ st: o.sw.st, t: o.sw.t === undefined ? "U" : Number(o.sw.t.toFixed(3)), facing: Number(o.sw.facing.toFixed(2)), gap: Number((o.z - flight.z).toFixed(1)), age: Number(o.sw.age.toFixed(1)), dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I47 debug probe (debug-only): per-entry FSM state
     get aegises() { const a = []; let negs = 0, maxAge = 0; for (const o of field.items) if (o.kind === "enemy" && o.type === "aegis" && !o.dead) { a.push(o.ae.st); if (o.ae.negations > negs) negs = o.ae.negations; if (o.ae.age > maxAge) maxAge = o.ae.age; } return { n: a.length, sts: a, negs, maxAge: Number(maxAge.toFixed(1)) }; }, // I48 smoke probe (debug-only): OBJECT shape (I47 lesson)
     get aegisDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "aegis") a.push({ st: o.ae.st, t: o.ae.t === undefined ? "U" : Number(o.ae.t.toFixed(3)), neg: o.ae.negations, age: Number(o.ae.age.toFixed(1)), dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I48 debug probe (debug-only): per-entry FSM state
+    get batter() { const a = []; let ch = false; for (const o of field.items) if (o.kind === "enemy" && o.type === "batter" && !o.dead) { a.push(o.bt.st); if (o.bt.charged) ch = true; } return { n: a.length, sts: a, charged: ch, bolts: enemies.bullets.length }; }, // I49 smoke probe (debug-only): OBJECT shape (I47 lesson)
+    get batterDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "batter") a.push({ st: o.bt.st, age: Number(o.bt.age.toFixed(1)), charged: o.bt.charged, ring: Number(o.bt.ring.toFixed(1)), exit: !!o.bt.exit, dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I49 debug probe (debug-only): per-entry FSM state
   get ship() { return { hp: enemies.hp, over: enemies.over, maxHp: enemies.cfg.playerHp }; }, // I46 debug probe (debug-only): ship survival state (root-cause of the smoke freeze)
   god() { enemies.hp = 1e9; return enemies.hp; }, // I46 debug hook (debug-only): make the ship effectively invincible for smoke runs
   spawn(type) { const r = new RNG(4040); if (type === "aegis") return enemies.spawnAegis(field, new RNG(4040), 1); // I48: the escort pick needs the live field, not a fixed slot
-    return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : flight.z - 10, r, 1); } }; // I38/I39/I40/I44/I45 smoke probe (debug-only)
+    return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); } }; // I38/I39/I40/I44/I45 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; });
 let mouseFire = false;
 let lockHeld = false;
@@ -877,6 +888,14 @@ function frame() {
           if (tmpDir.lengthSq() > 1e-9) m.quaternion.setFromUnitVectors(X_AXIS, tmpDir.normalize());
           const tele = a48.st === 1 || a48.negFlash > 0;
           m.traverse((n) => { if (!n.isMesh) return; if (n.material === aegisShieldMat || n.material === aegisShieldTeleMat) n.material = tele ? aegisShieldTeleMat : aegisShieldMat; });
+        }
+      } else if (o.type === "batter") { // I49: the gun barrel faces the ship (+Z model forward); the barrel burns while charging
+        const b49 = o.bt;
+        if (b49) {
+          tmpDir.set(b49.fx || 0, b49.fy || 0, 0);
+          if (tmpDir.lengthSq() > 1e-9) m.quaternion.setFromUnitVectors(Z_AXIS, tmpDir.normalize());
+          const tele = b49.charged;
+          m.traverse((n) => { if (!n.isMesh) return; if (n.material === batterBarrelMat || n.material === batterTeleMat) n.material = tele ? batterTeleMat : batterBarrelMat; });
         }
       }
     } else {

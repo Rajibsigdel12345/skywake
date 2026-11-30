@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb", "enemy_beacon.glb", "enemy_sweeper.glb", "enemy_aegis.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb", "enemy_beacon.glb", "enemy_sweeper.glb", "enemy_aegis.glb", "enemy_batter.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -193,7 +193,8 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_wasp.glb": 200000, // I45 NEW cap (measured 131,712 B),
     "enemy_beacon.glb": 200000, // I46 NEW cap (measured 172,276 B),
     "enemy_sweeper.glb": 150000, // I47 NEW cap (measured 116,196 B)
-    "enemy_aegis.glb": 60000 // I48 NEW cap (measured 39,900 B)
+    "enemy_aegis.glb": 60000, // I48 NEW cap (measured 39,900 B)
+    "enemy_batter.glb": 60000 // I49 NEW cap (measured 42,164 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -448,4 +449,14 @@ test("I48: aegis GLB - 2 flat identity nodes + per-prim tris EXACT (2,046 total)
   assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2046);
   assert.equal(p["VR_Aegis_Body"].color, true);
   assert.equal(p["VR_Aegis_Shield"].color, true);
+});
+
+test("I49: batter GLB - 2 flat identity nodes + per-prim tris EXACT (2,176 total) + COLOR_0", () => {
+  const d = all()["enemy_batter.glb"];
+  const p = byName(d);
+  assert.equal(p["VR_Batter_Hull"].tris, 1796);
+  assert.equal(p["VR_Batter_Barrel"].tris, 380);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2176);
+  assert.equal(p["VR_Batter_Hull"].color, true);
+  assert.equal(p["VR_Batter_Barrel"].color, true);
 });

@@ -187,6 +187,9 @@ export class EnemySystem {
     if (b.aegis > 0 && b.sector >= c.aegisSector && r.chance(b.aegis)) { // I48: the Aegis - shield escort (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnAegis(field, r, sc);
     }
+    if (b.batter > 0 && b.sector >= c.batterSector && r.chance(b.batter)) { // I49: the Batter - sustained-fire artillery kiter (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+      this.spawnBatter(field, r, zAt(), sc);
+    }
   }
   /** I13: V formation - leader first (closest to the ship), wings behind it
    * and offset; every offset from the segment RNG (deterministic per seed). */
@@ -243,6 +246,19 @@ export class EnemySystem {
     o.ae.escortId = esc.id;
     o.ae.orbitA = Math.atan2(oy - esc.y, ox - esc.x); // safePos nudge self-corrects on the first step (orbit ring snap; documented)
     return o;
+  }
+  /** I49: the Batter (sustained-fire artillery kiter). Cap BEFORE any draws;
+    * x/y from the segment stream, z from the caller; the per-id FSM RNG
+    * (offset 140001) is drawn in the spawnEnemy bt: initializer. */
+  spawnBatter(field, r, z, sc = 1) {
+    const e = this.cfg.batter;
+    let live = 0;
+    for (const it of field.items) if (!it.dead && it.kind === "enemy" && it.type === "batter") live++;
+    if (live >= e.maxConcurrent) return null; // cap BEFORE any per-id draws
+    return this.spawnEnemy(field, "batter",
+      r.range(-this.world.lateral.halfW, this.world.lateral.halfW),
+      r.range(-this.world.lateral.halfH, this.world.lateral.halfH),
+      z, r, sc);
   }
   /** I48: the Aegis shield pass (combat.js calls it BEFORE any hit test).
    * Legacy 2D geometry in the x/y plane: a player bullet is negated when it
@@ -360,6 +376,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
       bc: type === "beacon" ? { st: 0, t: 0, exit: false, releases: 0, charge: 0, age: 0 } : null, // I46: signal-island FSM (RNG-free at spawn; the release draws from o.rng)
       sw: type === "sweeper" ? (() => { const r6 = new RNG(segmentSeed(this.seed, id + 120001)); return { st: 0, t: 0, exit: false, hoverA: 0, facing: 0, nextFan: r6.next() * e.cadence, sweepDir: r6.next() < 0.5 ? -1 : 1, age: 0, fans: 0 }; })() : null, // I47: arc-triangle FSM (RNG drawn at spawn, step is RNG-free)
       ae: type === "aegis" ? (() => { const r7 = new RNG(segmentSeed(this.seed, id + 130001)); const orbitR = r7.next() * (e.orbitMax - e.orbitMin) + e.orbitMin; r7.next(); /* bearing: consumed for stream parity */ const orbitDir = r7.next() < 0.5 ? -1 : 1; return { st: 0, t: 0, exit: false, orbitR, orbitA: 0, orbitDir, negations: 0, negFlash: 0, facing: 0, fx: 1, fy: 0, escortId: 0, lastEscX: x, lastEscY: y, lastEscZ: z, fvx: 0, fvy: 0, fvz: 0, age: 0 }; })() : null, // I48: shield-escort FSM (RNG drawn at spawn, step is RNG-free)
+      bt: type === "batter" ? (() => { const r8 = new RNG(segmentSeed(this.seed, id + 140001)); const homeR = r8.next() * (e.home.max - e.home.min) + e.home.min; r8.next(); /* bearing: consumed for stream parity */ const strafeDir = r8.next() < 0.5 ? -1 : 1; return { st: 0, exit: false, ring: homeR, homeR, ang: 0, dir: strafeDir, fireT: e.boltEvery, charged: false, facing: 0, fx: 1, fy: 0, age: 0 }; })() : null, // I49: artillery-kiter FSM (RNG drawn at spawn, step is RNG-free)
       cloaked: type === "phantom", // I40: true while the cloak FSM says invisible (st0 / st3); targeting.js skips cloaked items
       rng: new RNG(segmentSeed(this.seed, id)),
     };
@@ -1063,6 +1080,52 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
             if (a48.t >= e48.fleeDur) o.dead = true;
           }
           if (!o.dead && a48.age >= e48.maxAge) o.dead = true;
+        } else if (o.type === "batter") { // I49: artillery-kiter FSM (st0 APPROACH -> st1 KIT) - NO RNG in step
+          const e49 = c.batter, s49 = o.bt;
+          s49.age += dt;
+          const gap49 = o.z - ship.z; // ahead distance (positive = ahead of the ship)
+          const center49 = (e49.hold.min + e49.hold.max) / 2;
+          const pull49 = Math.max(-e49.holdCap, Math.min(e49.holdCap, (gap49 - center49) * e49.holdGain));
+          if (s49.exit) { o.vx = 0; o.vy = 0; o.vz = -(o.spd + 6); } // fly away behind; field culls
+          else if (s49.st === 0) { // APPROACH: straight, inherited vz, no fire
+            o.vx = 0; o.vy = 0;
+            if (gap49 <= e49.hold.max) { s49.st = 1; s49.ang = Math.atan2(o.y - ship.y, o.x - ship.x); s49.fireT = e49.boltEvery; }
+          } else { // KIT: strafe ring + z standoff + sustained fire
+            s49.ang += s49.dir * e49.strafeOmega * dt;
+            const r49 = Math.hypot(o.x - ship.x, o.y - ship.y);
+            if (r49 < e49.backoffAt) s49.ring = Math.min(e49.band.max, s49.ring + e49.backoffSpeed * dt); // ship closed in: kite out
+            else if (r49 > e49.reapproachBeyond) s49.ring = Math.max(e49.band.min, s49.ring - 6 * dt); // ship fell away: re-approach
+            else if (s49.ring > s49.homeR) s49.ring = Math.max(s49.homeR, s49.ring - e49.homePullCap * dt);
+            else if (s49.ring < s49.homeR) s49.ring = Math.min(s49.homeR, s49.ring + e49.homePullCap * dt);
+            s49.ring = Math.max(e49.band.min, Math.min(e49.band.max, s49.ring));
+            const kx49 = ship.x + Math.cos(s49.ang) * s49.ring;
+            const ky49 = ship.y + Math.sin(s49.ang) * s49.ring * 0.6;
+            o.vx = Math.max(-e49.strafeSpeed, Math.min(e49.strafeSpeed, (kx49 - o.x) * 3.0));
+            o.vy = Math.max(-e49.strafeSpeed, Math.min(e49.strafeSpeed, (ky49 - o.y) * 3.0));
+            o.vz = ship.vz - pull49;
+            s49.fireT -= dt;
+            s49.charged = s49.fireT <= e49.chargeTime;
+            if (s49.fireT <= 0) {
+              s49.fireT += e49.boltEvery; s49.charged = false;
+              if (this.bullets.length < c.bullet.max) {
+                const dx49 = ship.x - o.x, dy49 = ship.y - o.y, dz49 = ship.z - o.z;
+                const dist49 = Math.hypot(dx49, dy49, dz49) || 1;
+                const radial49 = (ship.vx * dx49 + ship.vy * dy49 + ship.vz * dz49) / dist49;
+                const closing49 = e49.boltSpeed - radial49;
+                const t49 = dist49 / (closing49 > 4 ? closing49 : e49.boltSpeed);
+                const bx49 = ship.x + ship.vx * t49 - o.x, by49 = ship.y + ship.vy * t49 - o.y, bz49 = ship.z + ship.vz * t49 - o.z;
+                const L49 = Math.hypot(bx49, by49, bz49) || 1;
+                this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: (bx49 / L49) * e49.boltSpeed, vy: (by49 / L49) * e49.boltSpeed, vz: (bz49 / L49) * e49.boltSpeed, life: c.bullet.life, r: e49.boltRadius });
+              }
+            }
+            const want49 = Math.atan2(ship.y - o.y, ship.x - o.x); // face the ship
+            let dw49 = want49 - s49.facing;
+            while (dw49 > Math.PI) dw49 -= 2 * Math.PI;
+            while (dw49 < -Math.PI) dw49 += 2 * Math.PI;
+            s49.facing += Math.max(-e49.yawRate * dt, Math.min(e49.yawRate * dt, dw49));
+            s49.fx = Math.cos(s49.facing); s49.fy = Math.sin(s49.facing);
+          }
+          if (!s49.exit && s49.age >= e49.maxAge) s49.exit = true;
         } else {
           o.vx = 0;
           o.vy = 0;
