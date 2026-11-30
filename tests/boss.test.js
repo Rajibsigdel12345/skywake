@@ -7,7 +7,7 @@ import { CONFIG } from "../src/core/config.js";
 import { AsteroidField } from "../src/core/asteroidField.js";
 import { EnemySystem } from "../src/core/enemies.js";
 import { Targeting } from "../src/core/targeting.js";
-import { WardenRun, Warden, variantCfg } from "../src/core/boss.js";
+import { WardenRun, Warden, variantCfg, endlessWardenScale } from "../src/core/boss.js"; // I71
 import { bossQueue, bossQueueFrom } from "../src/core/levels.js"; // I57 + I63
 
 const DT = 1 / 60;
@@ -672,4 +672,82 @@ test("I63 NG+: variant cycle 1,2,3 across the 6th-8th wardens", () => {
   w.step(0.016, ship, field, i63Fire); // append 8th: 16740 variant 3
   assert.equal(w.queue[7].atZ, 16740);
   assert.equal(w.queue[7].variant, 3);
+});
+
+// ---------- I71: NG+ per-Warden hp escalation ----------
+
+// I71: advance to the current queue boss, capture maxHp at activation, kill,
+// step once (death -> clear/none). Returns { hp, name }.
+function i71ActivateKill(w, ship, field) {
+  w.step(0.016, ship, field, i63Fire); // trigger the lazy NG+ append (if any) before reading the queue
+  const q71 = w.queue[w.i];
+  assert.ok(q71, 'queue entry for boss ' + w.i);
+  i63Advance(w, ship, field, q71.atZ - CONFIG.boss.enterZ + 1);
+  assert.equal(w.status, "active", "boss at queue " + w.i + " active");
+  const hp = w.warden.maxHp;
+  const name = w.warden.name;
+  w.warden.hp = 0; w.warden.dead = true;
+  w.step(0.016, ship, field, i63Fire);
+  return { hp, name };
+}
+
+test("I71 scale: n=0 is 1 EXACT (bit-identical first append)", () => {
+  assert.equal(endlessWardenScale(0, CONFIG.endless), 1);
+});
+
+test("I71 scale: ramp exact 1.1 / 1.2 / 1.3", () => {
+  assert.ok(Math.abs(endlessWardenScale(1, CONFIG.endless) - 1.1) < 1e-12);
+  assert.ok(Math.abs(endlessWardenScale(2, CONFIG.endless) - 1.2) < 1e-12);
+  assert.ok(Math.abs(endlessWardenScale(3, CONFIG.endless) - 1.3) < 1e-12);
+});
+
+test("I71 scale: cap 2.5 clamps from n=15 on", () => {
+  assert.ok(Math.abs(endlessWardenScale(14, CONFIG.endless) - 2.4) < 1e-12);
+  assert.equal(endlessWardenScale(15, CONFIG.endless), 2.5); // 1 + 0.1*15 over-shoots 2.5 in fp; min() clamps EXACT
+  assert.equal(endlessWardenScale(16, CONFIG.endless), 2.5);
+  assert.equal(endlessWardenScale(99, CONFIG.endless), 2.5);
+});
+
+test("I71 scale: null/absent cfg -> 1; keyless cfg -> 1 (ramp 0)", () => {
+  assert.equal(endlessWardenScale(5, null), 1);
+  assert.equal(endlessWardenScale(5, undefined), 1);
+  assert.equal(endlessWardenScale(5, {}), 1);
+  assert.equal(endlessWardenScale(-3, CONFIG.endless), 1); // negative clamps to n=0
+});
+
+test("I71 WardenRun: appends carry mul 1 / 1.1 / 1.2 (n=0/1/2)", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue(), CONFIG.endless);
+  const ship = i63Ship(0);
+  const field = i63Field();
+  i63Kills(w, ship, field, 5);
+  w.step(0.016, ship, field, i63Fire); // append #1 (n=0)
+  assert.equal(w.queue[5].mul, 1); // bit-identical first append
+  i63KillOne(w, ship, field); // kill #6
+  w.step(0.016, ship, field, i63Fire); // append #2 (n=1)
+  assert.ok(Math.abs(w.queue[6].mul - 1.1) < 1e-12);
+  i63KillOne(w, ship, field); // kill #7
+  w.step(0.016, ship, field, i63Fire); // append #3 (n=2)
+  assert.ok(Math.abs(w.queue[7].mul - 1.2) < 1e-12);
+  assert.equal(w.endlessN, 3);
+});
+
+test("I71 spawn: appended Warden maxHp ladder 72 / 94 / 120 EXACT", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue(), CONFIG.endless);
+  const ship = i63Ship(0);
+  const field = i63Field();
+  i63Kills(w, ship, field, 5);
+  w.step(0.016, ship, field, i63Fire); // append #1
+  const got = [i71ActivateKill(w, ship, field), i71ActivateKill(w, ship, field), i71ActivateKill(w, ship, field)];
+  assert.deepEqual(got.map((g) => g.hp), [72, 94, 120]); // 72x1.0 / 85x1.1=93.5->94 / 100x1.2=120
+  assert.deepEqual(got.map((g) => g.name), ["GRAVEMINDER", "DUSTWRIGHT", "DOMINION WARDEN"]);
+});
+
+test("I71 base: 5 campaign Wardens untouched (60/72/85/100/120, no mul key)", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue()); // endless null
+  const ship = i63Ship(0);
+  const field = i63Field();
+  const hps = [];
+  for (let i = 0; i < 5; i++) hps.push(i71ActivateKill(w, ship, field).hp);
+  assert.deepEqual(hps, [60, 72, 85, 100, 120]);
+  for (const q of w.queue) assert.equal("mul" in q, false); // base queue entries: no mul key
 });

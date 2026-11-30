@@ -46,6 +46,18 @@ export function variantCfg(base, v) {
   return c;
 }
 
+// I71: NG+ per-Warden hp escalation (pure). n = the appended Warden's index
+// (0-based; n=0 = the first NG+ Warden -> 1, bit-identical to I63). Ramps
+// endlessCfg.wardenRamp per Warden, capped at endlessCfg.wardenCap. A null/
+// absent cfg -> 1 (the base campaign path never escalates).
+export function endlessWardenScale(n, endlessCfg) {
+  if (!endlessCfg) return 1;
+  const i = Math.max(0, n | 0);
+  const ramp = typeof endlessCfg.wardenRamp === "number" ? endlessCfg.wardenRamp : 0;
+  const cap = typeof endlessCfg.wardenCap === "number" ? endlessCfg.wardenCap : Infinity;
+  return Math.min(cap, 1 + ramp * i);
+}
+
 export class Warden {
   constructor(x, y, z, cfg = CONFIG.boss) {
     const c = cfg;
@@ -291,7 +303,8 @@ export class WardenRun {
       // place the queue grows; also handles the post-5th-death "clear"
       // (i == queue.length) where the lifecycle would otherwise stall.
       const v = this.endless.variants;
-      this.queue.push({ atZ: this.queue[this.queue.length - 1].atZ + this.endless.wardenEvery, variant: v[this.endlessN % v.length] });
+      const mul = endlessWardenScale(this.endlessN, this.endless); // I71: per-Warden hp escalation (1.0 at n=0)
+      this.queue.push({ atZ: this.queue[this.queue.length - 1].atZ + this.endless.wardenEvery, variant: v[this.endlessN % v.length], mul });
       this.endlessN++;
       if (this.status === "clear") this.status = "none";
     }
@@ -303,7 +316,9 @@ export class WardenRun {
       const q = this.queue[this.i];
       if (q && ship.z >= q.atZ - c.enterZ) {
         const v = c.variants ? c.variants[q.variant] : null;
-        this.warden = new Warden(0, 0, q.atZ + 20, variantCfg(c, v));
+        let vc = variantCfg(c, v);
+        if (q.mul !== undefined && q.mul !== 1) vc = Object.assign({}, vc, { hp: Math.max(1, Math.round(vc.hp * q.mul)) }); // I71: NG+ Warden hp escalation (fresh copy - variantCfg returns base by identity when v is null)
+        this.warden = new Warden(0, 0, q.atZ + 20, vc);
         this.warden.paletteIdx = q.variant; // I57: render swaps to this tint
         this.lastName = this.warden.name;
         field.items.push(this.warden);

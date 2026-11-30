@@ -1347,3 +1347,21 @@ assist indicator.
 **Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 of /src/main.js + /src/core/cameraRig.js on rajibsigdel12345.github.io/skywake/.
 
 **Next: I71** = queued: NG+ depth (cycles 2+, unmeasured - the biggest remaining content item), PWA/mobile re-check (device QA per production/device-qa-checklist.md), atmosphere polish (per-sector star drift / planet vista detail / audio bed tie-in).
+
+## I71 - NG+ depth: per-Warden HP escalation (endlessWardenScale ramp 0.10, cap 2.5) (395 tests, SMOKE71 8/8)
+
+> **Goal:** make NG+ cycles 2+ *measurably* deeper. I63 arms endless flight (encounter diff ramps per cycle, capped 2.6, already in-tree and unit-tested) but the WARDEN HP is a flat per-variant stat - the recurring bosses are the same fight forever. I71 adds a bounded, monotonic per-appended-Warden HP escalation so each Warden killed in NG+ makes the next harder, until a hard cap. Frozen spec: .evidence/I71/README.md.
+
+**P1 - pure core (src/core/boss.js + src/core/config.js) WITH MEASUREMENT:** config.endless gains `wardenRamp: 0.10` + `wardenCap: 2.5` (commented I71; `wardenRamp: 0` is the documented no-op rollback). boss.js: NEW exported pure fn `endlessWardenScale(n, endlessCfg)` = `min(wardenCap, 1 + wardenRamp * max(0, n|0))` (null/absent cfg -> 1; non-number ramp -> 0; non-number cap -> Infinity - same defensive style as the rest of boss.js). WardenRun append block now stores `mul: endlessWardenScale(this.endlessN, this.endless)` on the pushed queue entry BEFORE `endlessN++` (base queue entries get NO mul key). Spawn path: when `q.mul` is set and not 1, a FRESH copy `Object.assign({}, vc, { hp: max(1, round(vc.hp * q.mul)) })` is used (variantCfg returns the BASE object by identity when v is null - never mutated). Containment: base campaign (endless == null) never reaches the append block; first appended Warden (n=0, mul 1.0) is bit-identical to I63.
+
+**P2 - unit tests (+7, tests/boss.test.js):** scale(0) === 1 EXACT; ramp 1.1/1.2/1.3 at n=1/2/3 (1e-12 float tol); cap 2.5 EXACT at n=15 and n=16 (fp-over-shoot clamped); null cfg -> 1, bare {} -> 1, negative n -> 1; WardenRun appends carry mul 1/1.1/1.2 on queue[5]/[6]/[7]; SPAWN ladder 72/94/120 EXACT (GRAVEMINDER/DUSTWRIGHT/DOMINION WARDEN) while the 5 base campaign Wardens stay 60/72/85/100/120 with NO mul key (bit-identity check). 395/395 green (388 I70 base + 7 new).
+
+**P3 - SMOKE71 (headless Chrome CDP, serve 4179, WITH MEASUREMENT):** real flow menuNew -> god -> campaign flight killing all 5 base Wardens (60/72/85/100/120 - base untouched) -> levelclear -> victory -> ngPlus() -> kill the 3 appended Wardens -> 4x ff(500) into cycle 2. LIVE ladder: **72 @z11335 / 94 @z14136 / 120 @z16938 EXACT** (no player damage, boss probe hp at activation), cycle reached 2 @z17654, ship alive. 8/8 asserts B1-B8; console 0-0, exceptions 0, no NaN. Screenshot: .evidence/I71/shot-ngplus-dominion.png (BOSS 8 activation frame).
+
+**Dist:** 7,822,886 B / 94 files WITH MEASUREMENT (+389 B code-only vs the I70 baseline 7,822,497 B). Ceiling 8,000,000 B UNCHANGED (headroom 177,114 B).
+
+**Quality bar:** npm test 395/395 green. npm run build green, vendor pins 4/4 EXACT.
+
+**Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 of the changed dist files on rajibsigdel12345.github.io/skywake/.
+
+**Next: I72** = queued: atmosphere polish (per-sector star drift / planet vista detail / audio bed tie-in), PWA/mobile device QA (per production/device-qa-checklist.md), per-cycle Warden pattern changes, NG+ HUD readout of the next Warden's escalated hp.
