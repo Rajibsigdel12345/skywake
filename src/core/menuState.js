@@ -39,6 +39,7 @@ export function menuEvent(st, ev) {
     case "victory":
       if (ev === "to-title") return { screen: "title", runAlive: false, over: false }; // I57
       if (ev === "restart") return { screen: "play", runAlive: true, over: false }; // I57
+      if (ev === "ng-plus") return { screen: "play", runAlive: true, over: false }; // I63: endless flight (the run continues, no reset)
       break;
     case "pause":
       if (ev === "resume") return { screen: "play", runAlive: st.runAlive, over: false };

@@ -280,3 +280,23 @@ test("I57 canContinue unchanged: false on levelclear/victory", () => {
   assert.equal(canContinue({ screen: "levelclear", runAlive: true, over: false }), false);
   assert.equal(canContinue({ screen: "victory", runAlive: true, over: false }), false);
 });
+
+// ---------- I63: NG+ ----------
+
+test("I63 victory + ng-plus -> play (run alive, not over)", () => {
+  const s = menuEvent({ screen: "victory", runAlive: true, over: false }, "ng-plus");
+  assert.equal(s.screen, "play");
+  assert.equal(s.runAlive, true);
+  assert.equal(s.over, false);
+});
+
+test("I63 play + ng-plus is a no-op (same reference)", () => {
+  const a = { screen: "play", runAlive: true, over: false };
+  assert.equal(menuEvent(a, "ng-plus"), a);
+});
+
+test("I63 victory + to-title / restart unchanged", () => {
+  const v = { screen: "victory", runAlive: true, over: false };
+  assert.equal(menuEvent(v, "to-title").screen, "title");
+  assert.equal(menuEvent(v, "restart").screen, "play");
+});

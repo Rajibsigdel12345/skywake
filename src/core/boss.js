@@ -240,11 +240,14 @@ export class Warden {
 }
 
 export class WardenRun {
-  constructor(seed, cfg = CONFIG.boss, queue = null) {
+  constructor(seed, cfg = CONFIG.boss, queue = null, endless = null) {
     this.cfg = cfg;
     // I57: per-run boss queue. Default (queue omitted/empty) = the I17
     // single-boss behavior at cfg.atZ, variant 0 - bit-identical.
     this.queue = queue && queue.length ? queue : [{ atZ: cfg.atZ, variant: 0 }];
+    this.endless = endless || null; // I63: NG+ arm (null = legacy; the lazy append stays dead)
+    this.baseLen = this.queue.length; // I63: queue length at ctor/rebase
+    this.endlessN = 0; // I63: appended-boss counter (index into endless.variants)
     this.reset(seed);
   }
   reset(seed = 1) {
@@ -254,6 +257,15 @@ export class WardenRun {
     this.i = 0;           // I57: index of the next queue entry
     this.killed = 0;      // I57: bosses destroyed this run
     this.lastName = null; // I57: display name of the last spawned variant
+    if (this.endless && this.queue.length > this.baseLen) this.queue.length = this.baseLen; // I63: truncate NG+ appends on a fresh run
+    this.endlessN = 0; // I63: restart the variant cycle
+    return this;
+  }
+  // I63: re-base after the queue array is REPLACED (checkpoint resume in
+  // main.js): baseLen tracks the new array so reset() truncates correctly.
+  rebase() {
+    this.baseLen = this.queue.length;
+    this.endlessN = 0;
     return this;
   }
   // I57: display name of the next queued boss (banner "<NAME> AHEAD").
@@ -273,6 +285,16 @@ export class WardenRun {
    */
   step(dt, ship, field, fire) {
     const c = this.cfg;
+    if (this.endless && (this.status === "none" || this.status === "clear") && this.i >= this.queue.length) {
+      // I63: NG+ lazy append - the next Warden stands wardenEvery beyond the
+      // last queue entry, variant cycled from endless.variants. The only
+      // place the queue grows; also handles the post-5th-death "clear"
+      // (i == queue.length) where the lifecycle would otherwise stall.
+      const v = this.endless.variants;
+      this.queue.push({ atZ: this.queue[this.queue.length - 1].atZ + this.endless.wardenEvery, variant: v[this.endlessN % v.length] });
+      this.endlessN++;
+      if (this.status === "clear") this.status = "none";
+    }
     if (this.status === "none") {
       const q = this.queue[this.i];
       if (q && ship.z >= q.atZ - c.aheadZ) this.status = "ahead";

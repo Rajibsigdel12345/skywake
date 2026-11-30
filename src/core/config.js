@@ -174,6 +174,15 @@ export const CONFIG = Object.freeze({
       { name: "MOTHERSHIP WARDEN", hp: 120, radius: 3.8, palette: { hull: 0x6b3a3a, crown: 0x4a2525, core: 0xff4a2a }, pat: { stream: { dt: 0.08, twist: 0.16 }, sway: { amp: 2.4, period: 4.5 }, ringFrom: 2 } }, // L5 (red, Mothership; I62 wide spiral + sway + ring from phase 2)
     ],
   },
+  // I63: NEW GAME + (endless flight after campaign victory). Armed ONLY by
+  // the victory-screen NG+ button in main.js (warden.endless + the
+  // field/enemies enc swap); every base-campaign path is dead against it.
+  endless: {
+    wardenEvery: 2700, // u between recurring Warden anchors beyond the campaign end
+    variants: [1, 2, 3, 4], // NG+ Warden variant cycle (skips L1 SENTINEL; wraps every 4)
+    diffRamp: 0.12,    // per-cycle encounter-difficulty multiplier x(1 + ramp*cycle)
+    diffCap: 2.6,      // NG+ difficulty ceiling (base sectors top out at 1.6)
+  },
   // I10: test enemies (doc 6: Mine Drone / Stinger adapted for forward flight)
   enemies: {
     firstSeg: 3,        // no enemies in the opening stretch (comets start at seg 2)

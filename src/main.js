@@ -18,8 +18,8 @@ import { Targeting } from "./core/targeting.js";
 import { EnemySystem } from "./core/enemies.js";
 import { WardenRun } from "./core/boss.js"; // I17
 import { runSummary, fmtTime } from "./core/runStats.js"; // I18+I57
-import { windowInfo, sectorOf } from "./core/encounters.js"; // I54: atmo sector index
-import { levelTable, levelAt, bossQueue, bossQueueFrom } from "./core/levels.js"; // I57: campaign level table + I58 bossQueueFrom
+import { windowInfo, sectorOf, sectorOfWrap, makeEndlessEnc } from "./core/encounters.js"; // I54: atmo sector index + I63: NG+ wrap
+import { levelTable, levelAt, levelAtWrap, bossQueue, bossQueueFrom } from "./core/levels.js"; // I57: campaign level table + I58 bossQueueFrom + I63: levelAtWrap
 import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.js"; // I58: checkpoint save
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
 import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
@@ -1099,6 +1099,7 @@ const victStats = document.createElement("div");
 victStats.style.cssText = "margin-top:16px;font:600 15px/1.8 Consolas,monospace;color:#cfe0ff;text-align:center;letter-spacing:.08em;white-space:pre-line;";
 victOv.appendChild(victTitle);
 victOv.appendChild(victStats);
+victOv.appendChild(makeMenuBtn("NEW GAME +", () => { startNGPlus(); menuGo("ng-plus"); })); // I63: endless flight (the same run continues)
 victOv.appendChild(makeMenuBtn("NEW GAME", () => { restart(); menuGo("restart"); }));
 victOv.appendChild(makeMenuBtn("TITLE", () => menuGo("to-title")));
 const toastEl = document.createElement("div");
@@ -1158,6 +1159,7 @@ let hudWin = -1;
 let runTime = 0, bossKilled = false, wardenDownT = 0, goShown = false;
 const LEVELS = levelTable(); // I57
 let curLevel = -1, levelBase = { score: 0, kills: 0, time: 0 }; // I57: stats base = start of current level
+let ngPlusOn = false, endlessEnc = null; // I63: NG+ run scope (the endless encounter config; null on base)
 const bossDown = LEVELS.map(() => false); // I57: per-level boss-destroyed flags
 let pendingClear = -1, pendingVictory = false; // I57: interlude queued; fires when wardenDownT <= 0
 let toastT = 0, toastText = ""; // I57: level intro toast (render-only)
@@ -1182,7 +1184,7 @@ let settings = parseSettings((() => { try { return localStorage.getItem(SETTINGS
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, settingsToRaw(settings)); } catch (e) {} }
 let campaignCleared = (() => { try { return parseCampaign(localStorage.getItem(CAMPAIGN_KEY)).cleared; } catch (e) { return 0; } })(); // I58: highest cleared level (checkpoint)
 function saveCampaign() { try { localStorage.setItem(CAMPAIGN_KEY, campaignToRaw({ cleared: campaignCleared })); } catch (e) {} } // I58
-function applyCheckpoint(n) { const c = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(n) || 0)); if (c > 0) { flight.z = LEVELS[c].zStart; } warden.queue = bossQueueFrom(c); warden.i = 0; } // I58: resume at the level after the highest cleared (cleared 5 -> replays L5)
+function applyCheckpoint(n) { const c = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(n) || 0)); if (c > 0) { flight.z = LEVELS[c].zStart; } warden.queue = bossQueueFrom(c); warden.i = 0; warden.rebase(); } // I58: resume at the level after the highest cleared (cleared 5 -> replays L5)
 function applyQuality() { renderer.setPixelRatio(Math.min(window.devicePixelRatio, dprCapFor(settings.quality))); }
 applyView(settings.view); // I56: boot - sync the saved view
 applyQuality(); // I56: boot - sync the saved pixel-ratio cap
@@ -1330,10 +1332,11 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   menuRetry() { restart(); return menuGo("retry"); },
   menuToTitle() { return menuGo("to-title"); },
   menuNext() { return menuGo("next-level"); }, // I57 debug hook
+  ngPlus() { startNGPlus(); return menuGo("ng-plus"); }, // I63 debug hook
   ff(steps) { let n = 0; for (let i = 0; i < steps; i++) { if (menu.screen !== "play" || paused || enemies.over) break; simStep(0.1); n++; } return n; }, // I57: real sim substeps (dt 0.1)
   renderFrame() { frame(); return true; }, // I57 smoke: deterministic render tick (labels are set in the render pass)
   bossKill() { const b = warden.warden; if (!b || b.dead) return false; b.hp = 0; b.dead = true; onBossDestroyed({ x: b.x, y: b.y, z: b.z }); return true; }, // I57 debug hook
-  get level() { const lv = levelAt(flight.z); return { idx: lv.idx, z: Math.round(flight.z), status: warden.status, killed: warden.killed, down: Number(wardenDownT.toFixed(2)), pendingClear, pendingVictory }; }, // I57 probe
+  get level() { const lvFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); return { idx: lvFull.idx, ngPlus: ngPlusOn, cycle: lvFull.cycle, z: Math.round(flight.z), status: warden.status, killed: warden.killed, down: Number(wardenDownT.toFixed(2)), pendingClear, pendingVictory }; }, // I57 + I63 probe
   get boss() { const b = warden.warden; if (!b) return null; return { status: warden.status, name: b.name, phase: b.phase, hp: b.hp, x: +b.x.toFixed(3), streamN: b.streamN, tele: +b.barrageTele > 0, stream: !!b.cfg.barrage.stream, sway: !!b.cfg.sway, ringFrom: b.cfg.ring.from }; }, // I62 debug probe (debug-only)
   get campaign() { let raw = null; try { raw = localStorage.getItem(CAMPAIGN_KEY); } catch (e) {} return { cleared: campaignCleared, raw }; }, // I58 debug probe (debug-only)
   get toast() { return { t: Number(toastT.toFixed(2)), text: toastText }; }, // I57 probe
@@ -1364,7 +1367,20 @@ function restart() {
   goOv.style.display = "none";
   curLevel = -1; levelBase = { score: 0, kills: 0, time: 0 }; for (let i = 0; i < bossDown.length; i++) bossDown[i] = false; // I57
   pendingClear = -1; pendingVictory = false; toastT = 0; toastText = ""; bossPaletteIdx = -1; // I57
+  ngPlusOn = false; endlessEnc = null; field.enc = CONFIG.encounters; enemies.enc = CONFIG.encounters; warden.endless = null; warden.rebase(); // I63: NG+ off on a fresh run
   clearOv.style.display = "none"; victOv.style.display = "none"; toastEl.style.display = "none"; // I57
+}
+
+function startNGPlus() { // I63: arm NG+ (victory screen). The SAME run continues: swap the encounter
+  // config for the wrapping one and arm the warden's lazy append. Base stays dead against it.
+  if (ngPlusOn) return;
+  ngPlusOn = true;
+  endlessEnc = makeEndlessEnc(CONFIG.encounters, CONFIG.endless);
+  field.enc = endlessEnc; // the asteroid field reads its per-segment budget from .enc
+  enemies.enc = endlessEnc; // the enemy system the same
+  warden.endless = CONFIG.endless; // the 6th Warden appends lazily after the 5th death
+  warden.endlessN = 0;
+  toastText = "NEW GAME + \u00B7 ENDLESS FLIGHT"; toastT = 3;
 }
 
 function onBossDestroyed(d) { // I17+I57: kill ring + down beat + queue the interlude (DOM pre-filled NOW - at death the ship is ~30u short of the level boundary, so levelBase still holds this level's start stats)
@@ -1423,10 +1439,12 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   if (eEv.hits > 0) flashOp = 1;
   warden.step(dt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17
   rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank });
-  const lv = levelAt(flight.z).idx; // I57: level crossing (continuous flight; the boundary is a marker, not a wall)
+  const lvFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); // I63: NG+ wraps the level table
+  const lv = lvFull.idx; // I57: level crossing (continuous flight; the boundary is a marker, not a wall)
   if (lv !== curLevel) {
     if (curLevel >= 0) levelBase = { score: combat.score, kills: combat.kills, time: runTime };
-    if (lv > curLevel && curLevel >= 0) { toastText = "LEVEL " + (lv + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; }
+    if (ngPlusOn) { toastText = "NG+" + (lvFull.cycle + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; } // I63: NG+ crossing (either direction)
+    else if (lv > curLevel && curLevel >= 0) { toastText = "LEVEL " + (lv + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; }
     curLevel = lv;
   }
   wardenDownT = Math.max(0, wardenDownT - dt); // I18: down-beat decay (in the sim so __vr.ff substeps drive it)
@@ -1677,7 +1695,8 @@ function frame() {
     d.im.instanceMatrix.needsUpdate = true;
     d.im.instanceColor.needsUpdate = true;
   }
-  atmoStep(dt, sectorOf(CONFIG.encounters, Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs))); // I54 P6: sector atmosphere, every frame (matches the old wrap's placement)
+  const wNowAtmo = Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs); // I63
+  atmoStep(dt, (field.enc.endless ? sectorOfWrap : sectorOf)(field.enc, wNowAtmo)); // I54 P6: sector atmosphere (I63: NG+ wrap; base is bit-identical - field.enc IS CONFIG.encounters)
   if (flashOp > 0) {
     flashEl.style.opacity = String(flashOp);
     flashOp = Math.max(0, flashOp - dt * 1.6);
@@ -1692,11 +1711,12 @@ function frame() {
     goShown = true;
     const sum = runSummary({ z: flight.z, score: combat.score, kills: combat.kills, time: runTime, bossKilled, best: bestScore, seed: field.seed, enc: field.enc });
     commitBest(sum); // I57: shared best-score commit
-    const goLv = levelAt(flight.z).idx; // I57: the level the run ended on
+    const goFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); // I63: the level the run ended on (NG+ wraps)
+    const goLv = goFull.idx;
     const gv = CONFIG.boss.variants ? CONFIG.boss.variants[goLv] : null;
     const gName = gv && gv.name ? gv.name : "WARDEN";
     goStats.textContent = "SCORE " + sum.score + (sum.newBest ? "   * NEW BEST *" : "   BEST " + sum.best) +
-      "\nDISTANCE " + sum.distance + "   LEVEL " + (goLv + 1) + " " + LEVELS[goLv].name.toUpperCase() +
+      "\nDISTANCE " + sum.distance + "   " + (ngPlusOn ? "NG+" + (goFull.cycle + 1) + " L" + (goLv + 1) : "LEVEL " + (goLv + 1)) + " " + LEVELS[goLv].name.toUpperCase() +
       "\nTIME " + sum.time + "   KILLS " + sum.kills +
       "\n" + (bossDown[goLv] ? gName + " DESTROYED" : gName + " INTACT");
     pendingClear = -1; pendingVictory = false; // I57: death supersedes any queued interlude
@@ -1723,7 +1743,7 @@ function frame() {
   if (wNow !== hudWin) {
     hudWin = wNow;
     const wi = windowInfo(field.seed, field.enc, wNow);
-    hudTL2.textContent = "LV" + (wi.sector + 1) + " " + wi.sectorName.toUpperCase() + " \u00B7 " + wi.type.toUpperCase(); // I57: LV line (sector name + window type)
+    hudTL2.textContent = (ngPlusOn ? "NG+" + (wi.cycle + 1) + " " : "LV" + (wi.sector + 1) + " ") + wi.sectorName.toUpperCase() + " \u00B7 " + wi.type.toUpperCase(); // I57 + I63: LV line (NG+ shows the cycle)
   }
   let boost = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
   if (tg && tg.locked) boost = "LOCK   " + boost;

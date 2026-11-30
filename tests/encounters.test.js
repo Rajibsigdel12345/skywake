@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG } from "../src/core/config.js";
-import { budgetFor, sectorOf, encounterFor, windowInfo } from "../src/core/encounters.js";
+import { budgetFor, sectorOf, encounterFor, windowInfo, totalWinsOf, sectorOfWrap, cycleOf, encounterForWrap, makeEndlessEnc } from "../src/core/encounters.js";
 import { AsteroidField } from "../src/core/asteroidField.js";
 import { EnemySystem } from "../src/core/enemies.js";
 import { RNG } from "../src/core/rng.js";
@@ -299,4 +299,89 @@ test("I15: winIdx-from-z mapping (floor(z/segmentLen)/winSegs) matches budgetFor
     const w = Math.floor(k / enc.winSegs);
     assert.equal(budgetFor(5, enc, k).winIdx, w);
   }
+});
+
+// ---------- I63: NG+ encounter wrap ----------
+
+test("I63 totalWinsOf == 48 (8+10+10+10+10)", () => {
+  const enc = CONFIG.encounters;
+  assert.equal(totalWinsOf(enc), 48);
+  let n = 0;
+  for (const s of enc.sectors) n += s.wins;
+  assert.equal(totalWinsOf(enc), n);
+});
+
+test("I63 sectorOfWrap == sectorOf(w % 48) for w 0..143", () => {
+  const enc = CONFIG.encounters;
+  for (let w = 0; w < 144; w++) {
+    assert.equal(sectorOfWrap(enc, w), sectorOf(enc, w % 48));
+  }
+});
+
+test("I63 cycleOf: 0..47 -> 0, 48..95 -> 1, 96 -> 2", () => {
+  const enc = CONFIG.encounters;
+  assert.equal(cycleOf(enc, 0), 0);
+  assert.equal(cycleOf(enc, 47), 0);
+  assert.equal(cycleOf(enc, 48), 1);
+  assert.equal(cycleOf(enc, 95), 1);
+  assert.equal(cycleOf(enc, 96), 2);
+});
+
+test("I63 twin: encounterForWrap(w) == encounterFor(w) + cycle 0 for w 0..47", () => {
+  const enc = CONFIG.encounters;
+  const seed = 7;
+  for (let w = 0; w < 48; w++) {
+    const a = encounterFor(seed, enc, w);
+    const b = encounterForWrap(seed, enc, w);
+    assert.equal(b.type, a.type);
+    assert.equal(b.sector, a.sector);
+    assert.equal(b.winIdx, a.winIdx);
+    assert.equal(b.cycle, 0);
+  }
+});
+
+test("I63 encounterForWrap: sector wraps at 48 (w48 s0, w55 s0, w56 s1)", () => {
+  const enc = CONFIG.encounters;
+  assert.equal(encounterForWrap(11, enc, 48).sector, 0);
+  assert.equal(encounterForWrap(11, enc, 55).sector, 0);
+  assert.equal(encounterForWrap(11, enc, 56).sector, 1);
+  assert.equal(encounterForWrap(11, enc, 48).cycle, 1);
+});
+
+test("I63 makeEndlessEnc: sectors shared by ref, endless field set", () => {
+  const e = makeEndlessEnc(CONFIG.encounters, CONFIG.endless);
+  assert.notEqual(e, CONFIG.encounters);
+  assert.equal(e.sectors, CONFIG.encounters.sectors);
+  assert.equal(e.endless.diffRamp, CONFIG.endless.diffRamp);
+  assert.equal(e.endless.diffCap, CONFIG.endless.diffCap);
+});
+
+test("I63 budgetFor NG+ ramp: k=144 (w48, s0, c1) diff = 1.0 x 1.12", () => {
+  const e = makeEndlessEnc(CONFIG.encounters, CONFIG.endless);
+  const b = budgetFor(3, e, 144);
+  assert.equal(b.winIdx, 48);
+  assert.equal(b.sector, 0);
+  assert.ok(Math.abs(b.diff - 1.0 * 1.12) < 1e-9);
+});
+
+test("I63 budgetFor NG+ cap: w=5000 (c104) diff capped at 2.6", () => {
+  const e = makeEndlessEnc(CONFIG.encounters, CONFIG.endless);
+  const b = budgetFor(3, e, 5000 * 3);
+  assert.equal(b.winIdx, 5000);
+  assert.equal(b.sector, 1); // 5000 % 48 = 8 -> sector 1
+  assert.ok(Math.abs(b.diff - 2.6) < 1e-9);
+});
+
+test("I63 budgetFor base unchanged at k=144 (w48 clamps to s4)", () => {
+  const b = budgetFor(3, CONFIG.encounters, 144);
+  assert.equal(b.sector, 4);
+  assert.ok(Math.abs(b.diff - 1.6) < 1e-9);
+});
+
+test("I63 windowInfo: base cycle 0, NG+ w48 cycle 1", () => {
+  assert.equal(windowInfo(5, CONFIG.encounters, 3).cycle, 0);
+  const e = makeEndlessEnc(CONFIG.encounters, CONFIG.endless);
+  const wn = windowInfo(5, e, 48);
+  assert.equal(wn.cycle, 1);
+  assert.equal(wn.sector, 0);
 });

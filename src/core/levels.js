@@ -57,6 +57,36 @@ export function levelAt(z, cfg = CONFIG) {
   return { idx: last, frac: 1, zStart: l.zStart, zEnd: l.zEnd, next: null };
 }
 
+// I63: the NG+ wrap of levelAt: z wraps the 5-level table indefinitely
+// (cycle = floor(z / cycleLen), cycleLen = T[last].zEnd = 8640). Same table
+// walk on the wrapped z; `next` wraps around to L1; `cycle` is additive.
+// levelAt is UNTOUCHED (base runs are bit-identical).
+export function levelAtWrap(z, cfg = CONFIG) {
+  const T = levelTable(cfg);
+  const last = T.length - 1;
+  const cycleLen = T[last].zEnd;
+  const cycle = cycleLen > 0 && z > 0 ? Math.floor(z / cycleLen) : 0;
+  const zi = z - cycle * cycleLen;
+  let idx;
+  if (zi <= 0) idx = 0;
+  else {
+    idx = last;
+    for (let i = 0; i < T.length; i++) {
+      if (zi < T[i].zEnd) { idx = i; break; }
+    }
+  }
+  const l = T[idx];
+  const frac = Math.max(0, Math.min(1, (zi - l.zStart) / (l.zEnd - l.zStart)));
+  return {
+    idx,
+    frac,
+    zStart: l.zStart,
+    zEnd: l.zEnd,
+    next: T[(idx + 1) % T.length].name,
+    cycle,
+  };
+}
+
 // The per-run WARDEN queue: one variant boss per level, standing at the
 // level END (atZ = zEnd_i). Boss i spawns at atZ + 20 (the I17 +20 convention).
 export function bossQueue(cfg = CONFIG) {

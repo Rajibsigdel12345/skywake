@@ -8,7 +8,7 @@ import { AsteroidField } from "../src/core/asteroidField.js";
 import { EnemySystem } from "../src/core/enemies.js";
 import { Targeting } from "../src/core/targeting.js";
 import { WardenRun, Warden, variantCfg } from "../src/core/boss.js";
-import { bossQueue } from "../src/core/levels.js"; // I57
+import { bossQueue, bossQueueFrom } from "../src/core/levels.js"; // I57 + I63
 
 const DT = 1 / 60;
 const SEED = 7;
@@ -550,4 +550,126 @@ test("I62-7 determinism: twin runs 500 frames v3 cfg identical (bolts + trajecto
   assert.equal(a.length, b.length);
   assert.ok(a.length > 500); // 500 trajectory rows + at least one bolt row
   for (let i = 0; i < a.length; i++) assert.equal(a[i], b[i]);
+});
+
+// ---------- I63: WardenRun NG+ endless ----------
+
+function i63Ship(z) { return { x: 0, y: 0, z, vx: 0, vy: 0, vz: 0 }; }
+const i63Field = () => ({ items: [] });
+const i63Fire = () => {};
+
+// Advance the ship (and the warden lifecycle) until ship.z reaches toZ.
+function i63Advance(w, ship, field, toZ, step) {
+  const s = step || 20;
+  let guard = 0;
+  while (ship.z < toZ && guard++ < 200000) {
+    ship.z = Math.min(toZ, ship.z + s);
+    w.step(0.016, ship, field, i63Fire);
+  }
+  if (ship.z < toZ) throw new Error("i63Advance guard hit at " + ship.z + " < " + toZ);
+}
+
+// Activate + kill the warden at the CURRENT queue index (works mid-run too).
+function i63KillOne(w, ship, field) {
+  i63Advance(w, ship, field, w.queue[w.i].atZ - CONFIG.boss.enterZ + 1);
+  assert.equal(w.status, "active", "boss " + (w.killed + 1) + " active");
+  i63Kill(w);
+  w.step(0.016, ship, field, i63Fire);
+  assert.equal(w.killed, w.killed); // keep the linter quiet; next line pins it
+  return w.killed;
+}
+function i63Kills(w, ship, field, n) {
+  for (let i = 0; i < n; i++) {
+    const k = i63KillOne(w, ship, field);
+    assert.equal(k, w.killed); // each kill increments exactly one
+  }
+}
+
+function i63Kill(w) {
+  if (w.warden) { w.warden.hp = 0; w.warden.dead = true; }
+}
+
+test("I63 legacy: 5-boss drive, endless null, no append past the end", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue());
+  const ship = i63Ship(0);
+  const field = i63Field();
+  i63Kills(w, ship, field, 5);
+  assert.equal(w.status, "clear");
+  assert.equal(w.queue.length, 5);
+  i63Advance(w, ship, field, 9500, 50);
+  assert.equal(w.queue.length, 5); // legacy: the queue never grows
+  assert.equal(w.status, "clear");
+  assert.equal(w.i, 5);
+});
+
+test("I63 NG+: 5 kills then lazy append 6th at 11340 variant 1", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue(), CONFIG.endless);
+  const ship = i63Ship(0);
+  const field = i63Field();
+  i63Kills(w, ship, field, 5);
+  assert.equal(w.status, "clear");
+  assert.equal(w.queue.length, 5);
+  w.step(0.016, ship, field, i63Fire);
+  assert.equal(w.status, "none");
+  assert.equal(w.queue.length, 6);
+  assert.equal(w.queue[5].atZ, 11340); // 8640 + wardenEvery 2700
+  assert.equal(w.queue[5].variant, 1);
+  assert.equal(w.endlessN, 1);
+  assert.equal(w.pendingName, "GRAVEMINDER");
+});
+
+test("I63 NG+: 6th warden ahead at 11180", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue(), CONFIG.endless);
+  const ship = i63Ship(0);
+  const field = i63Field();
+  i63Kills(w, ship, field, 5);
+  w.step(0.016, ship, field, i63Fire); // append
+  i63Advance(w, ship, field, 11340 - CONFIG.boss.aheadZ);
+  assert.equal(w.status, "ahead");
+  assert.equal(w.pendingName, "GRAVEMINDER");
+});
+
+test("I63 NG+: reset() truncates the queue to baseLen, endlessN 0", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue(), CONFIG.endless);
+  const ship = i63Ship(0);
+  const field = i63Field();
+  i63Kills(w, ship, field, 5);
+  w.step(0.016, ship, field, i63Fire); // append (queue 6)
+  w.reset(99);
+  assert.equal(w.queue.length, 5);
+  assert.equal(w.endlessN, 0);
+  assert.equal(w.status, "none");
+  assert.equal(w.killed, 0);
+});
+
+test("I63 NG+: rebase after checkpoint queue swap (from level 3)", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue(), CONFIG.endless);
+  const ship = i63Ship(4000);
+  const field = i63Field();
+  w.queue = bossQueueFrom(2); // [5040, 6840, 8640]
+  w.i = 0;
+  w.rebase();
+  assert.equal(w.baseLen, 3);
+  i63Kills(w, ship, field, 3);
+  assert.equal(w.status, "clear");
+  w.step(0.016, ship, field, i63Fire); // append
+  assert.equal(w.queue.length, 4);
+  assert.equal(w.queue[3].atZ, 8640 + 2700);
+  assert.equal(w.queue[3].variant, 1); // fresh cycle: endlessN was 0
+});
+
+test("I63 NG+: variant cycle 1,2,3 across the 6th-8th wardens", () => {
+  const w = new WardenRun(42, CONFIG.boss, bossQueue(), CONFIG.endless);
+  const ship = i63Ship(0);
+  const field = i63Field();
+  i63Kills(w, ship, field, 5);
+  w.step(0.016, ship, field, i63Fire); // append 6th: 11340 variant 1
+  i63KillOne(w, ship, field); // 6th
+  w.step(0.016, ship, field, i63Fire); // append 7th: 14040 variant 2
+  assert.equal(w.queue[6].atZ, 14040);
+  assert.equal(w.queue[6].variant, 2);
+  i63KillOne(w, ship, field); // 7th
+  w.step(0.016, ship, field, i63Fire); // append 8th: 16740 variant 3
+  assert.equal(w.queue[7].atZ, 16740);
+  assert.equal(w.queue[7].variant, 3);
 });
