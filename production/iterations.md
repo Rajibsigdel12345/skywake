@@ -1147,3 +1147,18 @@ assist indicator.
 > **Deploy:** per the ongoing procedure (I53) - push main to BOTH remotes (origin + skywake), refresh the gh-pages branch on the skywake remote, verify the live build stamp + vendor hash. LIVE: https://rajibsigdel12345.github.io/skywake/
 
 > **Next candidates (autonomous queue):** (1) I61 per-sector dressing density variation (more slivers in Comet Graveyard, more chunks in Outer Belt, more rocks in Enemy Territory); (2) per-level boss PATTERN variation (new Warden behaviors); (3) endless New Game+ after campaign victory; (4) playtest watches: mobile movement/camera feel, black-bar, cockpit-vs-chase control mapping; (5) optional Blender/CC0 garnish GLB pass if the 3-geometry dressing looks weak in play.
+
+
+## I61 - Per-sector dressing density variation (InstancedMesh.count reweighting)
+
+> **Goal:** continuation of the atmosphere queue (I60 next candidate 1): "more slivers in Comet Graveyard, more chunks in Outer Belt, more rocks in Enemy Territory" - give the I60 mid-zone dressing layer a per-sector identity so each sector's debris mix reads its environment.
+
+> **Scope (frozen .evidence/I61/README.md):** render-only, main.js ONLY, 0 assets, 0 draw calls (InstancedMesh.count is settable -> hiding surplus instances is free; still 3 pools / +3 draw calls from I60). Deterministic: pure table lookup, 0 RNG -> no determinism re-pin. Per-sector count table (chunk, sliver, rock) within I60 pool capacities (6/6/4): S0 Outer Asteroid Belt [6,4,4]=14 rocky/dense; S1 Comet Graveyard [2,6,4]=12 sliver-heavy; S2 Abandoned Frontier [4,4,4]=12 balanced rubble; S3 Enemy Territory [2,2,4]=8 sparse hostile; S4 Mothership Territory [4,6,4]=14 dense industrial. dressApplySector(s) clamped to 0..4; the dressing frame loop applies on atmo.sector change (title settles to sector 0, so boot gets S0 counts). __vr.dress now also reports counts[3] + sector.
+
+> **Changed:** src/main.js (118,961 B; CRLF-only + pure ASCII re-verified in Node after final write: crlf 1768 / loneLf 0 / nonAscii 0) + production/iterations.md.
+
+> **Gates (ALL PASS):** G1 node --check clean + npm test 339/339 (0 fail, 0 re-pins; render-only, no new tests). G2 npm run build OK, vendor pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017). G3 dist 7,357,426 B / 93 files WITH MEASUREMENT (+260 B / 0 files vs I60 close 7,357,166 / 93 = minified main.js growth from +428 B pre-minify; ceiling 7,400,000 B unchanged, headroom 42,574 B). G4 SMOKE61 PASS 8/8 (ports 4179/9229, fresh profile vr-cdp-i61, assets 30/30 both runs, 0 console errors): Run A ?debug=1 - dress.glb all true + boot counts [6,4,4] at sector 0 + n=16; atmoJump(2) -> sector 1 counts [2,6,4] + SHOT S1-comet; atmoJump(4) -> sector 3 counts [2,2,4]; Run B non-debug - assets 30/30, __vr absent, title flex + SHOT B-title. S1 screenshot visually reviewed: teal-tinted dressing silhouette cluster (Comet Graveyard neb pair) readable beside the V0->V1 crossfade on the title. G5 strays clean (smoke self-kills; post-run Win32 filter scan empty).
+
+> **Deploy:** per the ongoing procedure (I53) - push main to BOTH remotes (origin + skywake), refresh the gh-pages branch on the skywake remote, verify the live build stamp + vendor hash. LIVE: https://rajibsigdel12345.github.io/skywake/
+
+> **Next candidates (autonomous queue):** (1) per-level boss PATTERN variation (new Warden behaviors); (2) endless New Game+ after campaign victory; (3) playtest watches: mobile movement/camera feel, black-bar, cockpit-vs-chase control mapping; (4) optional Blender/CC0 garnish GLB pass if the 3-geometry dressing looks weak in play.

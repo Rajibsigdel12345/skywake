@@ -555,6 +555,12 @@ const dressChunk = dressMakePool(6, new THREE.TetrahedronGeometry(1, 0), 0.6, 1.
 const dressSliver = dressMakePool(6, new THREE.BoxGeometry(0.3, 0.3, 1.4), 0.5, 1.1, 2.2);
 const dressRock = dressMakePool(4, procRock.S, 1.0, 1.8, 1);
 const dressAll = [dressChunk, dressSliver, dressRock];
+const DRESS_COUNTS = [[6,4,4],[2,6,4],[4,4,4],[2,2,4],[4,6,4]];
+function dressApplySector(s) {
+  const row = DRESS_COUNTS[Math.max(0, Math.min(4, s))];
+  for (let k = 0; k < 3; k++) dressAll[k].im.count = row[k];
+}
+let dressSec = -2;
 {
   const cz0 = camera.position.z;
   for (const d of dressAll) for (let i = 0; i < d.st.length; i++) { dressSpawn(d, i, cz0, false); dressWrite(d, i); }
@@ -1310,7 +1316,7 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
     return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); },
   get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()], nebSize: nebCv.width }; }, // I54 debug probe (debug-only) + I59 nebSize
   get vista() { return { cur: atmo.sector, op: vistas.map(v => Number(v.userData.op.toFixed(3))), size: nebCv.width }; },
-  get dress() { return { n: 16, glb: { chunk: dressChunk.glb, sliver: dressSliver.glb, rock: dressRock.glb }, zs: dressAll.flatMap(d => d.st.map((it) => Number(it.z.toFixed(1)))), xs: dressAll.flatMap(d => d.st.map((it) => Number(it.x.toFixed(1)))) }; }, // I60 debug probe // I59 P2 debug probe (debug-only)
+  get dress() { return { n: 16, counts: dressAll.map(d => d.im.count), sector: atmo.sector, glb: { chunk: dressChunk.glb, sliver: dressSliver.glb, rock: dressRock.glb }, zs: dressAll.flatMap(d => d.st.map((it) => Number(it.z.toFixed(1)))), xs: dressAll.flatMap(d => d.st.map((it) => Number(it.x.toFixed(1)))) }; }, // I60 debug probe // I59 P2 debug probe (debug-only)
   atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
   view() { toggleView(); return viewMode; }, // I55 debug hook (debug-only): chase <-> cockpit
   get menu() { return { screen: menu.screen, runAlive: menu.runAlive, over: menu.over, inTitle, view: settings.view, quality: settings.quality, dpr: Number(renderer.getPixelRatio().toFixed(2)) }; }, // I56 debug probe (debug-only): menu state + applied settings
@@ -1658,6 +1664,7 @@ function frame() {
     vistas[vi].position.set(vu.ox, vu.oy, cz + VISTA_Z);
     vistas[vi].rotation.y += vu.spin * dt;
   }
+  if (atmo.sector !== dressSec) { dressSec = atmo.sector; dressApplySector(atmo.sector); } // I61: per-sector dressing density
   for (const d of dressAll) { // I60 P2: dressing drift (world space, 2.2 u/s) + spin + wrap + re-tint on respawn
     for (let i = 0; i < d.st.length; i++) {
       const it = d.st[i];
