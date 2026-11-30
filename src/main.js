@@ -1640,7 +1640,10 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   curAim = tg.aim || pointerAim; // I66 P1: lock-on wins; else the bounded pointer cone; else null (free +Z)
   const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: curAim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null), rateMul: powerups.active("rapid") ? CONFIG.powerup.types.rapid.rate : 1, spreadArc: powerups.active("spread") ? CONFIG.powerup.types.spread.arc : 0, scoreMul: powerups.active("overdrive") ? CONFIG.powerup.types.overdrive.mult : 1 }); // I92 seams (bit-identical when inactive)
   if (ev.shots > 0) spawnMuzzle();
+  if (ev.shots > 0) sfx.play("shot"); // I94
   if (ev.shots > 0 && viewMode === "cockpit") recoil = 1; // I77 P2: fire recoil (capped, not additive; render-only)
+  if (ev.hits > 0) sfx.play("hit"); // I94
+  if (ev.destroyed.length > 0) sfx.play("boom"); // I94
   for (const d of ev.destroyed) {
     spawnSpark(d.x, d.y, d.z, d.golden ? 0xffe08a : undefined); // I22
     if (d.kind === "boss") onBossDestroyed(d); // I17+I57: kill ring + down beat + interlude
@@ -1653,6 +1656,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   if (DEBUG && __vrHurt) { __vrHurt = false; enemies.ramDamage(); } // I92 debug hook: damage inside the siphon window
   if (bombInvulnT > 0) { enemies.hp = hp0; enemies.over = false; } // I92: bomb invuln siphon
   else if (enemies.hp < hp0 && powerups.consumeShieldHit()) { enemies.hp = hp0; enemies.over = false; shieldPopT = 1; sfx.play("shieldPop"); } // I92: shield absorbs (I93: + cue)
+  else if (enemies.hp < hp0) sfx.play("hurt"); // I94
   if (__vrSip) __vrSip.push({ hp0: hp0, hp: enemies.hp, bomb: +bombInvulnT.toFixed(3), sh: powerups.shieldHits, hurt: __hurtPre }); // I92 trace
   bombInvulnT -= dt; if (bombInvulnT <= 1e-6) bombInvulnT = 0; // I92: snap to zero (fp residue 1.4e-16 must not extend the invuln siphon a frame)
   for (const pk of powerups.step(dt, { x: flight.x, y: flight.y, z: flight.z })) { // I92: pickups (player-side dt)
@@ -1671,7 +1675,7 @@ if (viewMode === "chase") { camera.fov = rig.fov(); camera.updateProjectionMatri
   if (lv !== curLevel) {
     if (curLevel >= 0) levelBase = { score: combat.score, kills: combat.kills, time: runTime };
     if (ngPlusOn) { toastText = "NG+" + (lvFull.cycle + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; } // I63: NG+ crossing (either direction)
-    else if (lv > curLevel && curLevel >= 0) { toastText = "LEVEL " + (lv + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; }
+    else if (lv > curLevel && curLevel >= 0) { sfx.play("levelup"); toastText = "LEVEL " + (lv + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; }
     curLevel = lv;
   }
   wardenDownT = Math.max(0, wardenDownT - dt); // I18: down-beat decay (in the sim so __vr.ff substeps drive it)
