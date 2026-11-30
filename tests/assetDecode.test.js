@@ -192,7 +192,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_phantom.glb": 320000, // I40 NEW cap (measured 299,136 B)
     "enemy_bulwark.glb": 200000, // I40 NEW cap (measured 183,852 B)
     "enemy_hunter.glb": 130000, // I41 NEW cap (measured 104,884 B)
-    "enemy_sentry.glb": 100000, // I42 NEW cap (measured 88,660 B),
+    "enemy_sentry.glb": 150000, // I42 cap; I89 v3 store-first remaster (Kenney turret_double CC0) measured 132,772 B,
     "enemy_gunship.glb": 200000, // I43 NEW cap (measured 171,968 B),
     "enemy_hauler.glb": 300000, // I44 NEW cap (measured 271,956 B),
     "enemy_wasp.glb": 200000, // I45 NEW cap (measured 131,712 B),
@@ -370,15 +370,15 @@ test("I79: hunter v3 GLB - 3 flat identity nodes + per-prim tris EXACT (6,272 to
   assert.equal(p["VR_Hunter_Hull"].color, true);
 });
 
-test("I42: sentry v1 GLB - 4 flat identity nodes + per-prim tris EXACT (2,934 total) + COLOR_0", () => {
+test("I89: sentry v3 store-first remaster (Kenney turret_double CC0) - 4 flat identity nodes + per-prim tris EXACT (5,428 total) + COLOR_0", () => {
   const d = all()["enemy_sentry.glb"];
   assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Sentry_Barrel", "VR_Sentry_Base", "VR_Sentry_Charge", "VR_Sentry_Platform"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Sentry_Barrel"].tris, 582);
-  assert.equal(p["VR_Sentry_Base"].tris, 324);
-  assert.equal(p["VR_Sentry_Charge"].tris, 256);
-  assert.equal(p["VR_Sentry_Platform"].tris, 1772);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2934);
+  assert.equal(p["VR_Sentry_Barrel"].tris, 1488);
+  assert.equal(p["VR_Sentry_Base"].tris, 1528);
+  assert.equal(p["VR_Sentry_Charge"].tris, 360);
+  assert.equal(p["VR_Sentry_Platform"].tris, 2052);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 5428);
   assert.equal(p["VR_Sentry_Barrel"].color, true);
   assert.equal(p["VR_Sentry_Base"].color, true);
   assert.equal(p["VR_Sentry_Charge"].color, true);
