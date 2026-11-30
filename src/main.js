@@ -629,6 +629,12 @@ const warden = new WardenRun(SEED); // I17: the Warden mini-boss
 const Q = new URLSearchParams(location.search);
 const AUTOFIRE = Q.get("autofire") === "1";
 const DEBUG = Q.get("debug") === "1";
+const TOUCH_PARAM = Q.get("touch"); // I51: ?touch=1 force-show, ?touch=0 force-hide
+const TOUCH_UI = TOUCH_PARAM === "0" ? false
+  : TOUCH_PARAM === "1" ? true
+  : (matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0);
+const touch = { up: false, down: false, left: false, right: false, boost: false, fire: false, lock: false }; // I51: touch input state
+const touchBtns = {}; // I51: button refs for the __vr probe
 
 // ---------- HUD ----------
 function el(style) {
@@ -656,6 +662,7 @@ bossHpBar.appendChild(bossHpFill);
 bossBanner.appendChild(bossHpBar);
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
 hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V view  -  R restart  -  ESC pause";
+if (TOUCH_UI) hint.textContent = "D-PAD steer  -  BST boost  -  FIRE fire  -  LOCK lock-on  -  VIEW view  -  II pause"; // I51
 // I39: cockpit crosshair (visible only in cockpit view - the FPV aiming reference)
 const crosshair = el("position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10;pointer-events:none;display:none;");
 crosshair.innerHTML =
@@ -667,6 +674,9 @@ crosshair.innerHTML =
 
 const pauseOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:rgba(4,6,15,.55);font:700 28px Consolas,monospace;color:#cfe0ff;letter-spacing:.2em;");
 pauseOv.textContent = "PAUSED - ESC TO RESUME";
+if (TOUCH_UI) pauseOv.textContent = "PAUSED - TAP TO RESUME";
+pauseOv.addEventListener("pointerdown", () => { if (TOUCH_UI && paused) { paused = false; pauseOv.style.display = "none"; } });
+function togglePause() { paused = !paused; pauseOv.style.display = paused ? "flex" : "none"; } // I51: shared by ESC + touch II button
 const goOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.7);font:700 34px Consolas,monospace;color:#ff5577;letter-spacing:.15em;text-shadow:0 2px 8px rgba(0,0,0,.9);");
 const goTitle = document.createElement("div");
 goTitle.style.cssText = "font:700 34px Consolas,monospace;color:#ff5577;letter-spacing:.15em;";
@@ -676,9 +686,55 @@ goStats.style.cssText = "margin-top:16px;font:600 15px/1.8 Consolas,monospace;co
 const goHint = document.createElement("div");
 goHint.style.cssText = "margin-top:20px;font:600 14px Consolas,monospace;color:rgba(207,224,255,.7);letter-spacing:.25em;";
 goHint.textContent = "R TO RESTART";
+if (TOUCH_UI) goHint.textContent = "TAP TO RESTART";
+goOv.addEventListener("pointerdown", () => { if (TOUCH_UI) restart(); }); // I51: tap the RUN OVER overlay to restart
 goOv.appendChild(goTitle);
 goOv.appendChild(goStats);
 goOv.appendChild(goHint);
+// ---------- I51: touch controls (mobile) + visual-viewport sizing ----------
+if (TOUCH_UI) {
+  document.body.classList.add("touch-ui");
+  const touchRoot = el("position:fixed;inset:0;z-index:12;pointer-events:none;");
+  touchRoot.id = "touchui";
+  const BTN = "position:absolute;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(207,224,255,.14);border:1.5px solid rgba(207,224,255,.5);color:rgba(207,224,255,.85);font:700 11px Consolas,monospace;letter-spacing:.08em;text-align:center;line-height:1.15;";
+  function mkBtn(name, label, w, posCss, onDown, onUp, tap) {
+    const b = document.createElement("div");
+    b.className = "tbtn";
+    b.style.cssText = BTN + "width:" + w + "px;height:" + w + "px;" + posCss + ";";
+    b.textContent = label;
+    b.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      try { b.setPointerCapture(e.pointerId); } catch (err) {}
+      b.classList.add("active"); b.style.background = "rgba(207,224,255,.34)";
+      onDown();
+    });
+    const release = () => { b.classList.remove("active"); b.style.background = "rgba(207,224,255,.14)"; if (!tap) onUp(); };
+    b.addEventListener("pointerup", release);
+    b.addEventListener("pointercancel", release);
+    touchRoot.appendChild(b);
+    touchBtns[name] = b;
+    return b;
+  }
+  const holdK = (k) => ({ dn: () => { touch[k] = true; }, up: () => { touch[k] = false; } });
+  const PB = "calc(env(safe-area-inset-bottom,0px) + ";
+  const PBL = "calc(env(safe-area-inset-left,0px) + ";
+  const PBR = "calc(env(safe-area-inset-right,0px) + ";
+  const PT = "calc(env(safe-area-inset-top,0px) + ";
+  const TW = 64, TG = 6;
+  // D-PAD cross (left thumb):  [LEFT][DOWN][RIGHT] bottom row, UP above DOWN, BOOST above UP
+  const hL = holdK("left"), hDn = holdK("down"), hR = holdK("right"), hU = holdK("up"), hB = holdK("boost");
+  mkBtn("left", "\u25c0", TW, "left:" + PBL + "18px);bottom:" + PB + "18px)", hL.dn, hL.up);
+  mkBtn("down", "\u25bc", TW, "left:" + PBL + (18 + TW + TG) + "px);bottom:" + PB + "18px)", hDn.dn, hDn.up);
+  mkBtn("right", "\u25b6", TW, "left:" + PBL + (18 + 2 * (TW + TG)) + "px);bottom:" + PB + "18px)", hR.dn, hR.up);
+  mkBtn("up", "\u25b2", TW, "left:" + PBL + (18 + TW + TG) + "px);bottom:" + PB + (18 + TW + TG) + "px)", hU.dn, hU.up);
+  mkBtn("boost", "BST", 48, "left:" + PBL + (18 + TW + TG) + "px);bottom:" + PB + (18 + 2 * (TW + TG) + 10) + "px)", hB.dn, hB.up);
+  // right thumb: FIRE big, then a LOCK + VIEW row above it
+  const hF = holdK("fire"), hK = holdK("lock");
+  mkBtn("fire", "FIRE", 104, "right:" + PBR + "18px);bottom:" + PB + "18px)", hF.dn, hF.up);
+  mkBtn("lock", "LOCK", 56, "right:" + PBR + "18px);bottom:" + PB + (18 + 104 + 12) + "px)", hK.dn, hK.up);
+  mkBtn("view", "VIEW", 48, "right:" + PBR + (18 + 56 + 10) + "px);bottom:" + PB + (18 + 104 + 12) + "px)", () => toggleView(), () => {}, true);
+  mkBtn("pause", "II", 44, "right:" + PBR + "14px);top:" + PT + "12px)", () => togglePause(), () => {}, true);
+}
 const flashEl = document.getElementById("flash");
 
 // ---------- input + restart ----------
@@ -703,11 +759,7 @@ function toggleView() {
 }
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
-  if (e.code === "Escape") {
-    paused = !paused;
-    pauseOv.style.display = paused ? "flex" : "none";
-    return;
-  }
+  if (e.code === "Escape") { togglePause(); return; } // I51: shared toggle
   if (e.code === "KeyR") { restart(); return; }
   if (e.code === "KeyV") { toggleView(); return; } // I38: chase <-> cockpit
   if (e.code === "Space") e.preventDefault();
@@ -733,11 +785,14 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
     get aegisDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "aegis") a.push({ st: o.ae.st, t: o.ae.t === undefined ? "U" : Number(o.ae.t.toFixed(3)), neg: o.ae.negations, age: Number(o.ae.age.toFixed(1)), dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I48 debug probe (debug-only): per-entry FSM state
     get batter() { const a = []; let ch = false; for (const o of field.items) if (o.kind === "enemy" && o.type === "batter" && !o.dead) { a.push(o.bt.st); if (o.bt.charged) ch = true; } return { n: a.length, sts: a, charged: ch, bolts: enemies.bullets.length }; }, // I49 smoke probe (debug-only): OBJECT shape (I47 lesson)
     get batterDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "batter") a.push({ st: o.bt.st, age: Number(o.bt.age.toFixed(1)), charged: o.bt.charged, ring: Number(o.bt.ring.toFixed(1)), exit: !!o.bt.exit, dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I49 debug probe (debug-only): per-entry FSM state
+  get touch() { return { ui: TOUCH_UI, up: touch.up, down: touch.down, left: touch.left, right: touch.right, boost: touch.boost, fire: touch.fire, lock: touch.lock }; }, // I51 debug probe (debug-only): touch state
+  get paused() { return paused; }, // I51 debug probe (debug-only): pause state
+  touchBtn(name) { const b = touchBtns[name]; if (!b) return null; const rc = b.getBoundingClientRect(); return { x: rc.left + rc.width / 2, y: rc.top + rc.height / 2, w: rc.width, h: rc.height }; }, // I51 debug hook (debug-only): button center for CDP touch dispatch
   get ship() { return { hp: enemies.hp, over: enemies.over, maxHp: enemies.cfg.playerHp }; }, // I46 debug probe (debug-only): ship survival state (root-cause of the smoke freeze)
   god() { enemies.hp = 1e9; return enemies.hp; }, // I46 debug hook (debug-only): make the ship effectively invincible for smoke runs
   spawn(type) { const r = new RNG(4040); if (type === "aegis") return enemies.spawnAegis(field, new RNG(4040), 1); // I48: the escort pick needs the live field, not a fixed slot
     return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); } }; // I38/I39/I40/I44/I45 smoke probe (debug-only)
-window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; });
+window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
 let mouseFire = false;
 let lockHeld = false;
 renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 0) mouseFire = true; if (e.button === 2) lockHeld = true; });
@@ -773,19 +828,19 @@ function frame() {
   if (!paused && !enemies.over) {
     runTime += dt; // I18: run clock (frozen while paused or over)
     flight.step(dt, {
-      left: keys.has("KeyA") || keys.has("ArrowLeft"),
-      right: keys.has("KeyD") || keys.has("ArrowRight"),
-      up: keys.has("KeyW") || keys.has("ArrowUp"),
-      down: keys.has("KeyS") || keys.has("ArrowDown"),
-      boost: keys.has("ShiftLeft") || keys.has("ShiftRight"),
+      left: keys.has("KeyA") || keys.has("ArrowLeft") || touch.left,
+      right: keys.has("KeyD") || keys.has("ArrowRight") || touch.right,
+      up: keys.has("KeyW") || keys.has("ArrowUp") || touch.up,
+      down: keys.has("KeyS") || keys.has("ArrowDown") || touch.down,
+      boost: keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.boost,
       viewRoll: viewMode === "cockpit" ? -rig.roll : 0, // I39: view-relative steering (F3 applies R_worldz(-viewRoll) to the input; the fixed premultiply camera rotates the screen axes by +bank, so viewRoll = -bank)
     });
     const hits = field.step(dt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
     if (hits.length) flashOp = 1;
     for (const h of hits) if (h.kind === "enemy") { enemies.ramDamage(); break; } // I14: hostile contact costs 1 hp (one per frame); asteroid rams stay free
     const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius };
-    tg = targeting.step(dt, combatShip, field, { lock: lockHeld });
-    const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space"), aim: tg.aim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
+    tg = targeting.step(dt, combatShip, field, { lock: lockHeld || touch.lock });
+    const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: tg.aim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
     if (ev.shots > 0) spawnMuzzle();
     for (const d of ev.destroyed) {
       spawnSpark(d.x, d.y, d.z, d.golden ? 0xffe08a : undefined); // I22
@@ -1040,11 +1095,27 @@ function frame() {
 }
 frame();
 
-window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+function placeApp() { // I51: the legacy CSS comment referenced this (never migrated); reposition <body> under a shifted visual viewport
+  const vv = window.visualViewport;
+  if (!vv) return;
+  document.body.style.transform = vv.pageLeft === 0 && vv.pageTop === 0 ? "" : "translate(" + vv.pageLeft + "px," + vv.pageTop + "px)";
+}
+function fitViewport() { // I51: size renderer + camera to the VISUAL viewport only when it differs from window (mobile browser chrome); desktop path bit-identical
+  const vv = window.visualViewport;
+  const useVV = !!(vv && (Math.round(vv.width) !== window.innerWidth || Math.round(vv.height) !== window.innerHeight));
+  const fw = useVV ? Math.round(vv.width) : window.innerWidth;
+  const fh = useVV ? Math.round(vv.height) : window.innerHeight;
+  camera.aspect = fw / fh;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(fw, fh);
+}
+window.addEventListener("resize", () => { fitViewport(); placeApp(); });
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", () => { fitViewport(); placeApp(); });
+  window.visualViewport.addEventListener("scroll", placeApp);
+}
+fitViewport(); // I51: initial size (also picks up devicePixelRatio on load)
 
 // Service worker in prod builds only (carried rule from the old main).
 {
