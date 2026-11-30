@@ -1618,3 +1618,28 @@ Harness notes WITH MEASUREMENT:
 
 Files: src/core/config.js, src/main.js, tests/cameraRig.test.js, production/iterations.md.
 Residual (I82+): fleet remaster of the next-weakest ships (budget one GLB <= ~90 KB encoded, ~5-6k tris @ ~19 B/tri, Blender 5.2.3 headless, I609 encode, re-measure dist per landing; reference builds in .evidence/I79/); atmosphere pass (sector palettes, force a lighter sector for lineup shots - I79 red-nebula wash); more cockpit polish (user explicitly likes the cockpit view).
+## I82 - Atmosphere pass: kill the red-nebula wash (sector 3/4 palette retune + per-sector nebO knob) (2026-12-01)
+
+Goal: I81 residual item + user 'improve the atmosphere' ask - sectors 3-4 washed the whole frame red/orange (I79-era palettes): S4 Mothership neb1 0xff5a2a (r=1.0) additive sprites + neb2 0x8a1a1a + warm key 0xffb08a@1.35 + warm ambient 0x331a12 + red fog floor 0x0f0505 = full red; S3 Enemy carried neb2 0xff4a2a full red-orange. Research (YouTube + web art-direction sources, patterns extracted only, no over-engineering): (1) readability = lightness contrast (grayscale test); (2) per zone: ONE dominant hue + ONE rival hue + neutral shadows (80/20, 3-5 colors max); (3) red is a protected gameplay hue (danger/feedback) - it must not flood the ambient sky; (4) sky stays below mid-tones so the gameplay layer is the focus.
+
+Changed:
+- src/core/config.js: per-sector atmo retune - S3 Enemy neb [0x7a4dff, 0xff4a2a] -> [0x5a3ab0 dominant deep violet, 0x7a2a6a rival dark magenta] + nebO 0.85; S4 Mothership neb [0xff5a2a, 0x8a1a1a] -> [0xa84028 dim ember, 0x33243a rival dark violet shadow] + dir [0xffb08a, 1.35] -> [0xd08a60, 1.15] + amb 0x331a12 -> 0x221a18 + star 0xffd8c8 -> 0xe8d0c0 + fog 0x0f0505 -> 0x090608 + nebO 0.65. S0/S1/S2 untouched (already varied + low-saturation).
+- src/main.js: new data-driven knob atmo.nebO (per-sector nebula opacity scale; default 1.0 when unset so S0/S1/S2 are bit-identical; damped with the same ATMO_T 1.2 s constant; sprite opacity *= nebO; __vr.atmo getter exposes nebO).
+- No asset change; no ceiling change.
+
+Verify WITH MEASUREMENT:
+- npm test 414/414 exit 0.
+- npm run build: dist 7,879,733 B / 94 files (I81 close 7,879,614 B / 94; +119 B = config/main.js deltas), under the 8,000,000 B ceiling (headroom 120,267 B). No ceiling change.
+- SMOKE82 (headless CDP, ports 4194/9246, .evidence/I82/smoke82.cjs) PASS 33/33 gates, console 0-0 both arms, 0 uncaught exceptions:
+  - G1 camera-rest regression (I81 intact): dy 8.5 EXACT, lookY 1.8 EXACT, dz in behind-ship band, starPar [0,0,0], decks 0.16/0.16.
+  - G2 per-sector atmoJump(1..5) + 8 s wall-clock settle: settled neb1/neb2/fog/dir/amb/nebO EXACT vs the config targets (S5: nebs a84028/33243a, nebO 0.65, dir d08a60, amb 221a18, fog 090608/48/272; S4: nebs 5a3ab0/7a2a6a, nebO 0.85); one screenshot per sector.
+  - G2b wash guard: settled S5 max neb channel 168 <= 191 (was r=255 pre-I82).
+  - G4 cockpit frame (children 11, trim 1.9/0.12/0.85, ship hidden + frame visible) + cursor none on play + PWA manifest (start_url ../ scope ../) + sw.js 1755 B.
+  - C1 desktop 0-0; C-mobile boot (844x390 touch) 0-0.
+- SCREENSHOTS (view_image): smoke82_sec1..5.png - S1 blue/amber gas-giant baseline, S4 violet-dominant with the monolith vista popping, S5 dark neutral haze with the mothership wedge + single orange porthole band (red is now punctuation on the vista, not the sky).
+
+Harness notes WITH MEASUREMENT:
+- First SMOKE82 draft drove the settle with an ff()/renderFrame() burst: FAILED (atmo only ~40% of the way). Root cause: atmoStep is driven by wall-clock dt inside frame(); ff() only advances simStep (0.1 s SIM substeps), so 60 renderFrames bought <1 s of atmo time. Fixed the harness to await sleep(8000) real time after atmoJump (6.7 x ATMO_T, fading 1.5 s fully out); settled values then EXACT. KEEP: atmo-related smoke gates settle by wall clock, not ff.
+
+Files: src/core/config.js, src/main.js, production/iterations.md.
+Residual (I83+): fleet remaster of the next-weakest ships (stinger 67.7 KB / drone 70.0 / artillery 71.4 / splitter 74.7 / carrier 78.1 / warden 82.3 / sentry 88.7; budget one GLB <= ~90 KB encoded, ~5-6k tris @ ~19 B/tri, Blender 5.2.3 headless, I609 encode, re-measure dist per landing; reference builds in .evidence/I79/); more cockpit polish (user explicitly likes the cockpit view); wave-8/9 clearance-transition pacing only if the user re-reports.

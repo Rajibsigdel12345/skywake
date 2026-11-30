@@ -261,7 +261,7 @@ const atmo = {
   drift: 0, // I72 P1: per-sector starfield stream drift (u/s, damped; 0 = no-op)
   fogC: new THREE.Color(0x04060f), fogN: 58, fogF: 300, // I69 P3: deeper fog
   starC: new THREE.Color(0xcfe0ff), dirC: new THREE.Color(0xbfd4ff), dirI: 1.4,
-  ambC: new THREE.Color(0x223344), neb1: new THREE.Color(0x2a4a8a), neb2: new THREE.Color(0x8a6a2a),
+  ambC: new THREE.Color(0x223344), neb1: new THREE.Color(0x2a4a8a), neb2: new THREE.Color(0x8a6a2a), nebO: 1, // I82: per-sector nebula opacity scale
   tgt: null,
 };
 function atmoTarget(sec) {
@@ -269,7 +269,7 @@ function atmoTarget(sec) {
   atmo.tgt = {
     fogC: new THREE.Color(a.fog[0]), fogN: a.fog[1], fogF: a.fog[2],
     starC: new THREE.Color(a.star), dirC: new THREE.Color(a.dir[0]), dirI: a.dir[1],
-    ambC: new THREE.Color(a.amb), neb1: new THREE.Color(a.neb[0]), neb2: new THREE.Color(a.neb[1]),
+    ambC: new THREE.Color(a.amb), neb1: new THREE.Color(a.neb[0]), neb2: new THREE.Color(a.neb[1]), nebO: Number.isFinite(a.nebO) ? a.nebO : 1, // I82
     drift: Number.isFinite(a.drift) ? a.drift : 0, // I72 P1: missing/non-number -> 0 (no-op)
   };
 }
@@ -292,6 +292,7 @@ function atmoStep(dt, sec) {
   atmo.fogC.lerp(t.fogC, k); atmo.fogN += (t.fogN - atmo.fogN) * k; atmo.fogF += (t.fogF - atmo.fogF) * k;
   atmo.starC.lerp(t.starC, k); atmo.dirC.lerp(t.dirC, k); atmo.dirI += (t.dirI - atmo.dirI) * k;
   atmo.drift += (t.drift - atmo.drift) * k; // I72 P1: damped drift (same ATMO_T time constant)
+  atmo.nebO += (t.nebO - atmo.nebO) * k; // I82: damped nebula opacity scale
   atmo.ambC.lerp(t.ambC, k); atmo.neb1.lerp(t.neb1, k); atmo.neb2.lerp(t.neb2, k);
   scene.fog.color.copy(atmo.fogC); scene.fog.near = atmo.fogN; scene.fog.far = atmo.fogF;
   dir.color.copy(atmo.dirC); dir.intensity = atmo.dirI;
@@ -302,7 +303,7 @@ function atmoStep(dt, sec) {
   for (let i = 0; i < nebs.length; i++) {
     const m = nebs[i].material;
     m.color.copy(i % 2 === 0 ? atmo.neb1 : atmo.neb2);
-    m.opacity = (0.06 + 0.02 * (i % 3)) * (i % 2 === 1 ? 1 - 0.65 * atmo.fading : 1);
+    m.opacity = (0.06 + 0.02 * (i % 3)) * (i % 2 === 1 ? 1 - 0.65 * atmo.fading : 1) * atmo.nebO; // I82
   }
 }
 
@@ -1430,7 +1431,7 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   god() { enemies.hp = 1e9; return enemies.hp; }, // I46 debug hook (debug-only): make the ship effectively invincible for smoke runs
   spawn(type) { const r = new RNG(4040); if (type === "aegis") return enemies.spawnAegis(field, new RNG(4040), 1); // I48: the escort pick needs the live field, not a fixed slot
     return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); },
-  get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()], drift: +atmo.drift.toFixed(3), starSample: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { const c = (L.span - 2 * L.behind) / 2; let bi = 0, bd = 1e9; for (let i = 0; i < L.n; i++) { const d = Math.abs(L.pos[i * 3 + 2] - camera.position.z - c); if (d < bd) { bd = d; bi = i; } } return +(L.pos[bi * 3 + 2] - camera.position.z).toFixed(2); }), starPick: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { const c = (L.span - 2 * L.behind) / 2; let bi = 0, bd = 1e9; for (let i = 0; i < L.n; i++) { const d = Math.abs(L.pos[i * 3 + 2] - camera.position.z - c); if (d < bd) { bd = d; bi = i; } } return { i: bi, w: +L.pos[bi * 3 + 2].toFixed(4) }; }), starBox: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { let mn = 1e18, mx = -1e18; for (let i = 0; i < L.n; i++) { const r = L.pos[i * 3 + 2] - camera.position.z; if (r < mn) mn = r; if (r > mx) mx = r; } return [+mn.toFixed(2), +mx.toFixed(2)]; }), cz: +camera.position.z.toFixed(3), nebSize: nebCv.width }; }, // I54 + I72 debug probe (debug-only)
+  get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()], nebO: +atmo.nebO.toFixed(3), drift: +atmo.drift.toFixed(3), starSample: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { const c = (L.span - 2 * L.behind) / 2; let bi = 0, bd = 1e9; for (let i = 0; i < L.n; i++) { const d = Math.abs(L.pos[i * 3 + 2] - camera.position.z - c); if (d < bd) { bd = d; bi = i; } } return +(L.pos[bi * 3 + 2] - camera.position.z).toFixed(2); }), starPick: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { const c = (L.span - 2 * L.behind) / 2; let bi = 0, bd = 1e9; for (let i = 0; i < L.n; i++) { const d = Math.abs(L.pos[i * 3 + 2] - camera.position.z - c); if (d < bd) { bd = d; bi = i; } } return { i: bi, w: +L.pos[bi * 3 + 2].toFixed(4) }; }), starBox: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { let mn = 1e18, mx = -1e18; for (let i = 0; i < L.n; i++) { const r = L.pos[i * 3 + 2] - camera.position.z; if (r < mn) mn = r; if (r > mx) mx = r; } return [+mn.toFixed(2), +mx.toFixed(2)]; }), cz: +camera.position.z.toFixed(3), nebSize: nebCv.width }; }, // I54 + I72 debug probe (debug-only)
   get vista() { return { cur: atmo.sector, op: vistas.map(v => Number(v.userData.op.toFixed(3))), n: vistas[0].children.length, size: nebCv.width }; }, // I72: n = V0 mesh count
   get dress() { return { n: 16, counts: dressAll.map(d => d.im.count), sector: atmo.sector, glb: { chunk: dressChunk.glb, sliver: dressSliver.glb, rock: dressRock.glb }, zs: dressAll.flatMap(d => d.st.map((it) => Number(it.z.toFixed(1)))), xs: dressAll.flatMap(d => d.st.map((it) => Number(it.x.toFixed(1)))) }; }, // I60 debug probe // I59 P2 debug probe (debug-only)
   atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
