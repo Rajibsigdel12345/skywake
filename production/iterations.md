@@ -1540,3 +1540,26 @@ Harness deviations WITH MEASUREMENT (harness-side only, no game-code impact):
 
 Files: src/core/config.js, src/main.js, tests/cameraRig.test.js, production/iterations.md.
 Residual (I79+): airship + enemy fleet detail/presence pass (user: 'the new enemies type donot look like good assets - model other spaceships'; Blender 5.2.3 headless + MCP available, research allowed), mobile rear-view touch button, ?fx=webgpu arm re-check, PWA install / mobile landscape re-verify.
+## I79 - Fleet Remaster: seeker / flyer / hunter v3 (Blender 5.2.3 headless) (2026-11-30)
+
+Goal: I78 residual, user thread (verbatim intent): 'the new enemies type donot look like good assets - model other spaceships ... use the polygons and gpu resource as much as needed'. Research distill applied (from the prior session, no new research): Star Control 2 one-unmistakable-silhouette-per-role + airship-warship greeble (dominant hull + secondary masses + visible propulsion) + role=shape (seeker = long thin needle + swept delta wings + twin rear nacelles; flyer = low wide flat strafe body + broad straight wings + forward sensor dome + rear greeble pods; hunter = dart + tall dorsal/ventral fins + glowing forward sensor core). Build space +X nose / +Y lateral / +Z up, node+mesh names VR_*, export_yup + vertex-color MATERIAL bake + export_apply, greeble boxes + hard edges (no bevel), runtime flatShading. Frozen plan: .evidence/I79/README (prior session); models previewed before encode (.evidence/I79/new3.png + new3_close.png, view_image-verified: 3 distinct per-role silhouettes, greeble reads at in-game scale).
+
+Changed (ASSET SWAP ONLY - zero src change):
+- assets/seeker.glb: 68,020 B / 4,184 t -> 104,608 B / 7,276 t [Engine 1,576 / Hull 3,084 / Wing 2,616], sha16 D696843C6FBB6FFC.
+- assets/flyer.glb: 80,216 B / 5,412 t -> 99,180 B / 7,130 t [Body 6,088 / Dome 1,042], sha16 0765AB4467CF8610.
+- assets/enemy_hunter.glb: 104,884 B / 3,366 t -> 92,240 B / 6,272 t [Core 1,060 / Fin 1,884 / Hull 3,328], sha16 3D67E435B41CA6D8.
+- All 3 encoded with the I609 pattern (INDICES mode, byteStride on all views, double-encode determinism + losslessness check, .evidence/I79/encode79.cjs: ENCODE79_ALL_DONE). Originals backed up at .evidence/I79/orig/. 3-GLB sum 253,120 -> 296,028 B (+42,908 B).
+- tests/assetDecode.test.js: 5 literal replacements re-pinned WITH MEASUREMENT (.evidence/I79/probe79.cjs decode probe = source of truth): seeker cap 80000 -> 110000 + per-prim tris 7276 (hull.xspan 2.750 / wing.zspan 1.660); flyer cap 90000 -> 105000 + per-prim tris 7130 (body.xspan 2.230 / zspan 2.160 / yspan 0.4336, dome.xspan 0.3192); hunter per-prim tris 6272 (hull.xspan 2.435 / fin.yspan 1.294), cap 130000 unchanged (new 92,240 B smaller). File stays 100% CRLF.
+
+Verify WITH MEASUREMENT:
+- npm test 414/414 exit 0.
+- npm run build: dist 7,878,701 B / 94 files (I78 close 7,835,793 B / 94; +42,908 B = exactly the GLB delta, no src change, 0 files added/removed), under the 8,000,000 B ceiling (headroom 121,299 B). No ceiling change.
+- SMOKE79 (headless CDP, ports 4189/9241, .evidence/I79/smoke79.cjs) PASS 4/4 gates, console 0-0, exceptions 0: A1 fieldTypes {seeker:1, flyer:1, hunter:1} pre-sim (all 3 remastered types alive in the GLB pools); A2 pos finite {x:0, y:0, z:160, vx:0, vy:0, bank:0, roll:0}; A2b camPose finite {dx:0, dy:10.5, dz:-18.98, lookY:2.4} (I78 baseline unchanged); A3 console 0 errors + 0 exceptions (GLB decode/load errors would surface here).
+- SCREENSHOTS (view_image): smoke79_a.png lineup (3 remastered ships placed 11-13u ahead via __vr.spawn + direct field reposition, 12 renderFrame settle) - the seeker renders in-frame with its orange glow + needle silhouette; the sector's red-nebula palette washes the frame (atmoJump(1) settled to a red sector under the 16ms rAF shim, fade incomplete) so the flyer/hunter read low-contrast in this shot. Model quality itself is view_image-verified in the Blender previews (.evidence/I79/new3.png / new3_close.png) and the per-prim geometry is pinned by the decode tests - the in-game gate here is GLB-bound rendering + zero console errors, which PASS.
+
+Harness deviations WITH MEASUREMENT (harness-side only):
+- A1 is checked PRE-sim: the ship advances ~27 u/s under the sim, so the placed lineup (11-13u ahead) is straggler-culled within ~1.5 s of sim; the first draft checked post-ff(30) and measured fieldTypes {flyer:1} - the lineup had fallen 80u astern. Pre-ff check is the authoritative GLB-pool-bind gate.
+- Placement is via __vr.spawn (returns the live field object from spawnEnemy) + direct x/y/z write - no new debug hook, I79 stays a pure asset swap.
+
+Files: assets/seeker.glb, assets/flyer.glb, assets/enemy_hunter.glb, tests/assetDecode.test.js, production/iterations.md.
+Residual (I80+): user camera/feel pass still open from the thread (cursor hidden during play, sense-of-height reinforcement without un-bounding the crosshair, cockpit micro-polish), mobile rear-view touch button, ?fx=webgpu arm re-check, PWA install / mobile landscape re-verify, fleet remaster of the remaining weakest ships if the 121,299 B headroom allows.
