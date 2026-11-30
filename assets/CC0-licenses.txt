@@ -1,0 +1,8 @@
+CC0 LICENSES - I96 (2026-12-01)
+================================
+skybox_equirect.jpg (swapped I96):
+  "Deep Space" equirect skybox 2.0, toolbenchdev, CC0 1.0
+  (https://toolbench.dev - CC0 deep-space skybox 1.0 pack)
+  Source: 2048x1024 tone-mapped PNG, recompressed to JPG q88 (4:4:4), 242,104 B.
+  Usage: scene.background only (EquirectangularReflectionMapping). Not used as IBL.
+All other assets: Blender-made, CC0 (this project).

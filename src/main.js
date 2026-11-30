@@ -1431,6 +1431,7 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => { keys.delete(e.code); if (e.code === "KeyC") setRear(false); }); // I77 P6: release C = face forward
 if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, // I70: boost-state probe (debug-only)
 get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.visible; }, get frameVisible() { return cockpitFrame.visible; }, get crosshairDisplay() { return crosshair.style.display; },
+  get sky() { const b = scene.background; if (b && b.isTexture) return { tex: true, w: (b.image && b.image.width) || 0, h: (b.image && b.image.height) || 0, map: b.mapping }; if (b && b.isColor) return { color: b.getHexString() }; return "none"; }, // I96 skybox probe (debug-only)
   get fieldTypes() { const m = {}; for (const o of field.items) if (o.kind === "enemy" && !o.dead) m[o.type] = (m[o.type] || 0) + 1; return m; }, // I40 smoke probe (debug-only)
   get phantoms() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "phantom" && !o.dead) a.push({ st: o.ph.st, cloaked: o.cloaked, fired: o.ph.fired }); return a; },
   get bulwarkTele() { let t = 0, n = 0; for (const o of field.items) if (o.kind === "enemy" && o.type === "bulwark" && !o.dead) { n++; if (o.bw.tele > t) t = o.bw.tele; } return { n, t: Number(t.toFixed(3)) }; },
