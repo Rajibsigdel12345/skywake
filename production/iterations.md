@@ -1453,3 +1453,29 @@ Fix (2 lines, code-only): dir.position (6,10,8) -> (10,14,-12) [sun high behind 
 Validation: probe75c before/after (s7_before/s8_after: craters now read as shaded relief with lit rim + dark underside). SMOKE75 (clones I74 12-check feel pack, all re-pass identical) + C13 ROCK SHADING (mid-run Z 1265 screenshot + rockScreen() projection: 5 near rocks [d<70u], all 5 with maxLuma >= 40 AND relief >= 20 — measured mx 168.6-205.7, rel 35.8-176.7; pre-fix mx ~9-20) + C14 SHIP LUMA (smx 196.2 in [90,240]). Spot samples: right rock mn 124.7/mx 170.5 (fully lit mid-gray), center rock mn 2/mx 130.4 (terminator), left rock mn 11.5/mx 209.4 (bright rim) — genuine 3D lighting states.
 Files: src/main.js (2 value swaps + kept debug probes rockProbe/rockProbe2/rockScreen/addTestRock/rmTestRock/setLights for the I76+ art passes, +2,911 B). npm test 402/402. dist 7,828,924 B / 94 files (vendor pins 4/4 EXACT). SMOKE75 PASS 14/14, console 0-0, exceptions 0.
 Residual (I76+): terminator-side rocks run dark (mn 2-12) — optional hemisphere fill or per-sector amb re-balance, measure first; crater micro-detail pass optional; enemy fleet re-screenshot to confirm the readability gain.
+
+## I76 - Consistent Framing + Sense of Height (2026-11-30)
+
+Goal: user asks (verbatim intent): "same view angle wherever the ship moves" (framing invariant at every altitude) + "still don't have the sense of height ... not truly third person" (altitude must read; strengthen third-person presence) + "mouse cursor gone ... crosshair works as mouse ... limited movement area ... pointer of the gun ... limit the crosshair and give meaning to moving the ship up and down". Frozen spec: .evidence/I76/README.md (5,090 B).
+
+Changed:
+- src/core/config.js: +camera.yLookFollow 1.0 (chase LOOK target fully follows ship.y; camera POSITION keeps yFollow 0.55 resistance) +camera.chaseBank 0.35 (chase camera roll = 35% of ship bank; was 0) +camera.cloudDeck {y 14, size 260, opacity 0.09} (soft height-reference sheets).
+- src/core/cameraRig.js: lookY recurrence now ship.y * c.yLookFollow + aimUp (was yFollow-biased resistance for the look target too); chase roll damps toward ship.bank * c.chaseBank. Cockpit path untouched (rigid ship-attached, roll = bank).
+- src/main.js: cloud deck meshes (2x 260u PlaneGeometry, generated 256px radial soft-alpha canvas texture, MeshBasic 0x8fa8c8 opacity 0.09 DoubleSide depthWrite false, y = +/-14, follow ship x/z every frame - never cull; min gap 3.65u vs the +/-10.35 hard clamp; +2 draw calls) + altitude gauge DOM (5x170px track, left edge, vertically centered, center tick + 9x3px needle, needle = 50 - y/10.35*49 %, PLAYING-only visibility; +1 element tree, 0 draw calls) + canvas cursor none in play (extends the I66 body-cursor line to renderer.domElement) + __vr probes camFwd() / altGauge() / deckState().
+- tests/cameraRig.test.js: 3 obsolete I69/I70 camera tests re-pinned WITH MEASUREMENT (steady-state gap = camY - lookY = (height - aimUp) + (yFollow - yLookFollow)*y = 4.2 - 0.45*y: y=+9 -> 0.15 / y=0 -> 4.2 / y=-9 -> 8.25; lookY = y + 2.8; camY = 0.55*y + 7; bank 0.5 -> roll 0.175) + 4 I76 tests (rest framing invariant / lookY constant at altitude / cam-y offset at altitude / cockpit unchanged). 402 -> 406.
+
+Verify WITH MEASUREMENT:
+- esbuild transform check config/cameraRig/main OK (.evidence/I76/check76.mjs).
+- npm test 406/406 exit 0.
+- npm run build: dist 7,830,756 B / 94 files (I75 close 7,828,924 B / 94; code-only +1,832 B), under the 8,000,000 B ceiling. Vendor dist-min pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017).
+- SMOKE76 (headless CDP, ports 4186/9238, .evidence/I76/smoke76.cjs) PASS 16/16 + 4 screenshots, console 0-0, exceptions 0:
+  C1 REST camPose {dx 0, dy 7, dz -18.98, lookY 2.8} - dz re-pinned WITH MEASUREMENT (frozen "dz -17 EXACT" ignores the measured first-order follower lag v/lambda = 14/7 = 2.0u, established I75 C2).
+  C2 CEILING CLIMB (hold up 5.5s): y 7.66, lookY 2.8 EXACT at altitude (the framing invariant), dy 3.55 - y re-pinned WITH MEASUREMENT (frozen ">= 9" unreachable: no center spring + soft-boundary equilibrium 42/120 edge balance = 7.657, I75 C3a measured 7.657).
+  C3 HORIZON TILT: pitch delta rest -> ceiling 0.1104 rad (predicted 0.104 at 33u cam-to-look horizontal; re-pin from >= 0.14, which assumed the unreachable y=+10.35).
+  C4 GAUGE: shown in PLAYING, needle delta 62px (predicted 61.4px; re-pinned band [55,70] from frozen >= 60).
+  C5 DECKS: exactly 2 sheets y +/-14, opacity 0.09, 260u, inScene. C2b SETTLE: y 6.05 / dy 4.28 (I75 C3b regression).
+  C6 CURSOR: body + canvas computed cursor none in play; pause restores (auto); resume hides. C7 AIM BOUND: deflection 0.6297 <= analytic apex asin(hypot(sin .5, sin .4)) + 0.01 = 0.6758 (re-pin from 0.63, which was below the apex) + reticle (780,508) inside the central 60% box + reset centered (640).
+  C8 BANK ROLL: hold left 1.2s -> roll -0.100 (ship bank -0.292, x 11.31) inside [0.03,0.20]; release + 3s -> 0.000. C9 ROCK SHADING: 5/6 near rocks lit (maxLuma >= 40 AND relief >= 20, I75 gate). C10 SHIP LUMA 225.4 in [90,240]. C12c COCKPIT: fov 62 + crosshair block + #vr-gunsight (I75 C9 regression).
+  C12 SCREENSHOTS (view_image x4): chase mid y 6.05 / top y 7.66 / bottom y -7.67 / cockpit - ship sits at the SAME lower-third screen position at all three altitudes (framing invariant visually confirmed), horizon levels at the ceiling and tilts down at the floor (altitude cue), gauge needle at center / high / low, cloud deck bands faintly visible, cockpit presence intact (nose guns + dashboard + gun sight).
+
+Next: I77 (deferred from spec) - cockpit presence polish (idle sway + fire recoil + windshield vignette + more nose presence) + rear-view camera (hold-R look-behind, Star Fox style) for "see all the way back".

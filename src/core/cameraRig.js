@@ -1,4 +1,4 @@
-// Void Runner Flight - chase + cockpit camera rig (I38).
+// Void Runner Flight - chase + cockpit camera rig (I38; I76: look-target full altitude follow yLookFollow + chase bank roll chaseBank).
 // Pure: no three.js, no DOM.
 //
 // CHASE (I1, doc section 3): a constant-rig exponential follower: at constant
@@ -93,9 +93,9 @@ setMode(mode) {
     this.y += (ship.y * F + c.height - this.y) * k;
     this.z += (ship.z - c.followDist - this.z) * k;
     this.lookX += (ship.x + bankShift - this.lookX) * k;
-    this.lookY += (ship.y * F + c.aimUp - this.lookY) * k;
+    this.lookY += (ship.y * c.yLookFollow + c.aimUp - this.lookY) * k; // I76: look target fully follows altitude (framing invariant)
     this.lookZ += (ship.z + c.lookAhead - this.lookZ) * k;
-    this.roll += (0 - this.roll) * k; // unwind any cockpit roll on the way back
+    this.roll += (ship.bank * c.chaseBank - this.roll) * k; // I76: subtle chase bank roll (third-person presence; unwinds cockpit roll on return)
 this.fovCur += ((boost ? c.fovBoost : c.fov) - this.fovCur) * k; // I70: damped boost FOV punch (projection only - never moves the camera)
     return this;
   }

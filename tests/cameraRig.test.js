@@ -158,12 +158,16 @@ test("I38: reset preserves the mode; unknown mode throws", () => {
 // I69: altitude-locked chase framing - the camera resists ship altitude (yFollow F),
 // so the ship sweeps the frame as an altitude meter while the look target carries aimUp.
 test("I69: chase framing resists altitude - exact steady states at y=+9 / 0 / -9", () => {
+  // I76 re-pin WITH MEASUREMENT: the camera POSITION still resists altitude
+  // (camY = y*yFollow + height), but the LOOK TARGET now follows fully
+  // (lookY = y*yLookFollow + aimUp = y + aimUp). measure76.mjs: camY 11.95/7.0/2.05,
+  // lookY 11.8/2.8/-6.2.
   const c = CONFIG_CAMERA;
   const F = c.yFollow;
   const cases = [
-    { y: 9,  camY: 9 * F + c.height,  lookY: 9 * F + c.aimUp },
+    { y: 9,  camY: 9 * F + c.height,  lookY: 9 * c.yLookFollow + c.aimUp },
     { y: 0,  camY: c.height,           lookY: c.aimUp },
-    { y: -9, camY: -9 * F + c.height,  lookY: -9 * F + c.aimUp },
+    { y: -9, camY: -9 * F + c.height,  lookY: -9 * c.yLookFollow + c.aimUp },
   ];
   for (const t of cases) {
     const r = new CameraRig();
@@ -174,18 +178,18 @@ test("I69: chase framing resists altitude - exact steady states at y=+9 / 0 / -9
   }
 });
 
-test("I69: camera pitch is rigid - the camY-lookY gap is exactly height - aimUp at all times", () => {
-  // F_pos == F_look makes both recurrences lag by the same factor, so the vertical
-  // camera->look gap converges to (height - aimUp) from the reset pose and stays there:
-  // constant pitch, world parallaxes, ship reads as the altitude meter.
+test("I69: camera pitch encodes altitude - the camY-lookY gap at steady state is (height-aimUp)+(yFollow-yLookFollow)*y (I76 re-pin WITH MEASUREMENT)", () => {
+  // I76: yLookFollow=1.0 breaks the old F_pos==F_look coincidence, so the vertical
+  // gap is no longer constant - it GROWS as the ship drops (world parallaxes =
+  // sense of height). At steady altitude y the gap = (height-aimUp)+(yFollow-yLookFollow)*y.
+  // measure76.mjs: y=+9 -> 0.15, y=0 -> 4.2, y=-9 -> 8.25.
   const c = CONFIG_CAMERA;
-  const r = new CameraRig();
-  const s = { x: 0, y: 0, z: 0, bank: 0 };
-  for (let i = 0; i < 600; i++) {
-    s.y = Math.sin(i / 40) * 9; // full altitude swing
-    s.z += 14 * DT;
-    r.step(DT, s);
-    assert.ok(Math.abs((r.y - r.lookY) - (c.height - c.aimUp)) < 1e-9, "pitch gap exact at step " + i);
+  const gapAt = (y) => (c.height - c.aimUp) + (c.yFollow - c.yLookFollow) * y;
+  for (const y of [9, 0, -9]) {
+    const r = new CameraRig();
+    const s = { x: 0, y, z: 0, bank: 0 };
+    for (let i = 0; i < 600; i++) { s.z += 14 * DT; r.step(DT, s); }
+    assert.ok(Math.abs((r.y - r.lookY) - gapAt(y)) < 1e-3, `y=${y} gap ${(r.y - r.lookY).toFixed(6)} -> ${gapAt(y).toFixed(6)}`);
   }
 });
 
@@ -219,15 +223,16 @@ test("I70: the fov punch moves nothing - position/look identical with vs without
   assert.ok(Math.abs(a.fov() - b.fov()) > 10, "but the fov differs (68 -> 80 punch)");
 });
 
-test("I70: the I69 pitch-gap invariant holds under boost (rigid pitch, projection-only punch)", () => {
+test("I70: the altitude/pitch-gap relation holds under boost (projection-only punch, I76 re-pin WITH MEASUREMENT)", () => {
+  // Boost is projection-only (never moves the camera), so the I69 altitude/pitch-gap
+  // relation is identical with boost on. measure76.mjs (BOOST): same 0.15 / 4.2 / 8.25.
   const c = CONFIG_CAMERA;
-  const r = new CameraRig();
-  const s = ship();
-  for (let i = 0; i < 600; i++) {
-    s.y = Math.sin(i / 40) * 9;
-    s.z += 14 * DT;
-    r.step(DT, s, true);
-    assert.ok(Math.abs((r.y - r.lookY) - (c.height - c.aimUp)) < 1e-9, "pitch gap exact under boost at step " + i);
+  const gapAt = (y) => (c.height - c.aimUp) + (c.yFollow - c.yLookFollow) * y;
+  for (const y of [9, 0, -9]) {
+    const r = new CameraRig();
+    const s = { x: 0, y, z: 0, bank: 0 };
+    for (let i = 0; i < 600; i++) { s.z += 14 * DT; r.step(DT, s, true); }
+    assert.ok(Math.abs((r.y - r.lookY) - gapAt(y)) < 1e-3, `y=${y} gap ${(r.y - r.lookY).toFixed(6)} -> ${gapAt(y).toFixed(6)}`);
   }
 });
 
@@ -239,4 +244,35 @@ test("I70: cockpit fov() is the fixed cockpit fov, boost or not", () => {
   assert.equal(r.fov(), c.cockpit.fov);
   for (let i = 0; i < 120; i++) { s.z += 14 * DT; r.step(DT, s, true); }
   assert.equal(r.fov(), c.cockpit.fov);
+});
+// I76: look-target full altitude follow + chase bank roll
+test("I76 look target follows ship altitude fully (framing invariant)", () => {
+  const r = new CameraRig();
+  const s = { x: 0, y: 10, z: 0, bank: 0 };
+  for (let i = 0; i < 600; i++) { r.step(DT, s); }
+  assert.equal((r.lookY - s.y).toFixed(6), CONFIG_CAMERA.aimUp.toFixed(6)); // lookY offset == aimUp at any altitude
+  // camera y offset stays the partial-follow value
+  assert.equal((r.y - s.y).toFixed(6), (CONFIG_CAMERA.height - s.y * (1 - CONFIG_CAMERA.yFollow)).toFixed(6));
+  // ship.y = 0 rest pose is identical
+  const r0 = new CameraRig(); const s0 = { x: 0, y: 0, z: 0, bank: 0 };
+  for (let i = 0; i < 600; i++) { r0.step(DT, s0); }
+  assert.equal(r0.lookY.toFixed(6), CONFIG_CAMERA.aimUp.toFixed(6));
+  assert.equal(r0.y.toFixed(6), CONFIG_CAMERA.height.toFixed(6));
+});
+test("I76 chase roll damps toward fraction of ship bank", () => {
+  const r = new CameraRig();
+  const s = ship(0); s.bank = 0.5;
+  for (let i = 0; i < 600; i++) { s.z += 14 * DT; r.step(DT, s); }
+  assert.equal(r.roll.toFixed(6), (0.5 * CONFIG_CAMERA.chaseBank).toFixed(6));
+});
+test("I76 rest pose unchanged by yLookFollow/chaseBank", () => {
+  const r = new CameraRig();
+  assert.equal(r.lookY, 2.8); assert.equal(r.roll, 0); assert.equal(r.y, 7.0);
+});
+test("I76 cockpit mode unaffected (rigid, full bank roll)", () => {
+  const r = new CameraRig(); r.setMode("cockpit");
+  const s = { x: 1, y: 3, z: 100, bank: 0.3 };
+  r.step(DT, s);
+  assert.equal(r.y, 3 + CONFIG_CAMERA.cockpit.height);
+  assert.equal(r.roll, 0.3);
 });

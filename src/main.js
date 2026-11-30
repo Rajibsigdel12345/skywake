@@ -930,6 +930,14 @@ scene.add(chargeRing);
 // ---------- simulation ----------
 const SEED = (Date.now() % 1000000007) | 0;
 const flight = new FlightController();
+// I76 P4: cloud decks - soft translucent height-reference sheets at y = +/-14, following the ship x/z
+// (never cull, never clip: the ship hard-clamps at +/-10.35 -> min gap 3.65u). +2 draw calls total.
+const CD = CONFIG.camera.cloudDeck;
+const deckTex = (() => { const cv = document.createElement("canvas"); cv.width = cv.height = 256; const cx = cv.getContext("2d"); const g = cx.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.55, "rgba(255,255,255,0.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); cx.fillStyle = g; cx.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(cv); })();
+const deckMat = new THREE.MeshBasicMaterial({ map: deckTex, color: 0x8fa8c8, transparent: true, opacity: CD.opacity, side: THREE.DoubleSide, depthWrite: false });
+const deckGeo = new THREE.PlaneGeometry(CD.size, CD.size);
+const deckUp = new THREE.Mesh(deckGeo, deckMat); deckUp.rotation.x = -Math.PI / 2; scene.add(deckUp);
+const deckDn = new THREE.Mesh(deckGeo, deckMat); deckDn.rotation.x = -Math.PI / 2; scene.add(deckDn);
 const rig = new CameraRig();
 const field = new AsteroidField();
 field.reset(SEED);
@@ -962,6 +970,13 @@ const hudTL2 = document.createElement("div");
 hudTL2.style.cssText = "font-size:12px;line-height:1.3;letter-spacing:.06em;color:rgba(170,205,255,.8);margin-top:2px;";
 hudTL.appendChild(hudTL2);
 const hudTR = el("position:fixed;top:12px;right:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#8fd0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:right;");
+// I76 P3: altitude gauge - thin vertical meter at the left edge; needle = ship.y over the +/-10.35 hard clamp (halfH 9 * 1.15).
+const ALT_HALF = 9 * 1.15;
+const altTrack = el("position:fixed;left:14px;top:50%;transform:translateY(-50%);width:5px;height:170px;z-index:10;pointer-events:none;display:none;background:rgba(143,208,255,.12);border:1px solid rgba(143,208,255,.35);");
+const altTick = el("position:absolute;left:-3px;top:50%;width:11px;height:1px;background:rgba(207,224,255,.55);");
+const altNeedle = el("position:absolute;left:-2px;top:50%;width:9px;height:3px;margin-top:-1.5px;background:#8fd0ff;box-shadow:0 0 6px rgba(143,208,255,.8);");
+altTrack.appendChild(altTick); altTrack.appendChild(altNeedle);
+document.body.appendChild(altTrack);
 const bossBanner = el("position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;text-align:center;"); // I17
 const bossLabel = document.createElement("div");
 bossLabel.style.cssText = "font:700 16px Consolas,monospace;color:#ffcf8f;letter-spacing:.25em;text-shadow:0 1px 3px rgba(0,0,0,.8);";
@@ -1320,6 +1335,7 @@ function applyMenu() {
   const hudShow = menuHidden ? "none" : "block"; // I57
   hudTL.style.display = hudShow;
   hudTR.style.display = hudShow;
+  altTrack.style.display = hudShow; // I76 P3
   hint.style.display = hudShow;
   crosshair.style.display = (!menuHidden && viewMode === "cockpit") ? "block" : "none"; // I57
   if (menuHidden) { // I57: hide reticle/pips on ALL menu screens
@@ -1333,6 +1349,7 @@ function menuGo(ev) {
   menu = menuEvent(menu, ev);
   paused = (menu.screen === "pause");
   document.body.style.cursor = (menu.screen === "play" && !paused && !TOUCH_UI) ? "none" : ""; // I66 P2: hide the OS cursor during play
+renderer.domElement.style.cursor = (menu.screen === "play" && !paused && !TOUCH_UI) ? "none" : ""; // I76 P5: canvas element cursor too (some platforms honor the element value over body inheritance)
   applyMenu();
   return menu;
 }
@@ -1423,6 +1440,9 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   get crosshairT() { return crosshair.style.transform; }, // I66 debug probe (debug-only): cockpit crosshair transform
   cursor() { return getComputedStyle(document.body).cursor; }, // I74 debug probe (debug-only): OS cursor state
   camPose() { return { dx: +(rig.x - flight.x).toFixed(2), dy: +(rig.y - flight.y).toFixed(2), dz: +(rig.z - flight.z).toFixed(2), lookY: +(rig.lookY - flight.y).toFixed(2) }; }, // I74 debug probe (debug-only): camera offsets relative to the ship
+  camFwd() { const dx = rig.lookX - rig.x, dy = rig.lookY - rig.y, dz = rig.lookZ - rig.z; const l = Math.hypot(dx, dy, dz) || 1; return { x: +(dx / l).toFixed(3), y: +(dy / l).toFixed(3), z: +(dz / l).toFixed(3) }; }, // I76 debug probe (debug-only): camera forward unit vector
+  altGauge() { return { shown: altTrack.style.display !== "none", needleTop: altNeedle.style.top }; }, // I76 debug probe (debug-only): altitude gauge state
+  deckState() { return [deckUp, deckDn].map((d) => ({ y: +d.position.y.toFixed(1), opacity: d.material.opacity, size: d.geometry.parameters.width, inScene: !!d.parent })); }, // I76 debug probe (debug-only): cloud deck state
   fieldApproach() { const a = [], c = []; for (const o of field.items) { if (o.dead) continue; if (o.kind === "asteroid") a.push(-o.vz); else if (o.kind === "comet") c.push(-o.vz); } const st = (v) => v.length ? { n: v.length, min: +Math.min.apply(null, v).toFixed(2), max: +Math.max.apply(null, v).toFixed(2) } : { n: 0, min: null, max: null }; return { asteroids: st(a), comets: st(c) }; }, // I74 debug probe (debug-only): live approach-speed bands
   rockProbe() { const out = { rocks: [] }; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.rocks.length < 3) { const g = o.geometry; const c = g.getAttribute("color"); const n = g.getAttribute("normal"); let col = null; if (c) { let s = 0; const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let i = 0; i < c.count; i++) { const r = c.getX(i), gg = c.getY(i), b = c.getZ(i); s += r + gg + b; if (r < mn[0]) mn[0] = r; if (r > mx[0]) mx[0] = r; if (gg < mn[1]) mn[1] = gg; if (gg > mx[1]) mx[1] = gg; if (b < mn[2]) mn[2] = b; if (b > mx[2]) mx[2] = b; } col = { mean: +(s / (c.count * 3)).toFixed(3), mn: mn.map((v) => +v.toFixed(3)), mx: mx.map((v) => +v.toFixed(3)) }; } else col = "ABSENT"; let norm = null; if (n) { let s = 0, zero = 0; for (let i = 0; i < n.count; i++) { const l = Math.hypot(n.getX(i), n.getY(i), n.getZ(i)); if (l < 1e-6) zero++; s += l; } norm = { meanLen: +(s / n.count).toFixed(3), zero: zero }; } out.rocks.push({ x: o.position.x.toFixed(1), y: o.position.y.toFixed(1), z: o.position.z.toFixed(1), verts: g.attributes.position.count, indexed: g.index !== null, col: col, norm: norm }); } }); out.glb = { L: !!glbRocks.L[0], M: !!glbRocks.M[0], S: !!glbRocks.S[0], comet: !!glbComet, golden: !!glbGolden }; out.mat = { color: rockMat.color.getHexString(), vc: rockMat.vertexColors }; return out; }, // I75 debug probe (debug-only): live rock geometry/material state
   rockProbe2() { const out = {}; const f = scene.fog; out.fog = f ? { type: f.isFog ? "linear" : "exp2", near: f.near, far: f.far, density: f.density, color: f.color.getHexString() } : null; const lights = []; scene.traverse((o) => { if (o.isLight) lights.push({ t: o.type, i: o.intensity, c: o.color.getHexString(), p: [o.position.x, o.position.y, o.position.z].map((v) => +v.toFixed(1)), vis: o.visible }); }); out.lights = lights; out.renderer = { tm: renderer.toneMapping, cs: renderer.outputColorSpace, exp: renderer.toneMappingExposure }; const m = rockMat; out.rockMat = { color: m.color.getHexString(), emissive: m.emissive.getHexString(), side: m.side, flat: m.flatShading, obc: !!m.onBeforeCompile, op: m.opacity, tr: m.transparent, env: m.envMapIntensity }; let best = null; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && !best) best = o; }); if (best) { const g = best.geometry; const pos = g.getAttribute("position"); const nrm = g.getAttribute("normal"); const c = [0, 0, 0]; for (let i = 0; i < pos.count; i++) { c[0] += pos.getX(i); c[1] += pos.getY(i); c[2] += pos.getZ(i); } c[0] /= pos.count; c[1] /= pos.count; c[2] /= pos.count; let ssum = 0, neg = 0; for (let i = 0; i < pos.count; i++) { const vx = pos.getX(i) - c[0], vy = pos.getY(i) - c[1], vz = pos.getZ(i) - c[2]; const l = Math.hypot(vx, vy, vz) || 1; const d = (nrm.getX(i) * vx + nrm.getY(i) * vy + nrm.getZ(i) * vz) / l; ssum += d; if (d < 0) neg++; } out.rock0 = { outward: +(ssum / pos.count).toFixed(3), negFrac: +(neg / pos.count).toFixed(3) }; } return out; }, // I75 debug probe (debug-only): fog/lights/material/normal-orientation
@@ -1560,6 +1580,7 @@ function frame() {
   }
   // render side
   camera.position.set(rig.x, rig.y, rig.z);
+  deckUp.position.set(flight.x, CD.y, flight.z); deckDn.position.set(flight.x, -CD.y, flight.z); // I76 P4: decks follow the ship x/z (never cull)
   camera.lookAt(rig.lookX, rig.lookY, rig.lookZ);
   if (rig.roll !== 0) { _rollAxis.set(0, 0, 1); _rollQ.setFromAxisAngle(_rollAxis, rig.roll); camera.quaternion.premultiply(_rollQ); } // I39 FIX: bank = world-z roll premultiplied on the lookAt pose (I38 rotation.z write clobbered lookAt Euler z=-pi -> 180-deg view flip in both modes)
   shipMesh.position.set(flight.x, flight.y, flight.z);
@@ -1846,6 +1867,7 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     menuGo("over"); // I56: menu -> gameover (RETRY / TITLE button stack)
   }
   hudTL1.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
+  altNeedle.style.top = (50 - (flight.y / ALT_HALF) * 49).toFixed(1) + "%"; // I76 P3: altitude needle (center = y 0; top = +max; bottom = -max)
   { // I17+I57: Warden banner (ahead -> phase + hp bar -> DESTROYED beat -> hidden); hidden on ALL non-play screens (was title-only, I56)
     if (menu.screen !== "play") bossBanner.style.display = "none";
     else {

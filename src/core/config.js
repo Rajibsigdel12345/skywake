@@ -26,7 +26,10 @@ export const CONFIG = Object.freeze({
     height: 7.0,          // above the ship - I74: lower (leveler third-person view)
     lookAhead: 14,      // in front of the ship (doc 3.2: threats visible early)
     smoothing: 7.0,     // damper lambda (frame-rate independent exponential)
-    yFollow: 0.55,      // I69: camera + look target follow ship altitude at this rate (resist -> vertical parallax / height cue)
+    yFollow: 0.55,      // I69: camera POSITION follows ship altitude at this rate (resist -> horizon tilt; I76: look target uses yLookFollow)
+    yLookFollow: 1.0,   // I76: look target follows ship altitude at this rate (1.0 = ship framing invariant at every altitude)
+    chaseBank: 0.35,    // I76: chase camera roll = this fraction of ship bank (third-person presence; 0 = flat)
+    cloudDeck: { y: 14, size: 260, opacity: 0.09 }, // I76: soft height-reference sheets at y = +/-14 following the ship
     aimUp: 2.8,         // I69+I74: look target sits this far above the resisted altitude plane (ship lower-third = true third-person)
     bankResponse: 0.22, // camera shift per radian of bank (doc 3.3 subtle response)
     fov: 68,
