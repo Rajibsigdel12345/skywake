@@ -18,7 +18,7 @@ import { Targeting } from "./core/targeting.js";
 import { EnemySystem } from "./core/enemies.js";
 import { WardenRun } from "./core/boss.js"; // I17
 import { runSummary } from "./core/runStats.js"; // I18
-import { windowInfo } from "./core/encounters.js";
+import { windowInfo, sectorOf } from "./core/encounters.js"; // I54: atmo sector index
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
 
@@ -47,24 +47,127 @@ new THREE.TextureLoader().load(
 const dir = new THREE.DirectionalLight(0xbfd4ff, 1.4);
 dir.position.set(6, 10, 8);
 scene.add(dir);
-scene.add(new THREE.AmbientLight(0x223344, 1.2));
+const amb = new THREE.AmbientLight(0x223344, 1.2);
+scene.add(amb);
 
-// ---------- starfield (fixed in world; z-wrapped for the endless corridor) ----------
-const STARS = 900, STAR_BEHIND = 250, STAR_SPAN = 600;
-const starPos = new Float32Array(STARS * 3);
-const starRng = new RNG(1234567);
-for (let i = 0; i < STARS; i++) {
-  starPos[i * 3] = starRng.range(-300, 300);
-  starPos[i * 3 + 1] = starRng.range(-250, 250);
-  starPos[i * 3 + 2] = starRng.range(-STAR_BEHIND, STAR_SPAN - STAR_BEHIND);
+// ---------- atmosphere (I54, render-only): fog + 3-layer starfield + nebulae + dust ----------
+scene.fog = new THREE.Fog(0x04060f, 40, 240); // P2: depth cue on geometry only; sky layers set fog:false
+function starLayer(n, span, behind, halfX, halfY, size, opacity, base, seed) {
+  const pos = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  const rp = new RNG(seed);
+  const rc = new RNG(seed + 100000);
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = rp.range(-halfX, halfX);
+    pos[i * 3 + 1] = rp.range(-halfY, halfY);
+    pos[i * 3 + 2] = rp.range(-behind, span - behind);
+    const u = rc.next();
+    let cr, cg, cb;
+    if (u < 0.55) { cr = 0.75; cg = 0.83; cb = 1.0; }
+    else if (u < 0.85) { cr = 1.0; cg = 1.0; cb = 1.0; }
+    else { cr = 1.0; cg = 0.85; cb = 0.67; }
+    const j = 0.82 + 0.18 * rc.next();
+    col[i * 3] = cr * j; col[i * 3 + 1] = cg * j; col[i * 3 + 2] = cb * j;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.PointsMaterial({ size, transparent: true, opacity, vertexColors: true, color: base, depthWrite: false, fog: false, sizeAttenuation: true });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  scene.add(pts);
+  return { pos, geo, mat, span, behind, n };
 }
-const starGeo = new THREE.BufferGeometry();
-starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
-  color: 0xcfe0ff, size: 0.7, transparent: true, opacity: 0.85, depthWrite: false,
-}));
-stars.frustumCulled = false;
-scene.add(stars);
+const STAR_FAR = starLayer(650, 700, 250, 340, 300, 0.45, 0.5, 0x8fa8d8, 777001); // P1: far layer, z -250..450
+const STAR_MID = starLayer(900, 600, 250, 300, 250, 0.7, 0.85, 0xcfe0ff, 1234567); // P1: old 900-pt layout + seed (positions identical to pre-I54)
+const STAR_NEAR = starLayer(280, 300, 60, 60, 60, 1.15, 0.95, 0xffffff, 777002); // P1: near layer, z -60..240
+const DUST_N = 240, DUST_X = 30, DUST_Y = 22, DUST_ZB = 20, DUST_ZA = 60; // P4: 60x44x80 box following the ship
+const dustPos = new Float32Array(DUST_N * 3);
+{
+  const dr = new RNG(777003);
+  for (let i = 0; i < DUST_N; i++) {
+    dustPos[i * 3] = dr.range(-DUST_X, DUST_X);
+    dustPos[i * 3 + 1] = dr.range(-DUST_Y, DUST_Y);
+    dustPos[i * 3 + 2] = dr.range(-DUST_ZB, DUST_ZA);
+  }
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+const dustMat = new THREE.PointsMaterial({ size: 0.3, color: 0x9db4ff, transparent: true, opacity: 0.28, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+const dust = new THREE.Points(dustGeo, dustMat);
+dust.frustumCulled = false;
+scene.add(dust);
+const nebCv = document.createElement("canvas"); // P3: shared 128x128 radial-gradient texture
+nebCv.width = 128; nebCv.height = 128;
+{
+  const nc = nebCv.getContext("2d");
+  const g = nc.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "rgba(255,255,255,0.85)");
+  g.addColorStop(0.35, "rgba(255,255,255,0.28)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  nc.fillStyle = g;
+  nc.fillRect(0, 0, 128, 128);
+}
+const nebTex = new THREE.CanvasTexture(nebCv);
+const NEB_ZB = 120, NEB_ZA = 420;
+const nebs = [];
+{
+  const nr = new RNG(777);
+  for (let i = 0; i < 4; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: nebTex, transparent: true, opacity: 0.06 + 0.02 * (i % 3), depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+    sp.scale.setScalar(160 + 100 * nr.next());
+    sp.position.set(nr.range(-260, 260), nr.range(-140, 140), nr.range(NEB_ZB, NEB_ZA));
+    sp.userData = { sec: -1 };
+    scene.add(sp);
+    nebs.push(sp);
+  }
+}
+const ATMO_T = 1.2; // P6: ~1.2 s time constant, ~2.5 s to 90%
+const atmo = {
+  sector: -1, force: null, fading: 0,
+  fogC: new THREE.Color(0x04060f), fogN: 40, fogF: 240,
+  starC: new THREE.Color(0xcfe0ff), dirC: new THREE.Color(0xbfd4ff), dirI: 1.4,
+  ambC: new THREE.Color(0x223344), neb1: new THREE.Color(0x2a4a8a), neb2: new THREE.Color(0x8a6a2a),
+  tgt: null,
+};
+function atmoTarget(sec) {
+  const a = CONFIG.encounters.sectors[sec].atmo;
+  atmo.tgt = {
+    fogC: new THREE.Color(a.fog[0]), fogN: a.fog[1], fogF: a.fog[2],
+    starC: new THREE.Color(a.star), dirC: new THREE.Color(a.dir[0]), dirI: a.dir[1],
+    ambC: new THREE.Color(a.amb), neb1: new THREE.Color(a.neb[0]), neb2: new THREE.Color(a.neb[1]),
+  };
+}
+function atmoStep(dt, sec) {
+  const s = atmo.force === null ? sec : atmo.force;
+  if (s !== atmo.sector) {
+    atmo.sector = s;
+    atmo.fading = 1;
+    atmoTarget(s);
+    const rr = new RNG(0x5e01000 + s);
+    for (let i = 0; i < nebs.length; i++) {
+      if (i % 2 === 1) { nebs[i].position.x = rr.range(-260, 260); nebs[i].position.y = rr.range(-140, 140); }
+      nebs[i].userData.sec = s;
+    }
+  }
+  atmo.fading = Math.max(0, atmo.fading - dt / 1.5);
+  const t = atmo.tgt;
+  const k = 1 - Math.exp(-dt / ATMO_T);
+  atmo.fogC.lerp(t.fogC, k); atmo.fogN += (t.fogN - atmo.fogN) * k; atmo.fogF += (t.fogF - atmo.fogF) * k;
+  atmo.starC.lerp(t.starC, k); atmo.dirC.lerp(t.dirC, k); atmo.dirI += (t.dirI - atmo.dirI) * k;
+  atmo.ambC.lerp(t.ambC, k); atmo.neb1.lerp(t.neb1, k); atmo.neb2.lerp(t.neb2, k);
+  scene.fog.color.copy(atmo.fogC); scene.fog.near = atmo.fogN; scene.fog.far = atmo.fogF;
+  dir.color.copy(atmo.dirC); dir.intensity = atmo.dirI;
+  amb.color.copy(atmo.ambC);
+  STAR_FAR.mat.color.copy(atmo.starC); STAR_MID.mat.color.copy(atmo.starC); STAR_NEAR.mat.color.copy(atmo.starC);
+  STAR_NEAR.mat.opacity = 0.9 + 0.05 * Math.sin(performance.now() * 0.0009); // P1: breathing twinkle, ~7 s
+  dustMat.color.copy(atmo.starC);
+  for (let i = 0; i < nebs.length; i++) {
+    const m = nebs[i].material;
+    m.color.copy(i % 2 === 0 ? atmo.neb1 : atmo.neb2);
+    m.opacity = (0.06 + 0.02 * (i % 3)) * (i % 2 === 1 ? 1 - 0.65 * atmo.fading : 1);
+  }
+}
 
 // ---------- ship (procedural stand-in + ship v10 GLB swap, I4) ----------
 // Model-space contract (parity with the E:\Game ship v10 GLB): nose = +Z (the
@@ -859,7 +962,10 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   get ship() { return { hp: enemies.hp, over: enemies.over, maxHp: enemies.cfg.playerHp }; }, // I46 debug probe (debug-only): ship survival state (root-cause of the smoke freeze)
   god() { enemies.hp = 1e9; return enemies.hp; }, // I46 debug hook (debug-only): make the ship effectively invincible for smoke runs
   spawn(type) { const r = new RNG(4040); if (type === "aegis") return enemies.spawnAegis(field, new RNG(4040), 1); // I48: the escort pick needs the live field, not a fixed slot
-    return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); } }; // I38/I39/I40/I44/I45 smoke probe (debug-only)
+    return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); },
+  get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()] }; }, // I54 debug probe (debug-only)
+  atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
+}; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
 let mouseFire = false;
 let lockHeld = false;
@@ -1110,12 +1216,26 @@ function frame() {
   }
   updateAimReticle(tg); // I52: chase aim reticle (DOM, render-only)
   const cz = camera.position.z;
-  let dirty = false;
-  for (let i = 0; i < STARS; i++) {
-    const z = starPos[i * 3 + 2];
-    if (z < cz - STAR_BEHIND) { starPos[i * 3 + 2] = z + STAR_SPAN; dirty = true; }
+  for (const L of [STAR_FAR, STAR_MID, STAR_NEAR]) {
+    let d2 = false;
+    for (let i = 0; i < L.n; i++) {
+      const z = L.pos[i * 3 + 2];
+      if (z < cz - L.behind) { L.pos[i * 3 + 2] = z + L.span; d2 = true; }
+    }
+    if (d2) L.geo.attributes.position.needsUpdate = true;
   }
-  if (dirty) starGeo.attributes.position.needsUpdate = true;
+  dust.position.set(flight.x, flight.y, flight.z); // I54 P4: dust follows the ship
+  for (let i = 0; i < DUST_N; i++) {
+    let dz = dustPos[i * 3 + 2] - 2.0 * dt;
+    if (dz < -DUST_ZB) dz += DUST_ZA + DUST_ZB;
+    dustPos[i * 3 + 2] = dz;
+  }
+  dustGeo.attributes.position.needsUpdate = true;
+  for (const sp of nebs) { // I54 P3: slow drift; respawn ahead of the ship (beyond fog far, pop invisible)
+    sp.position.z -= 1.5 * dt;
+    if (sp.position.z < cz - NEB_ZB) sp.position.z = cz + NEB_ZA;
+  }
+  atmoStep(dt, sectorOf(CONFIG.encounters, Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs))); // I54 P6: sector atmosphere, every frame (matches the old wrap's placement)
   if (flashOp > 0) {
     flashEl.style.opacity = String(flashOp);
     flashOp = Math.max(0, flashOp - dt * 1.6);
