@@ -982,7 +982,12 @@ crosshair.innerHTML =
   '<div style="position:absolute;left:5px;top:-1px;width:10px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
   '<div style="position:absolute;top:-15px;left:-1px;width:2px;height:10px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
   '<div style="position:absolute;top:5px;left:-1px;width:2px;height:10px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
-  '<div style="position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#dff4ff;box-shadow:0 0 6px #35c8ff;"></div>';
+  '<div style="position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#dff4ff;box-shadow:0 0 6px #35c8ff;"></div>' +
+  '<div id="vr-gunsight" style="position:absolute;left:-18px;top:-18px;width:36px;height:36px;border:1.5px solid rgba(143,208,255,.5);border-radius:50%;"></div>' + // I74 P4: gun-sight ring (DOM only, 0 draw calls)
+  '<div style="position:absolute;left:-1px;top:-27px;width:2px;height:9px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
+  '<div style="position:absolute;left:-1px;top:18px;width:2px;height:9px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
+  '<div style="position:absolute;left:-27px;top:-1px;width:9px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
+  '<div style="position:absolute;left:18px;top:-1px;width:9px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>'; // I74 P4: long N/S/W/E ticks
 // I52: chase-view aim reticle - projects the ACTUAL cannon aim line (DOM, render-only).
 // Bullet velocity direction (combat.js): ship.v + cannon.speed*aim (locked) or +Z (free).
 const reticleEl = el("position:fixed;left:0;top:0;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:10;pointer-events:none;display:none;color:#8fd0ff;");
@@ -1347,7 +1352,8 @@ window.addEventListener("keydown", (e) => {
   keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
-if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, get boosting() { return flight.boosting; }, // I70: boost-state probe (debug-only) get shipVisible() { return shipMesh.visible; }, get frameVisible() { return cockpitFrame.visible; }, get crosshairDisplay() { return crosshair.style.display; },
+if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, // I70: boost-state probe (debug-only)
+get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.visible; }, get frameVisible() { return cockpitFrame.visible; }, get crosshairDisplay() { return crosshair.style.display; },
   get fieldTypes() { const m = {}; for (const o of field.items) if (o.kind === "enemy" && !o.dead) m[o.type] = (m[o.type] || 0) + 1; return m; }, // I40 smoke probe (debug-only)
   get phantoms() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "phantom" && !o.dead) a.push({ st: o.ph.st, cloaked: o.cloaked, fired: o.ph.fired }); return a; },
   get bulwarkTele() { let t = 0, n = 0; for (const o of field.items) if (o.kind === "enemy" && o.type === "bulwark" && !o.dead) { n++; if (o.bw.tele > t) t = o.bw.tele; } return { n, t: Number(t.toFixed(3)) }; },
@@ -1415,6 +1421,9 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   get dustY() { return +dust.position.y.toFixed(3); }, // I66 debug probe (debug-only): dust parallax anchor
   get rockVz() { const base = [], all = []; for (const o of field.items) if (o.kind === "asteroid" && !o.dead) { all.push(+o.vz.toFixed(2)); if (!o.golden && !o.frag) base.push(+o.vz.toFixed(2)); } return { base, all }; }, // I66 debug probe (debug-only): live rock approach speeds (base = non-golden non-frag)
   get crosshairT() { return crosshair.style.transform; }, // I66 debug probe (debug-only): cockpit crosshair transform
+  cursor() { return getComputedStyle(document.body).cursor; }, // I74 debug probe (debug-only): OS cursor state
+  camPose() { return { dx: +(rig.x - flight.x).toFixed(2), dy: +(rig.y - flight.y).toFixed(2), dz: +(rig.z - flight.z).toFixed(2), lookY: +(rig.lookY - flight.y).toFixed(2) }; }, // I74 debug probe (debug-only): camera offsets relative to the ship
+  fieldApproach() { const a = [], c = []; for (const o of field.items) { if (o.dead) continue; if (o.kind === "asteroid") a.push(-o.vz); else if (o.kind === "comet") c.push(-o.vz); } const st = (v) => v.length ? { n: v.length, min: +Math.min.apply(null, v).toFixed(2), max: +Math.max.apply(null, v).toFixed(2) } : { n: 0, min: null, max: null }; return { asteroids: st(a), comets: st(c) }; }, // I74 debug probe (debug-only): live approach-speed bands
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
 let mouseFire = false;

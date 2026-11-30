@@ -22,12 +22,12 @@ export const CONFIG = Object.freeze({
   },
   // doc 3 camera tuning list
   camera: {
-    followDist: 20,     // behind the ship
-    height: 9.5,          // above the ship
+    followDist: 17,     // behind the ship - I74: closer (stronger parallax, bigger ship)
+    height: 7.0,          // above the ship - I74: lower (leveler third-person view)
     lookAhead: 14,      // in front of the ship (doc 3.2: threats visible early)
     smoothing: 7.0,     // damper lambda (frame-rate independent exponential)
     yFollow: 0.55,      // I69: camera + look target follow ship altitude at this rate (resist -> vertical parallax / height cue)
-    aimUp: 2.2,         // I69: look target sits this far above the resisted altitude plane (ship lower-third = true third-person)
+    aimUp: 2.8,         // I69+I74: look target sits this far above the resisted altitude plane (ship lower-third = true third-person)
     bankResponse: 0.22, // camera shift per radian of bank (doc 3.3 subtle response)
     fov: 68,
 fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoost = fov makes the punch a no-op
@@ -37,13 +37,13 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       height: 0.55,  // above ship center, inside the hull near the cockpit glass
       z: 0.2,        // slightly forward of center
       lookAhead: 16, // long focus: stable FPV aim picture
-      fov: 58,       // narrower than chase 68 for first-person focus
+      fov: 62,       // I74: widened from 58 - more cockpit presence (still narrower than chase 68)
     },
   },
   // I66 P1: bounded-cone pointer aim (aimCone.js) - a gun sight, not a free pointer
   aim: {
     maxYaw: 0.5,     // rad of nose yaw at full mouse width
-    maxPitch: 0.34,  // rad of nose pitch at full mouse height
+    maxPitch: 0.40,  // rad of nose pitch at full mouse height - I74: widened from 0.34 (22.9 deg vertical reach)
     damp: 14,        // damper lambda for the smoothed crosshair
   },
   // Phase 2 world: deterministic segments + asteroids + comets (doc 8.2)
@@ -60,8 +60,8 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     sizeMix: { L: 0.18, M: 0.42 },    // S = remainder 0.40
     radius: { L: 2.6, M: 1.5, S: 0.9 },
     radiusJitter: [0.9, 1.1],
-    approach: [10, 16], // own approach speed toward the ship (adds to closing) - I66 P3: paced down
-    drift: 3,           // lateral/vertical drift speed
+    approach: [9, 14], // own approach speed toward the ship (adds to closing) - I66 P3: paced down, I74: paced down again
+    drift: 2.5,         // lateral/vertical drift speed - I74: 3 -> 2.5 (readable lateral motion)
     spin: 1.2,          // max spin
     variantB: 0.25,     // chance of the _B material variant
     fragments: { L: [2, 3], M: [2, 2], S: [0, 0] }, // ram children (min, max)
@@ -69,7 +69,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     comet: {
       chance: 0.22,     // per-segment comet chance
       firstSeg: 2,      // no comets in the opening stretch
-      speed: [22, 32],  // own approach speed - I66 P3: paced down
+      speed: [20, 29],  // own approach speed - I66 P3: paced down, I74: [22,32] -> [20,29]
       cross: [8, 14],   // lateral crossing speed (born outside the corridor)
       radius: 1.2,
     },

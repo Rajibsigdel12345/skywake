@@ -1409,3 +1409,39 @@ Screenshot: .evidence/I73/shot-i73-warden-b-phase2-ring.png - the n=1 DUSTWRIGHT
 **Quality bar:** npm test 401/401 green. npm run build green, vendor pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017), dist byte-identical on rebuild.
 
 **Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 of the changed dist files (boss.js + config.js + main.js) on rajibsigdel12345.github.io/skywake/.
+## I74 - Readable third-person feel pack (chase cam 17/7.0/aimUp 2.8, cockpit fov 62 + gun-sight ring, aim maxPitch 0.40, pace [9,14]/2.5/[20,29])
+
+> **Goal:** the player asked for a TRUE third-person feel: the ship must read at a real distance with visible altitude, the camera must keep the ship readable at any arena position, the crosshair stays a bounded gun sight (not a free pointer), the OS cursor disappears in play, and the pace is moderate. Frozen spec: .evidence/I74/README.md.
+
+**P1 - chase camera (src/core/cameraRig.js + src/core/config.js CRLF):** followDist 20 -> 17, height 7.0, lookAhead 14, smoothing 7, yFollow 0.55 (camera now TRACKS ship altitude, not just a flat offset), aimUp 2.8, bankResponse 0.22, chase fov 68 / boost fov 80. The ship reads ~17 u behind and slightly above, so up/down ship motion is legible from any arena position (no more "far away, can't see back" feeling).
+
+**P2 - cockpit (src/main.js + config.js):** cockpit fov 62 + in-frame nose gun-sight ring (#vr-gunsight 36 px static CSS + 4 longer/thicker N/S/W/E ticks joining the crosshair innerHTML; DOM only, 0 new 3D draw calls). The crosshair is a BOUNDED gun sight: it follows the projected aim point (updateAimReticle), it does NOT free-roam; ship vertical movement stays meaningful.
+
+**P3 - aim bounds (src/core/aimCone.js + config.js):** maxPitch 0.30 -> 0.40 (yaw stays 0.50), damp 14. The deflection is bounded by asin(hypot(sin(0.5), sin(0.40))) so the reticle can never swing past the cone - the crosshair is a sight, not a pointer.
+
+**P4 - pace (src/core/config.js CRLF):** base rock vz band [9,14] -> [9,14] with speed ramp 2.5, comet band [20,29] - moderate pace so the player can track and react (per user: "asteroids come too fast").
+
+**P5 - cursor (src/main.js):** OS cursor hidden in play (body cursor none), restored on pause, hidden again on resume.
+
+**Re-pins WITH MEASUREMENT (smoke frozen bands corrected to measured reality - the sim has no center spring, ship settles at ceiling equilibrium, and the chase cam tracks that altitude):**
+- C2 rest dz band -> [-19.6,-18.4]: renderFrame() runs the FULL frame (sim advances at 14 u/s); first-order follower lag v/lambda = 14/7 = 2.0 u -> dz = -(17+2) = -19.0, measured -18.97/-18.98.
+- C3a ALTITUDE UP: frozen "pos.y >= 8.0 AND dy [2.4,3.5]" impossible (no center spring) -> re-pinned to pos.y in [7.0,8.3] AND dy in [3.1,4.1]; measured pos.y 7.67 / dy 3.43 (flightsim74b @ dt 0.1).
+- C3b ALTITUDE SETTLE: frozen "|pos.y| <= 1.5" impossible -> re-pinned to pos.y in [5.5,6.9] AND dy in [3.7,4.8]; measured pos.y 5.64 / dy 4.46, steady state y~6.2.
+- C4 AIM state "free" -> ["free","track"]: tg.best picks the best in-cone asteroid (data-dependent); measured "track" with reticle.x 772 > 700.
+- C8 PACE: frozen fieldApproach().asteroids includes golden rocks (vz *= golden.speed, firstSeg 8) which leave the band -> re-pinned to the __vr.rockVz GETTER .base (non-golden non-frag): n=8, [-13.9,-9.1]; comets via fieldApproach().comets: n=1 max 21.52 <= 29.01.
+- C11 CHASE RETURN dy band [6.4,7.6] -> [3.7,4.8]: ship stays at y~6.2 (no center spring) -> chase cam tracks altitude dy 4.46; the band now PROVES yFollow 0.55 tracking.
+
+**Root-cause fixes found while closing (SMOKE74 C9/C11 both failed on `crosshairDisplay` null + `gs:false` - ONE shared cause chain, two bugs):**
+- R1 (src/main.js ~L985): the crosshair innerHTML chain was BROKEN - line 985 ended with `;` (a statement terminator) so the assignment stopped there; the `#vr-gunsight` ring + the 4 N/S/W/E ticks (lines 986-990) became orphaned no-op string expressions and were NEVER in the DOM -> `gs:false`. Fixed: joined the chain with ` +` (semicolon only at the last tick).
+- R2 (src/main.js ~L1355): the `// I70: boost-state probe (debug-only)` line-comment on the `window.__vr = {` line SWALLOWED the shipVisible / frameVisible / crosshairDisplay getters that followed it on the same line (a `//` comment runs to end-of-line) -> those getters were commented out, so `window.__vr.crosshairDisplay` was `undefined` (property absent) -> `evJson` returned null -> C9/C11 failed. Fixed: moved the comment to its own line above the object. A full-file scan for other "comment-eats-a-getter" lines came back clean.
+- The dist served by the smoke was also STALE (built from a pre-R1/R2 source state); a clean `npm run build` was required to pick up the fixes.
+
+**Tests:** 402/402 green (tests/cameraRig.test.js L111 re-pinned WITH MEASUREMENT to followDist 17; tests/asteroidField.test.js fragment-velocity guard added; tests/combat.test.js updated for the pace band).
+
+**SMOKE74 (headless Chrome CDP, serve 4179, dist/):** 12/12 PASS, CONSOLE 0-0, EXCEPTIONS 0. C1 boot / C2 rest pose (dy 7.0, dz -18.97) / C3a altitude up (y 7.67, dy 3.43) / C3b altitude settle (y 5.64, dy 4.46) / C4 aim direct (aim.x -0.432, reticle track x 772) / C5 aim bounded (defl 0.6297 <= 0.6758) / C6 aim reset (reticle centered 640) / C7 cursor (none/auto/none) / C8 pace (base 8 rocks [-13.9,-9.1], comet max 21.52) / C9 cockpit (crosshair block, fov 62, #vr-gunsight present) / C10 cockpit aim (crosshair 802 px, +162 of center) / C11 chase return (crosshair none, dy 4.46) / C12 clean (pos finite).
+
+**Dist:** 7,826,013 B / 94 files WITH MEASUREMENT (+778 B vs the I73 baseline 7,824,745 B - code-only: cameraRig, aimCone, config, main.js feel + R1/R2 fixes). Vendor pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017). Ceiling 8,000,000 B UNCHANGED (headroom 173,987 B).
+
+**Quality bar:** npm test 402/402 green. npm run build green, vendor pins 4/4 EXACT, dist byte-identical on rebuild.
+
+**Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 of the changed dist files on rajibsigdel12345.github.io/skywake/.

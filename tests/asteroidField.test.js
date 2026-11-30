@@ -125,6 +125,30 @@ test("comets spawn outside the corridor, crossing, and at band speed", () => {
   assert.ok(spawned >= 1, "at least one comet across the seeds (got " + spawned + ")");
 });
 
+test("I74: asteroids spawn in the approach band, drift in band (golden allowance)", () => {
+  const seen = new Set();
+  let spawned = 0;
+  for (const seed of [7, 11, 23]) {
+    const f = new AsteroidField(); f.reset(seed);
+    const ship = { x: 0, y: 0, z: 0, radius: 1.4 };
+    for (let i = 0; i < 1800; i++) {
+      ship.z += 14 * DT; f.step(DT, ship);
+      for (const o of f.items) {
+        if (o.kind !== "asteroid") continue;
+        if (o.frag) continue; // fragments inherit parent velocity + radial burst (3..7 u/s)
+        const key = seed + "-" + o.id;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        spawned++;
+        assert.ok(o.vz <= -C.approach[0] + 1e-9 && o.vz >= -C.approach[1] - 1e-9, "asteroid approach in band: " + o.vz.toFixed(2));
+        const dmax = C.drift + C.golden.drift; // golden promotion may add its own drift
+        assert.ok(Math.abs(o.vx) <= dmax + 1e-9 && Math.abs(o.vy) <= dmax + 1e-9, "asteroid drift in band: vx " + o.vx.toFixed(2) + " vy " + o.vy.toFixed(2));
+      }
+    }
+  }
+  assert.ok(spawned >= 20, "plenty of asteroids across the seeds (got " + spawned + ")");
+});
+
 test("ramming a comet destroys it without fragments", () => {
   const f = new AsteroidField(); f.reset(11);
   const comet = { id: 999999, kind: "comet", size: null, x: 0, y: 0, z: 20, vx: 0, vy: 0, vz: -4, radius: 1.2, rot: 0, spin: 0, variant: 0, dead: false, rng: null };
