@@ -5,4 +5,8 @@ skybox_equirect.jpg (swapped I96):
   (https://toolbench.dev - CC0 deep-space skybox 1.0 pack)
   Source: 2048x1024 tone-mapped PNG, recompressed to JPG q88 (4:4:4), 242,104 B.
   Usage: scene.background only (EquirectangularReflectionMapping). Not used as IBL.
+assets/neb_orion.jpg — Orion Nebula (M42), Hubble 2006 mosaic (heic0601a), NASA/ESA/Hubble — public domain (US gov / pre-2009 ESA).
+  Source: upload.wikimedia.org/wikipedia/commons/0/07/Orion_Nebula_-_Hubble_2006_mosaic.jpg (6000x6000, 2.7 MB).
+  Processed: grayscale, cover-cropped 768x768, JPG q80 (4:4:4), 57,653 B.
+  Usage: 3 additive nebula sprites as a far parallax layer (z 260-560), white-on-black tinted per sector. I99.
 All other assets: Blender-made, CC0 (this project).
