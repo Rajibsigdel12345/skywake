@@ -468,5 +468,6 @@ export const CONFIG = Object.freeze({
       flankDz: 6,   // ambush flank pair z stagger
     },
   },
+  pips: { maxCount: 8, rearColor: "#ff7a5a", sideColor: "#8fd0ff" }, // I55: off-screen hazard pips
   ship: { radius: 1.4 }, // collision radius (lateral plane)
 });

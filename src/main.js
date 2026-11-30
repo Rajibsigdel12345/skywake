@@ -19,6 +19,7 @@ import { EnemySystem } from "./core/enemies.js";
 import { WardenRun } from "./core/boss.js"; // I17
 import { runSummary } from "./core/runStats.js"; // I18
 import { windowInfo, sectorOf } from "./core/encounters.js"; // I54: atmo sector index
+import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
 
@@ -764,7 +765,7 @@ bossHpFill.style.cssText = "height:100%;width:100%;background:#ff8c3a;";
 bossHpBar.appendChild(bossHpFill);
 bossBanner.appendChild(bossHpBar);
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
-hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V view  -  R restart  -  ESC pause";
+hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V cockpit/1st-person  -  R restart  -  ESC pause"; // I55
 if (TOUCH_UI) hint.textContent = "D-PAD steer  -  BST boost  -  FIRE fire  -  LOCK lock-on  -  VIEW view  -  II pause"; // I51
 // I39: cockpit crosshair (visible only in cockpit view - the FPV aiming reference)
 const crosshair = el("position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10;pointer-events:none;display:none;");
@@ -788,6 +789,47 @@ reticleEl.id = "aimreticle";
     '<div style="' + AR_T + 'left:12px;top:12px;width:4px;height:4px;border-radius:50%;"></div>';
 }
 const reticleState = { on: false, x: 0, y: 0, state: "free", edge: false };
+
+// I55: off-screen hazard pips - screen-edge arrows for threats outside the frustum
+// (render-only DOM + pure core hazardPips.js; zero draw calls, zero assets).
+const PIP_MAX = CONFIG.pips.maxCount;
+const pipEls = [];
+for (let i = 0; i < PIP_MAX; i++) {
+  const p = el("position:fixed;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;z-index:10;pointer-events:none;display:none;font-size:13px;line-height:22px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.8);");
+  p.textContent = "\u25B6";
+  pipEls.push(p);
+}
+const pipsState = { count: 0, rear: 0 };
+function updateHazardPips(tg) {
+  if (!tg) {
+    for (const p of pipEls) if (p.style.display !== "none") p.style.display = "none";
+    pipsState.count = 0; pipsState.rear = 0;
+    return;
+  }
+  const RW = renderer.domElement.clientWidth;
+  const RH = renderer.domElement.clientHeight;
+  const b = camBasis({ x: rig.x, y: rig.y, z: rig.z }, { x: rig.lookX, y: rig.lookY, z: rig.lookZ }, rig.roll);
+  const threats = [];
+  for (const o of field.items) if (!o.dead) threats.push(o);
+  for (const bl of enemies.bullets) threats.push(bl);
+  const pips = hazardPips({ camPos: { x: rig.x, y: rig.y, z: rig.z }, fwd: b.fwd, rgt: b.rgt, up: b.up, fovY: camera.fov, aspect: RW / RH, threats, maxCount: PIP_MAX });
+  let rear = 0;
+  for (let i = 0; i < PIP_MAX; i++) {
+    const p = pips[i];
+    if (!p) { if (pipEls[i].style.display !== "none") pipEls[i].style.display = "none"; continue; }
+    const px = (p.nx * 0.5 + 0.5) * RW;
+    const py = (-p.ny * 0.5 + 0.5) * RH;
+    const ang = Math.atan2(py - RH / 2, px - RW / 2);
+    pipEls[i].style.left = px + "px";
+    pipEls[i].style.top = py + "px";
+    pipEls[i].style.transform = "translate(-50%,-50%) rotate(" + ang + "rad)";
+    pipEls[i].style.color = p.behind ? CONFIG.pips.rearColor : CONFIG.pips.sideColor;
+    if (pipEls[i].style.display !== "block") pipEls[i].style.display = "block";
+    if (p.behind) rear++;
+  }
+  pipsState.count = pips.length;
+  pipsState.rear = rear;
+}
 const _retV = new THREE.Vector3();
 const _retW = new THREE.Vector3();
 const _retCamDir = new THREE.Vector3();
@@ -958,13 +1000,15 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   get touch() { return { ui: TOUCH_UI, up: touch.up, down: touch.down, left: touch.left, right: touch.right, boost: touch.boost, fire: touch.fire, lock: touch.lock }; }, // I51 debug probe (debug-only): touch state
   get paused() { return paused; }, // I51 debug probe (debug-only): pause state
   get aimReticle() { return { on: reticleState.on, x: reticleState.x, y: reticleState.y, state: reticleState.state, edge: reticleState.edge }; }, // I52 debug probe (debug-only): reticle state
+  get pips() { return pipsState; }, // I55 debug probe (debug-only): off-screen hazard pips state
   touchBtn(name) { const b = touchBtns[name]; if (!b) return null; const rc = b.getBoundingClientRect(); return { x: rc.left + rc.width / 2, y: rc.top + rc.height / 2, w: rc.width, h: rc.height }; }, // I51 debug hook (debug-only): button center for CDP touch dispatch
   get ship() { return { hp: enemies.hp, over: enemies.over, maxHp: enemies.cfg.playerHp }; }, // I46 debug probe (debug-only): ship survival state (root-cause of the smoke freeze)
   god() { enemies.hp = 1e9; return enemies.hp; }, // I46 debug hook (debug-only): make the ship effectively invincible for smoke runs
   spawn(type) { const r = new RNG(4040); if (type === "aegis") return enemies.spawnAegis(field, new RNG(4040), 1); // I48: the escort pick needs the live field, not a fixed slot
     return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); },
   get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()] }; }, // I54 debug probe (debug-only)
-  atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
+  atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
+  view() { toggleView(); return viewMode; }, // I55 debug hook (debug-only): chase <-> cockpit
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
 let mouseFire = false;
@@ -1215,6 +1259,7 @@ function frame() {
     } else chargeRing.visible = false;
   }
   updateAimReticle(tg); // I52: chase aim reticle (DOM, render-only)
+  updateHazardPips(tg); // I55: off-screen hazard pips (DOM, render-only)
   const cz = camera.position.z;
   for (const L of [STAR_FAR, STAR_MID, STAR_NEAR]) {
     let d2 = false;
