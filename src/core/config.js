@@ -168,10 +168,10 @@ export const CONFIG = Object.freeze({
     // the 3 shared boss material tints (hull/crown/core) swapped at spawn.
     variants: [
       { name: "SENTINEL WARDEN",   hp: 60,  radius: 3.0, palette: { hull: 0x51486b, crown: 0x3a3352, core: 0xff8c3a } }, // L1 == base (bit-identity)
-      { name: "GRAVEMINDER",       hp: 72,  radius: 3.2, palette: { hull: 0x3a5a6b, crown: 0x2a4052, core: 0x4ad8ff } }, // L2 (teal, Comet Graveyard)
-      { name: "DUSTWRIGHT",        hp: 85,  radius: 3.4, palette: { hull: 0x6b5540, crown: 0x4a3a2a, core: 0xffb04a } }, // L3 (amber, Abandoned Frontier)
-      { name: "DOMINION WARDEN",   hp: 100, radius: 3.6, palette: { hull: 0x5a3a6b, crown: 0x3a2552, core: 0xc44aff } }, // L4 (violet, Enemy-Controlled)
-      { name: "MOTHERSHIP WARDEN", hp: 120, radius: 3.8, palette: { hull: 0x6b3a3a, crown: 0x4a2525, core: 0xff4a2a } }, // L5 (red, Mothership)
+      { name: "GRAVEMINDER",       hp: 72,  radius: 3.2, palette: { hull: 0x3a5a6b, crown: 0x2a4052, core: 0x4ad8ff }, pat: { stream: { dt: 0.10, twist: 0.10 }, sway: { amp: 2.2, period: 6.0 } } }, // L2 (teal, Comet Graveyard; I62 spiral barrage + sway)
+      { name: "DUSTWRIGHT",        hp: 85,  radius: 3.4, palette: { hull: 0x6b5540, crown: 0x4a3a2a, core: 0xffb04a }, pat: { stream: { dt: 0.09, twist: 0.12 }, sway: { amp: 2.5, period: 5.5 } } }, // L3 (amber, Abandoned Frontier; I62 faster spiral + sway)
+      { name: "DOMINION WARDEN",   hp: 100, radius: 3.6, palette: { hull: 0x5a3a6b, crown: 0x3a2552, core: 0xc44aff }, pat: { stream: { dt: 0.08, twist: 0.14 }, sway: { amp: 2.8, period: 5.0 } } }, // L4 (violet, Enemy-Controlled; I62 tight spiral + sway)
+      { name: "MOTHERSHIP WARDEN", hp: 120, radius: 3.8, palette: { hull: 0x6b3a3a, crown: 0x4a2525, core: 0xff4a2a }, pat: { stream: { dt: 0.08, twist: 0.16 }, sway: { amp: 2.4, period: 4.5 }, ringFrom: 2 } }, // L5 (red, Mothership; I62 wide spiral + sway + ring from phase 2)
     ],
   },
   // I10: test enemies (doc 6: Mine Drone / Stinger adapted for forward flight)

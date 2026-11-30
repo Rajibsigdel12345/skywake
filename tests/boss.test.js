@@ -1,4 +1,4 @@
-﻿// Void Runner Flight - Warden mini-boss tests (I17, Phase 5 step 8, doc 6).
+// Void Runner Flight - Warden mini-boss tests (I17, Phase 5 step 8, doc 6).
 // Every pin measured with .evidence/I17/probe17*.cjs (seed 7, DT 1/60,
 // straight ship vz 14, field.nextSeg = enemies.nextSeg = 999999).
 import test from "node:test";
@@ -404,4 +404,150 @@ test("I57-7 5-boss kill sequence is deterministic (twin runs identical)", () => 
     return rec;
   }
   assert.deepEqual(run(), run());
+});
+
+// ---------- I62: per-level boss PATTERN variation (spiral barrage / sway / early ring) ----------
+
+function variantWarden(k) { return new Warden(0, 0, 100, variantCfg(CONFIG.boss, CONFIG.boss.variants[k])); }
+
+test("I62-1 variantCfg pat merge: v1 stream+sway, v4 ring.from 2, v0 pattern-free, base untouched", () => {
+  const V = CONFIG.boss.variants;
+  const c0 = variantCfg(CONFIG.boss, V[0]);
+  assert.equal(c0.barrage.stream, undefined);
+  assert.equal(c0.sway, undefined);
+  assert.equal(c0.ring.from, 3);
+  const c1 = variantCfg(CONFIG.boss, V[1]);
+  assert.deepEqual(c1.barrage.stream, { dt: 0.10, twist: 0.10 });
+  assert.deepEqual(c1.sway, { amp: 2.2, period: 6.0 });
+  assert.notEqual(c1.barrage, CONFIG.boss.barrage);
+  assert.equal(c1.ring.from, 3);
+  const c4 = variantCfg(CONFIG.boss, V[4]);
+  assert.equal(c4.ring.from, 2);
+  assert.deepEqual(c4.ring, Object.assign({}, CONFIG.boss.ring, { from: 2 }));
+  assert.equal(CONFIG.boss.barrage.stream, undefined); // base never mutated
+  assert.equal(CONFIG.boss.sway, undefined);
+  assert.equal(CONFIG.boss.ring.from, 3);
+});
+
+test("I62-2 base bit-identity: 1300 frames, base cfg vs explicit v0 cfg deep-equal", () => {
+  function run(cfg) {
+    const field = new AsteroidField(); field.reset(SEED); field.nextSeg = 999999;
+    const enemies = new EnemySystem(); enemies.reset(SEED); enemies.nextSeg = 999999;
+    const warden = new WardenRun(SEED, cfg, [{ atZ: 1500, variant: 0 }]);
+    const ship = { x: 0, y: 0, z: 1380, vx: 0, vy: 0, vz: CONFIG.flight.forwardSpeed, radius: CONFIG.ship.radius };
+    let fired = 0;
+    const rec = [];
+    for (let f = 0; f < 1300; f++) {
+      warden.step(DT, ship, field, (x, y, z, vx, vy, vz) => { fired++; return enemies.spawnBossBolt(x, y, z, vx, vy, vz); });
+      const b = warden.warden;
+      rec.push(b ? [b.x.toFixed(9), b.z.toFixed(9), b.hp, b.weakState, b.phase, b.state, b.vx.toFixed(9), fired].join("|") : "none|" + fired);
+      ship.z += ship.vz * DT;
+    }
+    return rec;
+  }
+  const a = run(CONFIG.boss);
+  const b = run(variantCfg(CONFIG.boss, CONFIG.boss.variants[0]));
+  assert.equal(a.length, 1300);
+  for (let i = 0; i < 1300; i++) assert.equal(a[i], b[i]);
+  assert.ok(a[1299].indexOf("|") >= 0 && a[1299] !== "none|0"); // boss actually spawned + active
+});
+
+test("I62-3 spiral stream: v1 first fan (N=3) fires at 559/565/571, one bolt per 6 frames, total 3", () => {
+  const b = variantWarden(1);
+  const ship = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 14, radius: CONFIG.ship.radius };
+  const frames = [];
+  for (let f = 1; f <= 700; f++) {
+    b.step(DT, ship, () => { frames.push(f); });
+    ship.z += 14 * DT;
+  }
+  assert.deepEqual(frames, [559, 565, 571]); // 6-frame spacing = stream.dt 0.10 s @ 60 Hz
+  assert.equal(b.streamN, 0); // stream fully drained
+});
+
+test("I62-4 sway: x(0)=0, x(T/4)=amp, bounded by amp over 2 periods (barrage+sweep disabled)", () => {
+  const c = variantCfg(CONFIG.boss, CONFIG.boss.variants[1]);
+  c.barrage = Object.assign({}, c.barrage, { cd: [9999, 9999, 9999] });
+  c.sweep = Object.assign({}, c.sweep, { every: [9999, 9999, 9999] });
+  const b = new Warden(0, 0, 100, c);
+  b.state = "active"; // skip entry
+  const ship = { x: 0, y: 0, z: 45, vx: 0, vy: 0, vz: 14, radius: CONFIG.ship.radius };
+  const P = c.sway.period;
+  const q = Math.round((P / 4) / DT);
+  let maxAbs = 0, xAtQuarter = null, xAtEnd = null;
+  const F = Math.round((2 * P) / DT);
+  for (let f = 1; f <= F; f++) {
+    b.step(DT, ship, () => {});
+    if (f === q) xAtQuarter = b.x;
+    if (Math.abs(b.x) > maxAbs) maxAbs = Math.abs(b.x);
+    ship.z += 14 * DT;
+    if (f === F) xAtEnd = b.x;
+  }
+  assert.equal(xAtQuarter !== null, true);
+  assert.ok(Math.abs(xAtQuarter - c.sway.amp) < 0.02, "x(T/4) ~= +amp, got " + xAtQuarter);
+  assert.ok(maxAbs <= c.sway.amp + 0.02, "bounded by amp, maxAbs " + maxAbs);
+  assert.ok(Math.abs(xAtEnd) < 0.05, "back near 0 after 2 periods, got " + xAtEnd);
+});
+
+test("I62-5 ringFrom 2: v4 fires the 8-bolt ring in phase 2; base does not (ring isolated)", () => {
+  function ringTest(k) {
+    const c = k === 0 ? Object.assign({}, CONFIG.boss) : variantCfg(CONFIG.boss, CONFIG.boss.variants[4]);
+    c.barrage = Object.assign({}, c.barrage, { cd: [9999, 9999, 9999] }); // isolate the ring
+    c.sweep = Object.assign({}, c.sweep, { every: [9999, 9999, 9999] });
+    const b = new Warden(0, 0, 100, c);
+    b.state = "active";
+    b.hp = 0.4 * b.maxHp; // phase 2 on first step
+    const ship = { x: 0, y: 0, z: 45, vx: 0, vy: 0, vz: 14, radius: CONFIG.ship.radius };
+    let fired = 0;
+    for (let f = 0; f < Math.round((c.ring.every + 2) / DT); f++) {
+      b.step(DT, ship, () => fired++);
+      ship.z += 14 * DT;
+    }
+    return fired;
+  }
+  assert.equal(ringTest(4), 8); // L5: ring unlocked at phase 2
+  assert.equal(ringTest(0), 0); // base: phase gate (from 3) holds
+});
+
+test("I62-6 queue: k=0 no patterns, k>=1 stream+sway, k=4 ringFrom 2", () => {
+  const Q = bossQueue();
+  const warden = new WardenRun(SEED, CONFIG.boss, Q);
+  const field = { items: [] };
+  const ship = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 14, radius: CONFIG.ship.radius };
+  for (let k = 0; k < 5; k++) {
+    ship.z = Q[k].atZ - 155;
+    let f = 0;
+    while (!warden.warden) { warden.step(DT, ship, field, () => {}); ship.z += 14 * DT; if (++f > 500) throw new Error("no spawn " + k); }
+    const b = warden.warden;
+    if (k === 0) {
+      assert.equal(b.cfg.barrage.stream, undefined);
+      assert.equal(b.cfg.sway, undefined);
+    } else {
+      assert.ok(b.cfg.barrage.stream, "v" + k + " stream");
+      assert.ok(b.cfg.sway, "v" + k + " sway");
+    }
+    assert.equal(b.cfg.ring.from, k === 4 ? 2 : 3);
+    b.hp = 0; b.dead = true;
+    warden.step(DT, ship, field, () => {});
+  }
+});
+
+test("I62-7 determinism: twin runs 500 frames v3 cfg identical (bolts + trajectory + streamN)", () => {
+  function run() {
+    const b = variantWarden(3);
+    b.state = "active";
+    const ship = { x: 0, y: 0, z: 45, vx: 0, vy: 0, vz: 14, radius: CONFIG.ship.radius };
+    const rec = [];
+    for (let f = 0; f < 500; f++) {
+      ship.x = 5 * Math.sin(f * 0.02);
+      ship.vx = 5 * 0.02 * Math.cos(f * 0.02);
+      b.step(DT, ship, (x, y, z, vx, vy, vz) => rec.push("b|" + x.toFixed(9) + "," + y.toFixed(9) + "," + z.toFixed(9) + "," + vx.toFixed(9) + "," + vy.toFixed(9) + "," + vz.toFixed(9)));
+      rec.push("p|" + b.x.toFixed(9) + "," + b.z.toFixed(9) + "," + b.streamN + "," + b.tUp.toFixed(9));
+      ship.z += 14 * DT;
+    }
+    return rec;
+  }
+  const a = run(), b = run();
+  assert.equal(a.length, b.length);
+  assert.ok(a.length > 500); // 500 trajectory rows + at least one bolt row
+  for (let i = 0; i < a.length; i++) assert.equal(a[i], b[i]);
 });

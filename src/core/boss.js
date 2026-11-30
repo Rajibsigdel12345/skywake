@@ -1,4 +1,4 @@
-﻿// Void Runner Flight - Warden mini-boss (Phase 5, I17; doc 6 boss design).
+// Void Runner Flight - Warden mini-boss (Phase 5, I17; doc 6 boss design).
 // Pure: no three.js, no DOM. Deterministic given (seed, ship path, dt
 // sequence) - no RNG draws at all: every pattern comes from config + the
 // ship's path, so a twin run is frame-identical by construction.
@@ -36,6 +36,13 @@ export function variantCfg(base, v) {
   if (v.hp !== undefined) c.hp = v.hp;
   if (v.radius !== undefined) c.radius = v.radius;
   if (v.palette !== undefined) c.palette = v.palette;
+  // I62: per-variant pattern lever (pat) - merged on the copy; base untouched.
+  if (v.pat) {
+    c.barrage = Object.assign({}, c.barrage);
+    if (v.pat.stream) c.barrage.stream = v.pat.stream;
+    if (v.pat.sway) c.sway = v.pat.sway;
+    if (v.pat.ringFrom !== undefined) c.ring = Object.assign({}, c.ring, { from: v.pat.ringFrom });
+  }
   return c;
 }
 
@@ -72,6 +79,10 @@ export class Warden {
     this.sweepTo = 0;
     this.sweepAlt = -1;    // first sweep crosses to +x
     this.ringCd = c.ring.every;
+    // I62: pattern state (base cfg: streamN stays 0, tUp unused, vx path dead)
+    this.tUp = 0;
+    this.streamN = 0; this.streamT = 0; this.streamTwist = 0; this.streamDt = 0.1;
+    this.streamAx = 0; this.streamAy = 0; this.streamAz = -1; this.streamSp = 0;
   }
   get weakOpen() { return this.weakState === "open"; }
   /**
@@ -107,6 +118,7 @@ export class Warden {
       if (this.z - ship.z <= c.standoff) this.state = "active";
       return; // entry: no attacks, no weak cycle (a readable arrival)
     }
+    this.tUp += dt; // I62: uptime (sway phase); base cfg: unused
     // ---- active ----
     // weak cycle: closed -> tele (glow ramp) -> open (x2 dmg) -> closed ...
     this.weakT -= dt;
@@ -124,12 +136,35 @@ export class Warden {
     if (this.barrageTele > 0) {
       this.barrageTele -= dt;
       if (this.barrageTele <= 0) {
-        this.burst(ship, c.barrage.burst[pi], c.barrage.spread, c.boltSpeed, fire);
+        if (c.barrage.stream) {
+          // I62 B1: rotating stream - freeze the aim axis, fire the fan over time
+          const a = this.aimAxis(ship);
+          this.streamAx = a.ax; this.streamAy = a.ay; this.streamAz = a.az;
+          this.streamSp = c.boltSpeed;
+          this.streamN = c.barrage.burst[pi]; this.streamT = 0;
+          this.streamTwist = c.barrage.stream.twist; this.streamDt = c.barrage.stream.dt;
+        } else {
+          this.burst(ship, c.barrage.burst[pi], c.barrage.spread, c.boltSpeed, fire);
+        }
         this.barrageCd = c.barrage.cd[pi];
       }
     } else {
       this.barrageCd -= dt;
       if (this.barrageCd <= 0) this.barrageTele = c.barrage.tele;
+    }
+    // I62 B1: fire the rotating stream (one bolt per stream.dt around the frozen axis)
+    if (this.streamN > 0) {
+      this.streamT -= dt;
+      while (this.streamN > 0 && this.streamT <= 0) {
+        const k = c.barrage.burst[pi] - this.streamN;
+        const ang = k * this.streamTwist;
+        const co = Math.cos(ang), si = Math.sin(ang);
+        fire(this.x, this.y, this.z,
+          (this.streamAx * co + this.streamAz * si) * this.streamSp,
+          this.streamAy * this.streamSp,
+          (-this.streamAx * si + this.streamAz * co) * this.streamSp);
+        this.streamN--; this.streamT += this.streamDt;
+      }
     }
     // sweep: cooldown -> telegraph -> linear cross to +-sweep.x, alternating
     if (this.sweepT > 0) {
@@ -153,6 +188,13 @@ export class Warden {
       this.sweepCd -= dt;
       if (this.sweepCd <= 0) this.sweepTele = c.sweep.tele;
     }
+    // I62 B2: lateral standoff sway (vx = derivative of amp*sin(w*tUp))
+    if (c.sway && this.sweepT <= 0) {
+      const w = (2 * Math.PI) / c.sway.period;
+      this.vx = c.sway.amp * w * Math.cos(w * this.tUp);
+    } else {
+      this.vx = 0;
+    }
     // ring: phase 3 only - 8 even bolts across the corridor
     if (this.phase >= c.ring.from) {
       this.ringCd -= dt;
@@ -166,28 +208,33 @@ export class Warden {
       }
     }
   }
-  /** Telegraphed aimed fan: the I14 radial-lead formula generalized to any
-   *  origin, with a small yaw spread around the aim axis (readable). */
-  burst(ship, n, spread, sp, fire) {
+  /** I62: lead-aim axis (the I14 radial-lead formula generalized to any
+   *  origin). burst() and the rotating stream share it. */
+  aimAxis(ship) {
+    const sp = this.cfg.boltSpeed;
     const dx = ship.x - this.x, dy = ship.y - this.y, dz = ship.z - this.z;
     const dist = Math.hypot(dx, dy, dz) || 1;
     const d0x = dx / dist, d0y = dy / dist, d0z = dz / dist;
     const radial = ship.vx * d0x + ship.vy * d0y + ship.vz * d0z;
     const closing = sp - radial;
     const t = dist / (closing > 4 ? closing : sp);
-    // aim at the predicted ship point, then fan around the aim axis (yaw)
     let ax = ship.x + ship.vx * t - this.x;
     let ay = ship.y + ship.vy * t - this.y;
     let az = ship.z + ship.vz * t - this.z;
     const al = Math.hypot(ax, ay, az) || 1;
-    ax /= al; ay /= al; az /= al;
+    return { ax: ax / al, ay: ay / al, az: az / al };
+  }
+  /** Telegraphed aimed fan: the I14 radial-lead formula generalized to any
+   *  origin, with a small yaw spread around the aim axis (readable). */
+  burst(ship, n, spread, sp, fire) {
+    const a = this.aimAxis(ship);
     for (let i = 0; i < n; i++) {
       const ang = (i - (n - 1) / 2) * spread;
       const co = Math.cos(ang), si = Math.sin(ang);
       fire(this.x, this.y, this.z,
-        (ax * co + az * si) * sp,
-        ay * sp,
-        (-ax * si + az * co) * sp);
+        (a.ax * co + a.az * si) * sp,
+        a.ay * sp,
+        (-a.ax * si + a.az * co) * sp);
     }
   }
 }

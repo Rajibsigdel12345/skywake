@@ -1334,6 +1334,7 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   renderFrame() { frame(); return true; }, // I57 smoke: deterministic render tick (labels are set in the render pass)
   bossKill() { const b = warden.warden; if (!b || b.dead) return false; b.hp = 0; b.dead = true; onBossDestroyed({ x: b.x, y: b.y, z: b.z }); return true; }, // I57 debug hook
   get level() { const lv = levelAt(flight.z); return { idx: lv.idx, z: Math.round(flight.z), status: warden.status, killed: warden.killed, down: Number(wardenDownT.toFixed(2)), pendingClear, pendingVictory }; }, // I57 probe
+  get boss() { const b = warden.warden; if (!b) return null; return { status: warden.status, name: b.name, phase: b.phase, hp: b.hp, x: +b.x.toFixed(3), streamN: b.streamN, tele: +b.barrageTele > 0, stream: !!b.cfg.barrage.stream, sway: !!b.cfg.sway, ringFrom: b.cfg.ring.from }; }, // I62 debug probe (debug-only)
   get campaign() { let raw = null; try { raw = localStorage.getItem(CAMPAIGN_KEY); } catch (e) {} return { cleared: campaignCleared, raw }; }, // I58 debug probe (debug-only)
   get toast() { return { t: Number(toastT.toFixed(2)), text: toastText }; }, // I57 probe
   setView(v) { settings.view = v; saveSettings(); applyView(v); syncSettingsUI(); return viewMode; }, // I56 debug hook (debug-only)
