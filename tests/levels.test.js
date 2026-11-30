@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG } from "../src/core/config.js";
-import { levelTable, levelAt, bossQueue } from "../src/core/levels.js";
+import { levelTable, levelAt, bossQueue, bossQueueFrom } from "../src/core/levels.js";
 
 test("levelTable: 5 levels, one per sector", () => {
   const T = levelTable();
@@ -105,4 +105,20 @@ test("bossQueue: 5 entries, atZ = each level end, variant 0..4", () => {
   assert.equal(Q.length, 5);
   assert.deepEqual(Q.map((q) => q.atZ), [1440, 3240, 5040, 6840, 8640]);
   assert.deepEqual(Q.map((q) => q.variant), [0, 1, 2, 3, 4]);
+});
+
+test("I58 bossQueueFrom(0) deep-equals bossQueue() (bit-identity)", () => {
+  assert.deepEqual(bossQueueFrom(0), bossQueue());
+});
+
+test("I58 bossQueueFrom(2) = remaining 3 entries with correct atZ + variant", () => {
+  const q = bossQueueFrom(2);
+  assert.equal(q.length, 3);
+  assert.deepEqual(q, [{ atZ: 5040, variant: 2 }, { atZ: 6840, variant: 3 }, { atZ: 8640, variant: 4 }]);
+});
+
+test("I58 bossQueueFrom past-the-end -> []; negative -> full queue", () => {
+  assert.deepEqual(bossQueueFrom(5), []);
+  assert.deepEqual(bossQueueFrom(99), []);
+  assert.deepEqual(bossQueueFrom(-1), bossQueue());
 });

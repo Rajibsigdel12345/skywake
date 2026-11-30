@@ -19,7 +19,8 @@ import { EnemySystem } from "./core/enemies.js";
 import { WardenRun } from "./core/boss.js"; // I17
 import { runSummary, fmtTime } from "./core/runStats.js"; // I18+I57
 import { windowInfo, sectorOf } from "./core/encounters.js"; // I54: atmo sector index
-import { levelTable, levelAt, bossQueue } from "./core/levels.js"; // I57: campaign level table
+import { levelTable, levelAt, bossQueue, bossQueueFrom } from "./core/levels.js"; // I57: campaign level table + I58 bossQueueFrom
+import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.js"; // I58: checkpoint save
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
 import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
 import { RNG } from "./core/rng.js";
@@ -1019,6 +1020,9 @@ function toggleView() { applyView(viewMode === "chase" ? "cockpit" : "chase"); }
 const SETTINGS_KEY = "voidrunner-flight.settings";
 let settings = parseSettings((() => { try { return localStorage.getItem(SETTINGS_KEY); } catch (e) { return null; } })());
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, settingsToRaw(settings)); } catch (e) {} }
+let campaignCleared = (() => { try { return parseCampaign(localStorage.getItem(CAMPAIGN_KEY)).cleared; } catch (e) { return 0; } })(); // I58: highest cleared level (checkpoint)
+function saveCampaign() { try { localStorage.setItem(CAMPAIGN_KEY, campaignToRaw({ cleared: campaignCleared })); } catch (e) {} } // I58
+function applyCheckpoint(n) { const c = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(n) || 0)); if (c > 0) { flight.z = LEVELS[c].zStart; } warden.queue = bossQueueFrom(c); warden.i = 0; } // I58: resume at the level after the highest cleared (cleared 5 -> replays L5)
 function applyQuality() { renderer.setPixelRatio(Math.min(window.devicePixelRatio, dprCapFor(settings.quality))); }
 applyView(settings.view); // I56: boot - sync the saved view
 applyQuality(); // I56: boot - sync the saved pixel-ratio cap
@@ -1032,7 +1036,7 @@ titleName.style.cssText = "font:700 44px Consolas,monospace;color:#8fd0ff;letter
 titleName.textContent = "SKYWAKE";
 const titleBest = document.createElement("div");
 titleBest.style.cssText = "font:600 14px Consolas,monospace;color:rgba(207,224,255,.75);letter-spacing:.15em;margin-bottom:18px;min-height:16px;";
-const contBtn = makeMenuBtn("CONTINUE", () => menuGo("start-continue"));
+const contBtn = makeMenuBtn("CONTINUE", () => { if (menu.screen === "title" && !menu.runAlive && campaignCleared >= 1) { restart(); applyCheckpoint(campaignCleared); menuGo("start-new"); } else { menuGo("start-continue"); } }); // I58: checkpoint fallback when no in-memory run
 const newBtn = makeMenuBtn("NEW GAME", () => { restart(); menuGo("start-new"); });
 const setBtn = makeMenuBtn("SETTINGS", () => menuGo("settings"));
 const titleHint = document.createElement("div");
@@ -1084,7 +1088,7 @@ function applyMenu() {
   goOv.style.display = s === "gameover" ? "flex" : "none";
   clearOv.style.display = s === "levelclear" ? "flex" : "none"; // I57
   victOv.style.display = s === "victory" ? "flex" : "none"; // I57
-  const contOn = canContinue(menu);
+  const contOn = canContinue(menu) || (menu.screen === "title" && campaignCleared >= 1); // I58: checkpoint continue
   contBtn.style.opacity = contOn ? "1" : ".38";
   contBtn.style.pointerEvents = contOn ? "auto" : "none";
   titleBest.textContent = bestScore > 0 ? "BEST " + bestScore : "";
@@ -1168,6 +1172,7 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   renderFrame() { frame(); return true; }, // I57 smoke: deterministic render tick (labels are set in the render pass)
   bossKill() { const b = warden.warden; if (!b || b.dead) return false; b.hp = 0; b.dead = true; onBossDestroyed({ x: b.x, y: b.y, z: b.z }); return true; }, // I57 debug hook
   get level() { const lv = levelAt(flight.z); return { idx: lv.idx, z: Math.round(flight.z), status: warden.status, killed: warden.killed, down: Number(wardenDownT.toFixed(2)), pendingClear, pendingVictory }; }, // I57 probe
+  get campaign() { let raw = null; try { raw = localStorage.getItem(CAMPAIGN_KEY); } catch (e) {} return { cleared: campaignCleared, raw }; }, // I58 debug probe (debug-only)
   get toast() { return { t: Number(toastT.toFixed(2)), text: toastText }; }, // I57 probe
   setView(v) { settings.view = v; saveSettings(); applyView(v); syncSettingsUI(); return viewMode; }, // I56 debug hook (debug-only)
   setQuality(q) { settings.quality = q; saveSettings(); applyQuality(); syncSettingsUI(); return settings.quality; },
@@ -1206,6 +1211,7 @@ function onBossDestroyed(d) { // I17+I57: kill ring + down beat + queue the inte
   const li = warden.i - 1; // I57: the boss that just died (warden.i already points past it)
   if (li < 0 || li >= LEVELS.length) return;
   bossDown[li] = true;
+  campaignCleared = Math.max(campaignCleared, li + 1); saveCampaign(); // I58: checkpoint = highest level cleared
   if (li < LEVELS.length - 1) {
     const L = LEVELS[li];
     clearTitle.textContent = "LEVEL " + (li + 1) + " CLEAR";

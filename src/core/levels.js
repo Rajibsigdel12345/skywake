@@ -62,3 +62,12 @@ export function levelAt(z, cfg = CONFIG) {
 export function bossQueue(cfg = CONFIG) {
   return levelTable(cfg).map((l, i) => ({ atZ: l.zEnd, variant: i }));
 }
+
+// I58: the boss queue for a CHECKPOINT RESUME - the remaining levels
+// startIdx..last. bossQueueFrom(0) is deep-equal to bossQueue(); startIdx >
+// last -> []; startIdx < 0 -> treated as 0.
+export function bossQueueFrom(startIdx, cfg = CONFIG) {
+  const T = levelTable(cfg);
+  const i = Math.max(0, Math.min(T.length, Math.floor(startIdx) || 0));
+  return T.slice(i).map((l, k) => ({ atZ: l.zEnd, variant: i + k }));
+}
