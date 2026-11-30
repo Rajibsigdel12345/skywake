@@ -1365,3 +1365,26 @@ assist indicator.
 **Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 of the changed dist files on rajibsigdel12345.github.io/skywake/.
 
 **Next: I72** = queued: atmosphere polish (per-sector star drift / planet vista detail / audio bed tie-in), PWA/mobile device QA (per production/device-qa-checklist.md), per-cycle Warden pattern changes, NG+ HUD readout of the next Warden's escalated hp.
+## I72 - Spatial sector identity: per-sector starfield drift + V0 gas-giant vista (397 tests, SMOKE72 26/26)
+
+> **Goal:** give each of the 5 sectors a *measurable* spatial identity, and give sector 0 (Outer Asteroid Belt) a landmark. The I71 tree already had per-sector atmosphere (fog / star / directional / nebula tints, damped ATMO_T 1.2 s) but the starfield itself was identical everywhere - only color changed. I72 adds per-sector z-stream drift to the 3 star layers (a per-sector dust flow; rotation-around-camera was analyzed and REJECTED: it breaks the x/y parallax that makes "asteroid-belt flight" read, and with the origin behind the camera at high flight.z it displaces the sky by hundreds of units) plus a sector-0 landmark: a banded gas giant with two rings + a moon (the V0 vista). Audio tie-in DROPPED - this lineage has no audio system. Frozen spec: .evidence/I72/README.md.
+
+**P1 - config + render core (src/core/config.js + src/main.js) WITH MEASUREMENT:** all 5 `sectors[i].atmo` gain `drift:` = [0, 1.1, -0.9, 0.7, -1.3] u/s (sector 0 = EXACTLY 0 = bit-identical rollback of the whole feature). Star layers gain per-layer `driftK` (FAR 0.5 / MID 1.0 / NEAR 1.5 - the near layer streams fastest, the standard depth cue). The frame() star-z wrap loop extends: `dv = atmo.drift * L.driftK * dt`; `if (dv !== 0) z -= dv` (drift 0 => no write, bit-identical) + a NEW symmetric front-wrap `else if (z > cz + span - behind) z -= span` that fires only under negative drift (front-edge recycling). `atmoStep` damps `atmo.drift` toward the sector target with the same ATMO_T 1.2 s. `__vr.atmo` probe +drift/starPick/starBox/cz; new debug hook `starZ(k,i)` (world z of a physical star index); `starSample` retained. V1-V4 vistas stay bit-identical: the V0 build draws NO `vr` RNG samples (deterministic geometry only), so no downstream RNG state shift.
+
+**P2 - V0 gas-giant vista (src/main.js):** V0 = Icosahedron(60,3) body with a turbulent gas-band canvas texture + ring1 Torus(85,4,5,26) + ring2 Torus(106,8,5,30) + moon Icosahedron(7,1) = 4 children (probe `vista.n`), VISTA_OP 0.85, VISTA_Z 460. V0 mesh count 2 -> 4.
+
+**P3 - unit tests (+2, tests/encounters.test.js):** all 5 sectors finite drift + sector 0 EXACTLY 0 (bit-identity pin); |drift| <= 2 boundedness. 397/397 green (395 I71 base + 2 new).
+
+**P4 - SMOKE72 (headless Chrome CDP, serve 4179, sleep-based protocol, WITH MEASUREMENT):** the v1 run (18 PASS / 12 FAIL) diagnosed two harness bugs - (a) `atmoJump(n)` forces sector n-1 (v1 used atmoJump(1) expecting +1.1, got sector 0 / drift 0), and (b) explicit renderFrame() calls STACK a permanent background copy (frame() reschedules itself) -> after ~1.7k calls the event loop overloads and sim time collapses to ~1/13 of real -> windows under-measured. v2 = plain `await sleep(ms)` windows (the background rAF 16 ms patch drives frame() in real time; the star loop + atmoStep are NOT pause-gated, so a PAUSED ship gives a static camera with live drift - the clean measurement window). v2.1: A1 reworked from starSample (flaky: a background frame landing inside the synchronous ff window moves the chase camera - rig.step runs in simStep, the camera follows in frame - so the discrete "nearest center" pick re-picks, a sawtooth) to tracked-star world-z BIT-IDENTICAL across ff(20) at drift 0. Result 26/26:
+- A (sector 0): star world z BIT-IDENTICAL across ff(20) ([92.2097, 43.3807, 82.0003] both reads) AND across a 2.5 s paused window ([121.6598, 71.4174, 111.7472] both reads) - the I72 path is a true no-op at drift 0.
+- B (sector 1, +1.1): drift damped to 1.1; deltas [-1.3832, -2.7665, -4.1498] all negative; ratios MID/FAR 2.000072 / NEAR/FAR 3.000145 (K-ratios exact - T and any damping cancel); recovered T 2.515 s in a 2.5 s window (cross-layer spread < 1e-3); box still fills [-248.69,449.02] / [-249.74,349.82] / [-59.19,238.03].
+- C (sector 2, -0.9): drift damped to -0.9; deltas [+1.1312, +2.2625, +3.3937] (front-wrap branch live); ratios 2.000088 / 3.000088; T 2.514 s; box fills after front-wrap churn.
+- D (V0): op[0] 0.847 >= 0.83, max(op[1..4]) 0 <= 0.02; vista.n === 4; clean resume to play.
+- F: no NaN in atmo/vista probes, ship alive, console 0-0, exceptions 0.
+Screenshot: .evidence/I72/shot-v0-gasgiant.png - banded gas giant + 2 distinct rings + moon visible against the sector-0 amber atmosphere, ship + crosshair in frame.
+
+**Dist:** 7,824,204 B / 94 files WITH MEASUREMENT (+1,318 B vs the I71 baseline 7,822,886 B). Ceiling 8,000,000 B UNCHANGED (headroom 175,796 B).
+
+**Quality bar:** npm test 397/397 green. npm run build green, vendor pins 4/4 EXACT, dist byte-identical on rebuild.
+
+**Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 of the changed dist files on rajibsigdel12345.github.io/skywake/.

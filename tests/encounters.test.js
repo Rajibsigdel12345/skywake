@@ -385,3 +385,18 @@ test("I63 windowInfo: base cycle 0, NG+ w48 cycle 1", () => {
   assert.equal(wn.cycle, 1);
   assert.equal(wn.sector, 0);
 });
+
+
+test("I72 sectors: every atmo has a finite starfield drift, sector 0 is EXACTLY 0 (baseline)", () => {
+  for (const s of CONFIG.encounters.sectors) {
+    assert.equal(typeof s.atmo.drift, "number");
+    assert.ok(Number.isFinite(s.atmo.drift));
+  }
+  assert.equal(CONFIG.encounters.sectors[0].atmo.drift, 0);
+});
+
+test("I72 sectors: starfield drift is bounded (|drift| <= 2 u/s, runaway streaming guard)", () => {
+  for (const s of CONFIG.encounters.sectors) {
+    assert.ok(Math.abs(s.atmo.drift) <= 2, s.name + " drift out of band");
+  }
+});

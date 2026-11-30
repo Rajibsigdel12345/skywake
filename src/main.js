@@ -81,11 +81,12 @@ function starLayer(n, span, behind, halfX, halfY, size, opacity, base, seed) {
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
   scene.add(pts);
-  return { pos, geo, mat, span, behind, n };
+  return { pos, geo, mat, pts, span, behind, n };
 }
 const STAR_FAR = starLayer(650, 700, 250, 340, 300, 0.45, 0.5, 0x8fa8d8, 777001); // P1: far layer, z -250..450
 const STAR_MID = starLayer(900, 600, 250, 300, 250, 0.7, 0.85, 0xcfe0ff, 1234567); // P1: old 900-pt layout + seed (positions identical to pre-I54)
 const STAR_NEAR = starLayer(280, 300, 60, 60, 60, 1.15, 0.95, 0xffffff, 777002); // P1: near layer, z -60..240
+STAR_FAR.driftK = 0.5; STAR_MID.driftK = 1.0; STAR_NEAR.driftK = 1.5; // I72 P1: per-layer drift multipliers (near streams fastest)
 const DUST_N = 240, DUST_X = 30, DUST_Y = 22, DUST_ZB = 20, DUST_ZA = 60; // P4: 60x44x80 box following the ship
 const dustPos = new Float32Array(DUST_N * 3);
 {
@@ -173,6 +174,7 @@ function tintGeo(geo, c1, c2, pattern) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     if (pattern === "band") tmp.copy(a).lerp(b, 0.5 + 0.5 * Math.sin(((y - miny) / span) * 14 + (x + z) * 0.05));
+    else if (pattern === "gasband") tmp.copy(a).lerp(b, 0.5 + 0.5 * Math.sin(((y - miny) / span) * 26 + Math.sin(x * 0.12) * 2.2 + Math.sin(z * 0.09) * 1.8)); // I72 P2: gas-giant latitude bands w/ turbulent edges
     else if (pattern === "noise") tmp.copy(a).lerp(b, 0.5 + 0.25 * (Math.sin(x * 0.35) + Math.cos(y * 0.4 + z * 0.3)));
     else if (pattern === "slit") { const t = (y - miny) / span; tmp.copy(a).lerp(b, (t > 0.3 && t < 0.38) || (t > 0.6 && t < 0.68) ? 1 : 0.07); }
     else tmp.copy(a);
@@ -193,11 +195,15 @@ const vistas = [];
     scene.add(g);
     vistas.push(g);
   };
-  mkVista(120, 45, (g, m) => { // V0 OUTER ASTEROID BELT - ringed dwarf planet
-    const body = new THREE.Mesh(tintGeo(new THREE.IcosahedronGeometry(60, 2), 0x9aa7c8, 0x4a5578, "band"), m);
-    const ring = new THREE.Mesh(tintGeo(new THREE.TorusGeometry(95, 9, 6, 28), 0xc8d0e8, 0x6a7598, "noise"), m);
-    ring.rotation.x = 1.25; ring.rotation.y = 0.2;
-    g.add(body, ring);
+  mkVista(120, 45, (g, m) => { // V0 OUTER ASTEROID BELT - banded gas giant + 2 rings + moon (I72 P2; no RNG draws - V1-V4 bit-identical)
+    const body = new THREE.Mesh(tintGeo(new THREE.IcosahedronGeometry(60, 3), 0xb8c4e0, 0x4a5578, "gasband"), m);
+    const ring1 = new THREE.Mesh(tintGeo(new THREE.TorusGeometry(85, 4, 5, 26), 0xc8d0e8, 0x6a7598, "noise"), m);
+    ring1.rotation.x = 1.25; ring1.rotation.y = 0.2;
+    const ring2 = new THREE.Mesh(tintGeo(new THREE.TorusGeometry(106, 8, 5, 30), 0xa8b2d0, 0x565f80, "noise"), m);
+    ring2.rotation.x = 1.22; ring2.rotation.y = 0.18;
+    const moon = new THREE.Mesh(tintGeo(new THREE.IcosahedronGeometry(7, 1), 0x8a94b0, 0x525c78, "noise"), m);
+    moon.position.set(-95, 28, 40);
+    g.add(body, ring1, ring2, moon);
   });
   mkVista(-150, 20, (g, m) => { // V1 COMET GRAVEYARD - shattered mega-comet
     for (let i = 0; i < 4; i++) {
@@ -251,6 +257,7 @@ const nebs = [];
 const ATMO_T = 1.2; // P6: ~1.2 s time constant, ~2.5 s to 90%
 const atmo = {
   sector: -1, force: null, fading: 0,
+  drift: 0, // I72 P1: per-sector starfield stream drift (u/s, damped; 0 = no-op)
   fogC: new THREE.Color(0x04060f), fogN: 58, fogF: 300, // I69 P3: deeper fog
   starC: new THREE.Color(0xcfe0ff), dirC: new THREE.Color(0xbfd4ff), dirI: 1.4,
   ambC: new THREE.Color(0x223344), neb1: new THREE.Color(0x2a4a8a), neb2: new THREE.Color(0x8a6a2a),
@@ -262,6 +269,7 @@ function atmoTarget(sec) {
     fogC: new THREE.Color(a.fog[0]), fogN: a.fog[1], fogF: a.fog[2],
     starC: new THREE.Color(a.star), dirC: new THREE.Color(a.dir[0]), dirI: a.dir[1],
     ambC: new THREE.Color(a.amb), neb1: new THREE.Color(a.neb[0]), neb2: new THREE.Color(a.neb[1]),
+    drift: Number.isFinite(a.drift) ? a.drift : 0, // I72 P1: missing/non-number -> 0 (no-op)
   };
 }
 function atmoStep(dt, sec) {
@@ -282,6 +290,7 @@ function atmoStep(dt, sec) {
   const k = 1 - Math.exp(-dt / ATMO_T);
   atmo.fogC.lerp(t.fogC, k); atmo.fogN += (t.fogN - atmo.fogN) * k; atmo.fogF += (t.fogF - atmo.fogF) * k;
   atmo.starC.lerp(t.starC, k); atmo.dirC.lerp(t.dirC, k); atmo.dirI += (t.dirI - atmo.dirI) * k;
+  atmo.drift += (t.drift - atmo.drift) * k; // I72 P1: damped drift (same ATMO_T time constant)
   atmo.ambC.lerp(t.ambC, k); atmo.neb1.lerp(t.neb1, k); atmo.neb2.lerp(t.neb2, k);
   scene.fog.color.copy(atmo.fogC); scene.fog.near = atmo.fogN; scene.fog.far = atmo.fogF;
   dir.color.copy(atmo.dirC); dir.intensity = atmo.dirI;
@@ -1365,13 +1374,14 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   get ship() { return { hp: enemies.hp, over: enemies.over, maxHp: enemies.cfg.playerHp }; }, // I46 debug probe (debug-only): ship survival state (root-cause of the smoke freeze)
   get pos() { return { x: +flight.x.toFixed(2), y: +flight.y.toFixed(2), z: +flight.z.toFixed(1), vx: +flight.vx.toFixed(2), vy: +flight.vy.toFixed(2), bank: +flight.bank.toFixed(3), roll: +rig.roll.toFixed(3) }; }, // I65 debug probe (debug-only): cockpit steering measurement
   get vp() { const c = renderer.domElement.getBoundingClientRect(); const vv = window.visualViewport; return { cw: +c.width.toFixed(1), ch: +c.height.toFixed(1), cl: +c.left.toFixed(1), ct: +c.top.toFixed(1), iw: window.innerWidth, ih: window.innerHeight, vv: vv ? { w: Math.round(vv.width), h: Math.round(vv.height) } : null }; }, // I65 debug probe (debug-only): mobile viewport fill check
+  starZ(k, i) { const L = [STAR_FAR, STAR_MID, STAR_NEAR][k]; return +L.pos[i * 3 + 2].toFixed(4); }, // I72 debug hook (debug-only): world z of a physical star index (drift measurement)
   holdKey(code) { keys.add(code); return Array.from(keys); }, // I65 debug hook (debug-only): direct keys-set write (synthetic KeyboardEvent was flaky in headless)
   releaseKey(code) { keys.delete(code); return Array.from(keys); }, // I65 debug hook (debug-only)
   god() { enemies.hp = 1e9; return enemies.hp; }, // I46 debug hook (debug-only): make the ship effectively invincible for smoke runs
   spawn(type) { const r = new RNG(4040); if (type === "aegis") return enemies.spawnAegis(field, new RNG(4040), 1); // I48: the escort pick needs the live field, not a fixed slot
     return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); },
-  get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()], nebSize: nebCv.width }; }, // I54 debug probe (debug-only) + I59 nebSize
-  get vista() { return { cur: atmo.sector, op: vistas.map(v => Number(v.userData.op.toFixed(3))), size: nebCv.width }; },
+  get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()], drift: +atmo.drift.toFixed(3), starSample: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { const c = (L.span - 2 * L.behind) / 2; let bi = 0, bd = 1e9; for (let i = 0; i < L.n; i++) { const d = Math.abs(L.pos[i * 3 + 2] - camera.position.z - c); if (d < bd) { bd = d; bi = i; } } return +(L.pos[bi * 3 + 2] - camera.position.z).toFixed(2); }), starPick: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { const c = (L.span - 2 * L.behind) / 2; let bi = 0, bd = 1e9; for (let i = 0; i < L.n; i++) { const d = Math.abs(L.pos[i * 3 + 2] - camera.position.z - c); if (d < bd) { bd = d; bi = i; } } return { i: bi, w: +L.pos[bi * 3 + 2].toFixed(4) }; }), starBox: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { let mn = 1e18, mx = -1e18; for (let i = 0; i < L.n; i++) { const r = L.pos[i * 3 + 2] - camera.position.z; if (r < mn) mn = r; if (r > mx) mx = r; } return [+mn.toFixed(2), +mx.toFixed(2)]; }), cz: +camera.position.z.toFixed(3), nebSize: nebCv.width }; }, // I54 + I72 debug probe (debug-only)
+  get vista() { return { cur: atmo.sector, op: vistas.map(v => Number(v.userData.op.toFixed(3))), n: vistas[0].children.length, size: nebCv.width }; }, // I72: n = V0 mesh count
   get dress() { return { n: 16, counts: dressAll.map(d => d.im.count), sector: atmo.sector, glb: { chunk: dressChunk.glb, sliver: dressSliver.glb, rock: dressRock.glb }, zs: dressAll.flatMap(d => d.st.map((it) => Number(it.z.toFixed(1)))), xs: dressAll.flatMap(d => d.st.map((it) => Number(it.x.toFixed(1)))) }; }, // I60 debug probe // I59 P2 debug probe (debug-only)
   atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
   view() { toggleView(); return viewMode; }, // I55 debug hook (debug-only): chase <-> cockpit
@@ -1740,9 +1750,13 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
   const cz = camera.position.z;
   for (const L of [STAR_FAR, STAR_MID, STAR_NEAR]) {
     let d2 = false;
+    const dv = atmo.drift * L.driftK * dt; // I72 P1: per-sector stream drift (dv == 0 at sector 0 = no-op, bit-identical)
     for (let i = 0; i < L.n; i++) {
-      const z = L.pos[i * 3 + 2];
-      if (z < cz - L.behind) { L.pos[i * 3 + 2] = z + L.span; d2 = true; }
+      let z = L.pos[i * 3 + 2];
+      if (dv !== 0) z -= dv;
+      if (z < cz - L.behind) { z += L.span; d2 = true; }
+      else if (z > cz + L.span - L.behind) { z -= L.span; d2 = true; } // I72 P1: symmetric front-wrap (fires only under negative drift)
+      L.pos[i * 3 + 2] = z;
     }
     if (d2) L.geo.attributes.position.needsUpdate = true;
   }
