@@ -260,6 +260,21 @@ const nebs = [];
     nebs.push(sp);
   }
 }
+const NEB_PZB = 260, NEB_PZA = 560; // I99: photo nebulae - farther parallax layer (camera.far = 600)
+const nebsP = [];
+{
+  const nebPTex = new THREE.TextureLoader().load("assets/neb_orion.jpg"); // I99: PD Hubble M42 (NASA/ESA/Hubble), white-on-black for sector tint
+  const nr = new RNG(888);
+  for (let i = 0; i < 3; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: nebPTex, transparent: true, opacity: 0.15 + 0.045 * (i % 3), depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+    sp.scale.setScalar(340 + 140 * nr.next());
+    sp.position.set(nr.range(-320, 320), nr.range(-180, 180), nr.range(NEB_PZB, NEB_PZA));
+    sp.userData = { sec: -1 };
+    scene.add(sp);
+    nebsP.push(sp);
+  }
+}
+
 const ATMO_T = 1.2; // P6: ~1.2 s time constant, ~2.5 s to 90%
 const atmo = {
   sector: -1, force: null, fading: 0,
@@ -290,6 +305,10 @@ function atmoStep(dt, sec) {
       if (i % 2 === 1) { nebs[i].position.x = rr.range(-260, 260); nebs[i].position.y = rr.range(-140, 140); }
       nebs[i].userData.sec = s;
     }
+    for (let i = 0; i < nebsP.length; i++) {
+      if (i % 2 === 1) { nebsP[i].position.x = rr.range(-320, 320); nebsP[i].position.y = rr.range(-180, 180); }
+      nebsP[i].userData.sec = s;
+    }
   }
   atmo.fading = Math.max(0, atmo.fading - dt / 1.5);
   const t = atmo.tgt;
@@ -309,6 +328,11 @@ function atmoStep(dt, sec) {
     const m = nebs[i].material;
     m.color.copy(i % 2 === 0 ? atmo.neb1 : atmo.neb2);
     m.opacity = (0.06 + 0.02 * (i % 3)) * (i % 2 === 1 ? 1 - 0.65 * atmo.fading : 1) * atmo.nebO; // I82
+  }
+  for (let i = 0; i < nebsP.length; i++) {
+    const m = nebsP[i].material;
+    m.color.copy(i % 2 === 0 ? atmo.neb1 : atmo.neb2);
+    m.opacity = (0.15 + 0.045 * (i % 3)) * (i % 2 === 1 ? 1 - 0.65 * atmo.fading : 1) * atmo.nebO; // I99
   }
 }
 
@@ -1435,6 +1459,8 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
 get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.visible; }, get frameVisible() { return cockpitFrame.visible; }, get crosshairDisplay() { return crosshair.style.display; },
   get sky() { const b = scene.background; if (b && b.isTexture) return { tex: true, w: (b.image && b.image.width) || 0, h: (b.image && b.image.height) || 0, map: b.mapping }; if (b && b.isColor) return { color: b.getHexString() }; return "none"; }, // I96 skybox probe (debug-only)
     get skyRot() { return scene.backgroundRotation ? { x: Number(scene.backgroundRotation.x.toFixed(3)), y: Number(scene.backgroundRotation.y.toFixed(3)), z: Number(scene.backgroundRotation.z.toFixed(3)) } : null; }, skyRotSet(x, y, z) { if (scene.backgroundRotation) scene.backgroundRotation.set(x || 0, y || 0, z || 0); return __vr.skyRot; }, // I97 skybox orientation probe/tuner (debug-only)
+  get nebP() { const t = nebsP[0] && nebsP[0].material && nebsP[0].material.map; return { n: nebsP.length, tex: (t && t.image) ? { w: t.image.width, h: t.image.height } : null, cz: +flight.z.toFixed(1), zs: nebsP.map(function(x){ return +x.position.z.toFixed(1); }), op: nebsP.map(function(x){ return +x.material.opacity.toFixed(3); }) }; }, // I99 nebula parallax probe (debug-only)
+  nebOSet(v) { atmo.tgt.nebO = Number(v); atmo.nebO = Number(v); return atmo.nebO; }, // I99 live nebula brightness tuner (debug-only)
   get fieldTypes() { const m = {}; for (const o of field.items) if (o.kind === "enemy" && !o.dead) m[o.type] = (m[o.type] || 0) + 1; return m; }, // I40 smoke probe (debug-only)
   get phantoms() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "phantom" && !o.dead) a.push({ st: o.ph.st, cloaked: o.cloaked, fired: o.ph.fired }); return a; },
   get bulwarkTele() { let t = 0, n = 0; for (const o of field.items) if (o.kind === "enemy" && o.type === "bulwark" && !o.dead) { n++; if (o.bw.tele > t) t = o.bw.tele; } return { n, t: Number(t.toFixed(3)) }; },
@@ -1990,6 +2016,10 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
   for (const sp of nebs) { // I54 P3: slow drift; respawn ahead of the ship (beyond fog far, pop invisible)
     sp.position.z -= 1.5 * dt;
     if (sp.position.z < cz - NEB_ZB) sp.position.z = cz + NEB_ZA;
+  }
+  for (const sp of nebsP) { // I99: slower, farther parallax
+    sp.position.z -= 0.8 * dt;
+    if (sp.position.z < cz - NEB_PZB) sp.position.z = cz + NEB_PZA;
   }
   for (let vi = 0; vi < vistas.length; vi++) { // I59 P2: camera-anchored vistas - crossfade (ATMO_T) + slow idle spin
     const vu = vistas[vi].userData;
