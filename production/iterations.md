@@ -1260,3 +1260,25 @@ assist indicator.
 **Quality bar:** npm test 381/381 green (371 base + 10 aimCone). npm run build green, vendor pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017). dist 7,364,265 B / 94 files (+1,882 B / +1 file vs I65 7,362,227 / 93 = aimCone.js + code + 2 probes; ceiling 7,400,000 B unchanged, headroom 35,735 B). Console 0-0.
 
 **Next: I67** = queued from the user: art/atmosphere research pass (enemy + ship art direction via YouTube/itch refs, Blender where GPU-justified) + PWA/mobile hardening re-check + NG+ depth (cycles 2+ unmeasured). Portrait top-HUD wrap stays a known cosmetic (portrait is hint-only; landscape is the recommended orientation).
+## I67 - Battery v2 remaster (Blender 7,792 t) + COLOR_0 test-parser root-cause fix (381 tests, SMOKE67)
+
+> **Goal:** the user ask "more polycount / realism - enemies should read as real ships". First asset of the enemy remaster batch: the BATTER (wave-20 charging turret) rebuilt in Blender at a rich budget - plus the root-cause fix of the test-side anomaly found along the way.
+
+**Bug 1 - tests/assetDecode.test.js COLOR_0 parser (root cause of the prior session ERR_OUT_OF_RANGE):** the hand-rolled parseGlb warm/cool loop was hardcoded VEC3 FLOAT (stride 12, R@0 B@8 readFloatLE). All 27 legacy assets use FLOAT VEC3 COLOR_0 - the battery accessors are VEC4 UNSIGNED_SHORT (stride 8), so the walk over-read the hull buffer view (13,432 verts @ cb offset 518168 -> B-read at 666,112 == logical.length -> RangeError). It surfaced under the "I4: ship v10" test because that is the FIRST test to call the shared all() cache (which parses all 28 files); I21/I67 cascaded off the half-built cache. FIX: the loop now reads per the accessor real componentType/type (FLOAT -> stride 12/16, R@0 B@8 readFloatLE; UNSIGNED_SHORT -> stride 8, R@0 B@4 readUInt16LE/65535). The FLOAT path is byte-identical - the comet warm=1058/cool=152 pin is untouched. Runtime three.js read the asset fine all along; only the test parser was wrong.
+
+**Bug 2 - asset mesh-name convention:** the battery meshes were Blender defaults (Cylinder / Cylinder.007) while every other asset names mesh == identity node, and the I67 tests key byName on MESH name. FIX = JSON-only GLB surgery (lossless - meshopt binary untouched, tris preserved): Cylinder -> VR_Batter_Hull (mesh 1, 6,748 t), Cylinder.007 -> VR_Batter_Barrel (mesh 0, 1,044 t). Applied to BOTH assets/enemy_batter.glb (367,712 -> 367,724 B, +12) and the evidence copy so re-encoding reproduces it.
+
+**Battery v2 LANDED:** assets/enemy_batter.glb 367,724 B / 7,792 t [VR_Batter_Barrel 1,044 t + VR_Batter_Hull 6,748 t; EXT_meshopt_compressed; COLOR_0 = VEC4 UNSIGNED_SHORT (barrel ACC3 / hull ACC8); 3 color grades barrel / 6 hull]. Runtime contract held: barrel +Z faces the player (setFromUnitVectors(Z_AXIS, (fx,fy,0)), runtime scale 1.7,1.3,1.5); batterMesh.js materials/flatShading/vertexColors unchanged. Encode via .evidence/I67/encode67.cjs (I609 pattern: INDICES mode for index views, byteStride on ALL views, logical main bufferView fields, double-encode determinism + losslessness).
+
+**Aegis: DEFERRED to the I68 rebuild.** The raw .evidence/I67/enemy_aegis_v2.glb (542,308 B) is BAD (body long axis ~Y not X; bounds wrong; shield mid-ship not ahead, 1 color grade) - NOT used. assets/enemy_aegis.glb stays v1 (39,900 B / 2,046 t: body 1,630 + shield 416; I48 pins live). Frozen rebuild spec: .evidence/I67/README.md section "I67 CORRECTION".
+
+**SMOKE67 PASS 30/30 (asset decode, incl. the renamed battery), CONSOLE 0-0 / EXCEPTIONS 0 / NaN 0:** boot ?debug=1 -> 30/30 assets ready -> __vr.spawn("batter") -> batter.n>=1 + batterDebug all-finite (st/age/charged/ring/exit/dead/vz) -> 240 substeps + 6 render frames no throw; batter fired 3-5 bolts. Screenshot .evidence/I67/shot-batter.png.
+
+**CEILING RENEGOTIATED WITH MEASUREMENT: 7,400,000 -> 7,800,000 B.** Pre-landing measured 7,364,329 B / 94 (I66 recorded 7,364,265 - a 64 B line-ending drift, documented per the legacy I680 finding); battery delta +325,560 B (367,724 - 42,164) -> measured 7,689,889 B / 94. Headroom at the new ceiling: 110,111 B (sized for the aegis v2 landing; if the aegis rebuild pushes past 7,800,000 B, re-pin to 8,000,000 B WITH MEASUREMENT). User-sanctioned art-budget raise (richer higher-poly assets; WebGPU arm available).
+
+**Quality bar:** npm test 381/381 green (parser fix only; FLOAT path byte-identical - zero re-pins). npm run build green, vendor pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017). dist 7,689,889 B / 94 files (+325,560 B / 0 files vs I66 pre-landing 7,364,329 / 94). Console 0-0.
+
+**Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha of /src/main.js + /assets/enemy_batter.glb on rajibsigdel12345.github.io/skywake/.
+
+**Next: I68** = aegis v2 Blender rebuild per the frozen spec (.evidence/I67/README.md) -> encode -> aegis test re-pin -> build -> smoke -> log -> commit -> deploy. Then the queued user-facing items (atmosphere polish, PWA/mobile re-check, NG+ depth).
+

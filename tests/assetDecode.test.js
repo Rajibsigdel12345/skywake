@@ -69,8 +69,13 @@ function parseGlb(file) {
     if (p.attributes.COLOR_0 === undefined) continue;
     const ca = json.accessors[p.attributes.COLOR_0];
     const cb = b0 + (json.bufferViews[ca.bufferView].byteOffset || 0) + (ca.byteOffset || 0);
+    const isFloat = ca.componentType === 5126;
+    const stride = isFloat ? 4 * (ca.type === "VEC4" ? 4 : 3) : 8;
+    const bOff = isFloat ? 8 : 4;
     for (let i = 0; i < ca.count; i++) {
-      const r = logical.readFloatLE(cb + i * 12), b = logical.readFloatLE(cb + i * 12 + 8);
+      const o = cb + i * stride;
+      const r = isFloat ? logical.readFloatLE(o) : logical.readUInt16LE(o) / 65535;
+      const b = isFloat ? logical.readFloatLE(o + bOff) : logical.readUInt16LE(o + bOff) / 65535;
       if (r >= b - 1e-4) warm++; else cool++;
     }
   }
@@ -194,7 +199,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_beacon.glb": 200000, // I46 NEW cap (measured 172,276 B),
     "enemy_sweeper.glb": 150000, // I47 NEW cap (measured 116,196 B)
     "enemy_aegis.glb": 60000, // I48 NEW cap (measured 39,900 B)
-    "enemy_batter.glb": 60000 // I49 NEW cap (measured 42,164 B)
+    "enemy_batter.glb": 400000 // I67 v2 (measured 367,712 B; raw 668,268 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -451,12 +456,12 @@ test("I48: aegis GLB - 2 flat identity nodes + per-prim tris EXACT (2,046 total)
   assert.equal(p["VR_Aegis_Shield"].color, true);
 });
 
-test("I49: batter GLB - 2 flat identity nodes + per-prim tris EXACT (2,176 total) + COLOR_0", () => {
+test("I67: batter v2 GLB - 2 flat identity nodes + per-prim tris EXACT (7,792 total) + COLOR_0", () => {
   const d = all()["enemy_batter.glb"];
   const p = byName(d);
-  assert.equal(p["VR_Batter_Hull"].tris, 1796);
-  assert.equal(p["VR_Batter_Barrel"].tris, 380);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2176);
+  assert.equal(p["VR_Batter_Hull"].tris, 6748);
+  assert.equal(p["VR_Batter_Barrel"].tris, 1044);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 7792);
   assert.equal(p["VR_Batter_Hull"].color, true);
   assert.equal(p["VR_Batter_Barrel"].color, true);
 });
