@@ -188,3 +188,55 @@ test("I69: camera pitch is rigid - the camY-lookY gap is exactly height - aimUp 
     assert.ok(Math.abs((r.y - r.lookY) - (c.height - c.aimUp)) < 1e-9, "pitch gap exact at step " + i);
   }
 });
+
+// I70: boost FOV punch - the chase fov damps to fovBoost while boosting and back to
+// fov on release; the punch is projection-only (no position/look change) and the
+// I69 pitch-gap invariant holds under boost.
+test("I70: chase fov at rest is exactly the base fov", () => {
+  const c = CONFIG_CAMERA;
+  const r = new CameraRig();
+  fly(r, ship(), 600);
+  assert.ok(Math.abs(r.fov() - c.fov) < 1e-9, "rest fov " + r.fov() + " -> " + c.fov);
+});
+
+test("I70: chase fov damps to fovBoost while boosting (exact steady state)", () => {
+  const c = CONFIG_CAMERA;
+  const r = new CameraRig();
+  const s = ship();
+  for (let i = 0; i < 600; i++) { s.z += 14 * DT; r.step(DT, s, true); }
+  assert.ok(Math.abs(r.fov() - c.fovBoost) < 1e-9, "boost fov " + r.fov() + " -> " + c.fovBoost);
+});
+
+test("I70: the fov punch moves nothing - position/look identical with vs without boost", () => {
+  const a = new CameraRig(), b = new CameraRig();
+  const sa = ship(), sb = ship();
+  for (let i = 0; i < 300; i++) {
+    sa.z += 14 * DT; sb.z += 14 * DT;
+    a.step(DT, sa);
+    b.step(DT, sb, true);
+  }
+  for (const k of ["x", "y", "z", "lookX", "lookY", "lookZ", "roll"]) assert.equal(a[k], b[k], k + " unchanged by boost");
+  assert.ok(Math.abs(a.fov() - b.fov()) > 10, "but the fov differs (68 -> 80 punch)");
+});
+
+test("I70: the I69 pitch-gap invariant holds under boost (rigid pitch, projection-only punch)", () => {
+  const c = CONFIG_CAMERA;
+  const r = new CameraRig();
+  const s = ship();
+  for (let i = 0; i < 600; i++) {
+    s.y = Math.sin(i / 40) * 9;
+    s.z += 14 * DT;
+    r.step(DT, s, true);
+    assert.ok(Math.abs((r.y - r.lookY) - (c.height - c.aimUp)) < 1e-9, "pitch gap exact under boost at step " + i);
+  }
+});
+
+test("I70: cockpit fov() is the fixed cockpit fov, boost or not", () => {
+  const c = CONFIG_CAMERA;
+  const r = new CameraRig();
+  r.setMode("cockpit");
+  const s = ship();
+  assert.equal(r.fov(), c.cockpit.fov);
+  for (let i = 0; i < 120; i++) { s.z += 14 * DT; r.step(DT, s, true); }
+  assert.equal(r.fov(), c.cockpit.fov);
+});

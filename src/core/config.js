@@ -30,6 +30,7 @@ export const CONFIG = Object.freeze({
     aimUp: 2.2,         // I69: look target sits this far above the resisted altitude plane (ship lower-third = true third-person)
     bankResponse: 0.22, // camera shift per radian of bank (doc 3.3 subtle response)
     fov: 68,
+fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoost = fov makes the punch a no-op
     // I38: cockpit (first-person) view - RIGID ship-attached camera (cameraRig.js);
     // offsets are in the fitted ship frame (nose +z, x-span = SHIP_SPAN 3.6).
     cockpit: {

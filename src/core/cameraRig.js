@@ -40,6 +40,7 @@ export class CameraRig {
       this.x = 0;
       this.y = c.height;
       this.z = -c.followDist;
+this.fovCur = c.fov; // I70: damped chase FOV state (rest = base fov)
       this.lookX = 0;
       this.lookY = c.aimUp; // I69: look target biased above the ship (true third-person framing)
       this.lookZ = c.lookAhead;
@@ -50,7 +51,13 @@ export class CameraRig {
   /** Switch view mode. 'cockpit' snaps the pose to the cockpit rest pose (a
    *  first-person cut must be instant); 'chase' leaves the pose so the
    *  recurrence below pulls the camera back smoothly. */
-  setMode(mode) {
+  /** The FOV the rig wants right now. Chase: the damped base/boost value (I70).
+ *  Cockpit: its own fixed fov - the boost punch deliberately does not apply to
+ *  the first-person frame. */
+fov() {
+  return this.mode === "cockpit" ? this.cfg.camera.cockpit.fov : this.fovCur;
+}
+setMode(mode) {
     if (mode !== "chase" && mode !== "cockpit") throw new Error("CameraRig.setMode: " + mode);
     this.mode = mode;
     if (mode === "cockpit") {
@@ -64,7 +71,7 @@ export class CameraRig {
    * @param {number} dt seconds
    * @param {{x:number,y:number,z:number,bank:number}} ship
    */
-  step(dt, ship) {
+  step(dt, ship, boost = false) {
     const c = this.cfg.camera;
     if (this.mode === "cockpit") {
       const k = c.cockpit;
@@ -89,6 +96,7 @@ export class CameraRig {
     this.lookY += (ship.y * F + c.aimUp - this.lookY) * k;
     this.lookZ += (ship.z + c.lookAhead - this.lookZ) * k;
     this.roll += (0 - this.roll) * k; // unwind any cockpit roll on the way back
+this.fovCur += ((boost ? c.fovBoost : c.fov) - this.fovCur) * k; // I70: damped boost FOV punch (projection only - never moves the camera)
     return this;
   }
 }

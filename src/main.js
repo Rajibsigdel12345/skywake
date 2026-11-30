@@ -1220,7 +1220,7 @@ let curAim = null; // the combined aim fed to combat + the reticle/crosshair (lo
 function applyView(v) { // I56: set a specific view mode (chase|cockpit); toggleView + settings share this
   viewMode = v;
   rig.setMode(viewMode);
-  camera.fov = viewMode === "cockpit" ? CONFIG.camera.cockpit.fov : CONFIG.camera.fov;
+  camera.fov = rig.fov(); // I70: the rig owns the fov per mode (chase = damped boost value; cockpit = fixed)
   camera.updateProjectionMatrix();
   shipMesh.visible = viewMode !== "cockpit"; // the cockpit camera sits inside the hull
   cockpitFrame.visible = viewMode === "cockpit"; // I39: the ship frame around the FPV eye
@@ -1338,7 +1338,7 @@ window.addEventListener("keydown", (e) => {
   keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
-if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, get shipVisible() { return shipMesh.visible; }, get frameVisible() { return cockpitFrame.visible; }, get crosshairDisplay() { return crosshair.style.display; },
+if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, get boosting() { return flight.boosting; }, // I70: boost-state probe (debug-only) get shipVisible() { return shipMesh.visible; }, get frameVisible() { return cockpitFrame.visible; }, get crosshairDisplay() { return crosshair.style.display; },
   get fieldTypes() { const m = {}; for (const o of field.items) if (o.kind === "enemy" && !o.dead) m[o.type] = (m[o.type] || 0) + 1; return m; }, // I40 smoke probe (debug-only)
   get phantoms() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "phantom" && !o.dead) a.push({ st: o.ph.st, cloaked: o.cloaked, fired: o.ph.fired }); return a; },
   get bulwarkTele() { let t = 0, n = 0; for (const o of field.items) if (o.kind === "enemy" && o.type === "bulwark" && !o.dead) { n++; if (o.bw.tele > t) t = o.bw.tele; } return { n, t: Number(t.toFixed(3)) }; },
@@ -1508,7 +1508,8 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   const eEv = enemies.step(dt, combatShip, field);
   if (eEv.hits > 0) flashOp = 1;
   warden.step(dt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17
-  rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank });
+  rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank }, flight.boosting); // I70: boost drives the FOV punch
+if (viewMode === "chase") { camera.fov = rig.fov(); camera.updateProjectionMatrix(); } // I70: chase fov tracks the damped punch (cockpit keeps its fixed fov)
   const lvFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); // I63: NG+ wraps the level table
   const lv = lvFull.idx; // I57: level crossing (continuous flight; the boundary is a marker, not a wall)
   if (lv !== curLevel) {

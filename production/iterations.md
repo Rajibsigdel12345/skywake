@@ -1327,3 +1327,23 @@ assist indicator.
 **Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 on rajibsigdel12345.github.io/skywake/.
 
 **Next: I70** = queued: NG+ depth (cycles 2+, unmeasured), PWA/mobile re-check, boost FOV punch (deferred from I69 P4), atmosphere polish.
+
+## I70 - Boost FOV punch (chase fov 68->80 damped, projection-only, cockpit exempt) (388 tests, SMOKE70 10/10)
+
+> **Goal:** user wants the boost to READ as a speed event (deferred from I69 P4). The punch widens the chase field of view while boosting so a boost feels like a rush, then damps back. Cockpit (FPV) keeps its fixed 58 - the punch is deliberately excluded from first-person. Frozen spec: .evidence/I70/README.md.
+
+**P1 - boost FOV punch (core, unit-tested) WITH MEASUREMENT:** config.camera re-pins `fov: 68` (now the base) and gains `fovBoost: 80` (delta +12; `fovBoost = fov` is the documented no-op rollback). cameraRig.js: `reset()` gains `this.fovCur = c.fov`; `step(dt, ship, boost = false)` (inline signature swap) and the chase branch adds `this.fovCur += ((boost ? c.fovBoost : c.fov) - this.fovCur) * k` - the SAME damping k as the dolly, so it is projection-only and never moves the camera position. NEW `fov()` getter: cockpit returns `c.cockpit.fov` fixed; chase returns `this.fovCur`. Tests (tests/cameraRig.test.js, +5): rest fov == 68 exact; boost steady-state == 80 exact (1e-9 over 600 ticks); the punch moves NOTHING (two rigs, boost on/off, bit-equal x/y/z/look/roll while fov differs by more than 10); the I69 pitch-gap invariant (camY - lookY == 7.3) EXACT under boost at every tick of a 9-sin altitude swing; cockpit fov() == 58 with/without boost. 388/388 green (383 I69 base + 5 new).
+
+**P2 - render wiring (main.js):** the `applyView` line is now `camera.fov = rig.fov()` (the rig owns fov per mode); the sim loop calls `rig.step(dt, ship, flight.boosting)` and a new per-frame block does `if (viewMode === "chase") { camera.fov = rig.fov(); camera.updateProjectionMatrix(); }`. NEW debug-probe getter `get boosting()` (added mid-iteration because the smoke asserts needed the live flag; debug-only).
+
+**Self-caught bugs (2):** (1) the first punch test asserted the fov delta was greater than 20 but the punch is only +12 (68->80), so it was changed to greater than 10. (2) SMOKE70 B2 probed after ff(16) (exactly the 1.6 s boost duration) and caught `boostT == 0` giving `boosting: false`, even though the ship demonstrably boosted (z delta 35 u / 1.6 s = 21.9 u/s, ~14x 1.6, proven in dbg3). Fix: probe MID-boost at ff(8) (0.8 s) plus a new B3 assert (boost expired, fov still 58) after the remaining ff(8).
+
+**SMOKE70 PASS 10/10 (console 0-0, exceptions 0):** A1 rest fov 68.0; A2/A3/A4 mid-boost {fov 79.99, boosting true, dz -22.39 (unchanged band = no dolly)}; A5/A6/A7 settle {fov 68.0, boosting false, dz -21.42}; B1 cockpit fov 58.0; B2 mid-boost cockpit {boosting TRUE, fov 58.0 = punch excluded from FPV}; B3 post-boost cockpit fov 58. Screenshots: shot-chase-boost.png viewed (fov 80 wide frame, ship lower-third, dust belts + ringed planet, HUD BOOST countdown - reads as a speed event, good); shot-chase-rest.png + shot-chase-settled.png viewed (both back to fov 68, correct).
+
+**Dist:** 7,822,497 B / 94 files WITH MEASUREMENT. A first-build measurement of 7,822,586 B was NOT reproducible (a line-ending state-drift artifact); 3 consecutive builds are byte-identical per-file, verified via distlist1/2 Compare-Object (empty diff). Ceiling 8,000,000 B UNCHANGED (headroom 177,503 B).
+
+**Quality bar:** npm test 388/388 green. npm run build green, vendor pins 4/4 EXACT.
+
+**Deploy:** shipped with this commit - main push + gh-pages worktree deploy (worker subagent), self-verified by the main rollout via live sha256 of /src/main.js + /src/core/cameraRig.js on rajibsigdel12345.github.io/skywake/.
+
+**Next: I71** = queued: NG+ depth (cycles 2+, unmeasured - the biggest remaining content item), PWA/mobile re-check (device QA per production/device-qa-checklist.md), atmosphere polish (per-sector star drift / planet vista detail / audio bed tie-in).
