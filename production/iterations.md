@@ -1745,3 +1745,22 @@ Verified WITH MEASUREMENT:
 
 Files: assets/splitter.glb, tests/assetDecode.test.js, production/iterations.md.
 Residual (I88+): fleet remaster store-first, next targets = carrier (Kenney craft_cargoB, wide armored flat freighter, 78,148 B) then sentry (Kenney turret_double, 2-barrel pedestal turret). Per-ship node routing check in main.js setEnemyGLB BEFORE freezing node names (carrier has shield-bubble child vrCarrierBubble + shield state - preserve runtime-dependent node names). Ceiling 8,300,000 B, re-measure dist per landing.
+
+## I88 - Fleet remaster: carrier v3 store-first remaster (Kenney craft_cargoB, CC0) (2026-12-01)
+
+Goal: continue the user standing STORE-FIRST instruction (I87 residual) - before building in Blender, take a fitting CC0 store silhouette and import + slight-modify instead of sculpt from scratch. I88 = remaster of the carrier (the wide armored shield-escort of the fleet, v2 78,148 B) from a CC0 store source. Chosen source: Kenney "Space Kit (remade) 2.0" (opengameart, CC0, human-made, native GLB) - archetype craft_cargoB ("wide armored flat freighter") -> carrier (raised command spine + twin rear engine nacelles + 2 wide side armor sponsons + tall dorsal shield-emitter mast + nose plate = the "wide armored shield-escort convoy" read). Candidate shortlist .evidence/I87/candidates.md (reused store extract).
+
+Changes:
+- assets/carrier.glb: v3 "wide armored shield-escort" - single node VR_Carrier 2,784 t. Store source craft_cargoB (26,308 B raw) imported, auto-oriented (length->+X nose w/ pointier-end detection, thickness->+Z up, lateral->+Y via signed-permutation matrix + 180-degree flip guard), centered, bevel(0.05/seg2) + simple-subdiv(level 1) + greeble (rear engine-nozzle boxes + dorsal spine), shade auto-smooth, grayscale COLOR_0 baked by height. Envelope (glTF): xspan(forward/nose) 1.590 / zspan(lateral/sponson-to-sponson) 1.290 / yspan(up) 2.500. Node name VR_Carrier preserved -> zero code change (carrier routing = all nodes -> carrierMat emissive 0x37d9b5; the vrCarrierBubble shield is a runtime-created child and NOT part of the GLB).
+- I609 encode (encode88.cjs, INDICES mode, byteStride on all views, determinism + lossless checks): raw 109,660 B -> assets/carrier.glb = 65,492 B sha16 528AD11B6FDD62DF (cap 120,000 B; v2 78,148 B backed up .evidence/I88/orig/).
+- tests/assetDecode.test.js re-pin WITH MEASUREMENT, 5 replacements (title I31 v2 -> I88 v3, tris 4,606->2,784, forward xspan 2.57->1.59, zspan 1.76->1.29, byte-cap comment 78,148->65,492 B measured).
+
+Verified WITH MEASUREMENT:
+- npm test 414/414 green.
+- dist 7,897,308 B / 94 files WITH MEASUREMENT (pre 7,909,964; delta exactly the GLB delta 65,492 - 78,148 = -12,656 B; main.js unchanged this iter - carrier had full runtime since I28; under the 8,300,000 ceiling, headroom 402,692 B).
+- probe88 (encoded glb, meshopt-decoded): single node VR_Carrier / tris 2,784 / xspan(forward) 1.590 / zspan(lateral) 1.290 / yspan(up) 2.500 / COLOR_0 true / 1 prim.
+- SMOKE88 PASS 15/15: S1 spawn("carrier") alive (fieldTypes {carrier:1}, ship pos finite no NaN); S2 nodeProbe("VR_Carrier") vis=1/tot=8 (pool 8) + emissive 37d9b5 (carrierMat); S3 cockpit children=13 + ship hidden/frame visible (I83 intact); G4 cursor none + PWA manifest (Skywake/standalone/landscape ../+../ 512+192) + sw.js; C1 desktop 0-0 no-NaN + C-mobile 844x390 0-0. TOTAL console errors=0 exceptions=0.
+- SCREENSHOTS (view_image): shot_top88/shot_front88/shot_side88 (Blender Workbench) - nose at +X, right-side-up, wide armored platform with tall mast + sponsons reads as a shield-escort (distinct from the other ships). smoke88_chase.png - player ship + teal carrier mid-field among the belt + ringed vista rock. smoke88_cockpit.png - I83 cockpit frame intact, carrier ahead.
+
+Files: assets/carrier.glb, tests/assetDecode.test.js, production/iterations.md.
+Residual (I89+): fleet remaster store-first, LAST planned target = sentry (Kenney turret_double, 2-barrel pedestal turret). CRITICAL: sentry HAS sub-node material routing in main.js setEnemyGLB (L824-826): sentry node name containing "Charge" -> sentryChargeMat (charge-glow), "Base" -> sentryBaseMat (dark sage spar), else -> sentryMat (body); sentryMat pool 6. Grep the render loop for sentryChargeMat/sentryBaseMat usage BEFORE freezing sentry node names (either keep "Charge"/"Base" substrings in node names OR simplify to a single node). warden.glb = ORPHAN (no loader entry), do not remaster. Ceiling 8,300,000 B, re-measure dist per landing.
