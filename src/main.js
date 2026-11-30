@@ -1236,6 +1236,7 @@ if (TOUCH_UI) {
   mkBtn("fire", "FIRE", 104, "right:" + PBR + "18px);bottom:" + PB + "18px)", hF.dn, hF.up);
   mkBtn("lock", "LOCK", 56, "right:" + PBR + "18px);bottom:" + PB + (18 + 104 + 12) + "px)", hK.dn, hK.up);
   mkBtn("view", "VIEW", 48, "right:" + PBR + (18 + 56 + 10) + "px);bottom:" + PB + (18 + 104 + 12) + "px)", () => toggleView(), () => {}, true);
+  mkBtn("rear", "REAR", 48, "right:" + PBR + (18 + 56 + 10 + 48 + 10) + "px);bottom:" + PB + (18 + 104 + 12) + "px)", () => setRear(true), () => setRear(false));
   mkBtn("pause", "II", 44, "right:" + PBR + "14px);top:" + PT + "12px)", () => togglePause(), () => {}, true);
 }
 const flashEl = document.getElementById("flash");

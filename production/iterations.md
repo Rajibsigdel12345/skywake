@@ -1563,3 +1563,31 @@ Harness deviations WITH MEASUREMENT (harness-side only):
 
 Files: assets/seeker.glb, assets/flyer.glb, assets/enemy_hunter.glb, tests/assetDecode.test.js, production/iterations.md.
 Residual (I80+): user camera/feel pass still open from the thread (cursor hidden during play, sense-of-height reinforcement without un-bounding the crosshair, cockpit micro-polish), mobile rear-view touch button, ?fx=webgpu arm re-check, PWA install / mobile landscape re-verify, fleet remaster of the remaining weakest ships if the 121,299 B headroom allows.
+## I80 - Mobile REAR hold button + PWA/legacy-param re-verify (2026-12-01)
+
+Goal: user thread (verbatim intent): 'you could make the camera move if i tap on fire button and drag it' (I79 side) + 'make the game playable in mobile landscape with the D-pad' - this iteration closes the mobile camera gap: a dedicated REAR hold button that flips the chase camera to a behind-the-ship rear view while held (PUBG-style hold-to-rear), so mobile players can look back at incoming astern threats without a mouse. P2/P3 of the frozen spec (.evidence/I80/README) re-verify the legacy ?fx=webgpu URL (this build has NO fx arm - single WebGLRenderer, params only autoforce/debug/touch; the gate is 'stale bookmark URL boots safely, param ignored') and PWA install / mobile landscape (manifest + SW re-verified against the live /skywake/ subpath).
+
+Changed:
+- src/main.js L1239 (code-only, +83 B): mkBtn("rear", "REAR", 48, ...) mobile hold button, right cluster bottom row, wired to setRear(true/false). setRear (existing I78) already guards viewMode==="chase" - cockpit press is a no-op; cameraRig.setMode("rear") snaps on next step (dz follows positive behind-ship vs chase negative ahead).
+- No other src change; no asset change; no config change.
+
+Verify WITH MEASUREMENT:
+- npm test 414/414 exit 0.
+- npm run build: dist 7,878,784 B / 94 files (I79 close 7,878,701 B / 94; +83 B = exactly the main.js delta), under the 8,000,000 B ceiling (headroom 121,216 B). No ceiling change.
+- SMOKE80 (headless CDP, ports 4190/9242, .evidence/I80/smoke80.cjs 165 lines) PASS all gates, console 0-0 both arms, 0 uncaught exceptions:
+  - G1 REAR button present at x=677 y=231 50x50, finite + in 844x390 mobile viewport, elementFromPoint -> tbtn (top hit), touch UI active.
+  - G2 synthetic pointerdown on REAR -> __vr.rear true + ff(3) -> camPose dz=+15.44 (rear snap consumed by sim step, positive behind-ship).
+  - G3 pointerup -> rear false + ff(3) -> dz=-18.56 (back to chase).
+  - G4 cockpit view + rear down -> rear stays false, viewMode cockpit (guard holds).
+  - G5 legacy ?fx=webgpu URL: VR boots, param safely ignored, 150 render frames + ff(30) clean, pos finite, 0 uncaught exceptions, 0 console errors (adaptation documented: no fx arm exists in this build - the gate proves a stale old-project bookmark cannot crash the deploy).
+  - G6a/b mobile vp cw=844 ch=390 (fills the landscape viewport); G6c manifest fetched in-page: name=Skywake display=standalone orientation=landscape start_url=../ scope=../ icons=2 (subpath re-pin intact); G6d sw.js served, valid SW source (install/activate parse OK, 1,755 B); G6e SW registered + ACTIVE in headless prod arm {sw:true, reg:true, active:true} (SW is prod-gated; smoke serves dist/).
+  - G6f desktop: cursor=none on play (getComputedStyle(document.body).cursor).
+  - C1 mobile arm console 0-0; C11 desktop arm console 0-0.
+- SCREENSHOTS (view_image): .evidence/I80/smoke80_mobile.png (mobile layout, REAR button visible right cluster) + smoke80_rear.png (rear view framing behind the ship).
+
+Harness notes WITH MEASUREMENT:
+- G6c/G6d run #1-2 failed Node-side fetch (fetch failed) against the local server - the page-context fetch (in-page fetch() via evJson awaitPromise) is the stable route; harness-side only, no game change.
+- The I80 spec P2 as frozen referenced a ?fx=webgpu arm per the legacy E:\Game AGENTS.md; this project is single-arm WebGL. Gate adapted to legacy-URL safety (honest + still valuable). Documented per the frozen-spec deviation rule.
+
+Files: src/main.js, production/iterations.md.
+Residual (I81+): fleet remaster of the next-weakest ships if the 121,216 B headroom allows (budget one GLB <= ~90 KB encoded, ~5-6k tris @ ~19 B/tri, re-measure dist per landing); atmosphere pass (sector palettes, force a lighter sector for lineup shots); sense-of-height / cockpit micro-polish only if user re-reports (I76-I78 shipped steeper cam, yFollow, bounded crosshair, ALT gauge, cloud decks, cockpit streaks; the user's 'limited crosshair' is the existing design - do NOT un-bound it).
