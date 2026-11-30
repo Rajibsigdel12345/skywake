@@ -947,6 +947,8 @@ let swT = 0; let recoil = 0; // I77 P1/P2: render-side cockpit sway clock + reco
 let simFrozen = false; // I77 R4: debug-only sim freeze for deterministic smoke windows (ff() drives simStep directly, unaffected)
 const _swayV = new THREE.Vector3(); const _kickQ = new THREE.Quaternion(); const _kickX = new THREE.Vector3(1, 0, 0); // I77 P1/P2 scratch
 const _camDirV = new THREE.Vector3(); // I77 K2 scratch (camDir probe)
+const _shipScreenV = new THREE.Vector3(); // I78 shipScreen probe scratch
+let aheadN = 0; // I78 P5: live count of live threats ahead (rear AHEAD counter)
 const field = new AsteroidField();
 field.reset(SEED);
 const combat = new Combat();
@@ -984,6 +986,8 @@ const altTrack = el("position:fixed;left:14px;top:50%;transform:translateY(-50%)
 const altTick = el("position:absolute;left:-3px;top:50%;width:11px;height:1px;background:rgba(207,224,255,.55);");
 const altNeedle = el("position:absolute;left:-2px;top:50%;width:9px;height:3px;margin-top:-1.5px;background:#8fd0ff;box-shadow:0 0 6px rgba(143,208,255,.8);");
 altTrack.appendChild(altTick); altTrack.appendChild(altNeedle);
+const altText = document.createElement("span"); altText.style.cssText = "position:absolute;left:10px;top:50%;transform:translateY(-50%);font:700 12px Consolas,monospace;color:#8fd0ff;letter-spacing:.1em;text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;"; altText.id = "vr-alt-text"; // I78 P3: ALT numeric readout
+altTrack.appendChild(altText);
 document.body.appendChild(altTrack);
 const bossBanner = el("position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;text-align:center;"); // I17
 const bossLabel = document.createElement("div");
@@ -1013,6 +1017,9 @@ crosshair.innerHTML =
   '<div style="position:absolute;left:18px;top:-1px;width:9px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>'; // I74 P4: long N/S/W/E ticks
 const vignette = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:radial-gradient(ellipse 72% 66% at 50% 46%, rgba(0,0,0,0) 52%, rgba(2,4,10,0.5) 100%);"); // I77 P4: windshield vignette (cockpit presence; under the crosshair z10)
 vignette.id = "vr-vignette";
+const streakA = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:linear-gradient(115deg, rgba(0,0,0,0) 30%, rgba(190,230,255,0.055) 46%, rgba(240,250,255,0.09) 50%, rgba(190,230,255,0.055) 54%, rgba(0,0,0,0) 70%);"); streakA.id = "vr-streak-a"; // I78 P4: cockpit windshield glare streak A
+const streakB = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:linear-gradient(245deg, rgba(0,0,0,0) 55%, rgba(160,220,255,0.05) 68%, rgba(210,240,255,0.08) 72%, rgba(160,220,255,0.05) 76%, rgba(0,0,0,0) 90%);"); streakB.id = "vr-streak-b"; // I78 P4: cockpit windshield glare streak B
+const aheadEl = el("position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:10;pointer-events:none;display:none;font:700 14px Consolas,monospace;color:#ffd28f;letter-spacing:.2em;text-shadow:0 1px 3px rgba(0,0,0,.8);"); aheadEl.id = "vr-ahead"; // I78 P5: rear AHEAD threat counter
 // I52: chase-view aim reticle - projects the ACTUAL cannon aim line (DOM, render-only).
 // Bullet velocity direction (combat.js): ship.v + cannon.speed*aim (locked) or +Z (free).
 const reticleEl = el("position:fixed;left:0;top:0;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:10;pointer-events:none;display:none;color:#8fd0ff;");
@@ -1265,6 +1272,8 @@ function applyView(v) { // I56: set a specific view mode (chase|cockpit); toggle
   shipMesh.visible = viewMode !== "cockpit"; // the cockpit camera sits inside the hull
   cockpitFrame.visible = viewMode === "cockpit"; // I39: the ship frame around the FPV eye
   crosshair.style.display = viewMode === "cockpit" ? "block" : "none"; // I39: crosshair only in cockpit
+  streakA.style.display = viewMode === "cockpit" ? "block" : "none"; streakB.style.display = viewMode === "cockpit" ? "block" : "none"; // I78 P4: windshield streaks cockpit-only
+  crosshair.style.filter = viewMode === "cockpit" ? "drop-shadow(0 0 6px rgba(143,208,255,.55))" : ""; // I78 P4: gun-sight glow (cockpit only)
 }
 function toggleView() { applyView(viewMode === "chase" ? "cockpit" : "chase"); } // I38: chase <-> cockpit
 let rearOn = false; // I77 P6: rear look-behind (hold C, chase mode only)
@@ -1464,11 +1473,15 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   camDir() { camera.getWorldDirection(_camDirV); return { x: +_camDirV.x.toFixed(3), y: +_camDirV.y.toFixed(3), z: +_camDirV.z.toFixed(3) }; }, // I77 K2 debug probe (debug-only): the RENDERED camera forward (recoil/sway visible; camFwd reads the rig)
   altGauge() { return { shown: altTrack.style.display !== "none", needleTop: altNeedle.style.top }; }, // I76 debug probe (debug-only): altitude gauge state
   deckState() { return [deckUp, deckDn].map((d) => ({ y: +d.position.y.toFixed(1), opacity: d.material.opacity, size: d.geometry.parameters.width, inScene: !!d.parent })); }, // I76 debug probe (debug-only): cloud deck state
+  shipScreen() { _shipScreenV.set(flight.x, flight.y, flight.z).project(camera); return { x: +_shipScreenV.x.toFixed(2), y: +_shipScreenV.y.toFixed(2) }; }, // I78 debug probe (debug-only): ship world pos in NDC (lower-third framing check)
+  streaks() { return { shown: streakA.style.display !== "none", n: 2 }; }, // I78 P4 debug probe (debug-only)
+  ahead() { return { shown: aheadEl.style.display !== "none", n: aheadN, text: aheadEl.textContent }; }, // I78 P5 debug probe (debug-only)
+  crosshairState() { return { shown: crosshair.style.display !== "none", glow: /drop-shadow/.test(crosshair.style.filter) }; }, // I78 K12 debug probe (debug-only)
   fieldApproach() { const a = [], c = []; for (const o of field.items) { if (o.dead) continue; if (o.kind === "asteroid") a.push(-o.vz); else if (o.kind === "comet") c.push(-o.vz); } const st = (v) => v.length ? { n: v.length, min: +Math.min.apply(null, v).toFixed(2), max: +Math.max.apply(null, v).toFixed(2) } : { n: 0, min: null, max: null }; return { asteroids: st(a), comets: st(c) }; }, // I74 debug probe (debug-only): live approach-speed bands
   rockProbe() { const out = { rocks: [] }; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.rocks.length < 3) { const g = o.geometry; const c = g.getAttribute("color"); const n = g.getAttribute("normal"); let col = null; if (c) { let s = 0; const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let i = 0; i < c.count; i++) { const r = c.getX(i), gg = c.getY(i), b = c.getZ(i); s += r + gg + b; if (r < mn[0]) mn[0] = r; if (r > mx[0]) mx[0] = r; if (gg < mn[1]) mn[1] = gg; if (gg > mx[1]) mx[1] = gg; if (b < mn[2]) mn[2] = b; if (b > mx[2]) mx[2] = b; } col = { mean: +(s / (c.count * 3)).toFixed(3), mn: mn.map((v) => +v.toFixed(3)), mx: mx.map((v) => +v.toFixed(3)) }; } else col = "ABSENT"; let norm = null; if (n) { let s = 0, zero = 0; for (let i = 0; i < n.count; i++) { const l = Math.hypot(n.getX(i), n.getY(i), n.getZ(i)); if (l < 1e-6) zero++; s += l; } norm = { meanLen: +(s / n.count).toFixed(3), zero: zero }; } out.rocks.push({ x: o.position.x.toFixed(1), y: o.position.y.toFixed(1), z: o.position.z.toFixed(1), verts: g.attributes.position.count, indexed: g.index !== null, col: col, norm: norm }); } }); out.glb = { L: !!glbRocks.L[0], M: !!glbRocks.M[0], S: !!glbRocks.S[0], comet: !!glbComet, golden: !!glbGolden }; out.mat = { color: rockMat.color.getHexString(), vc: rockMat.vertexColors }; return out; }, // I75 debug probe (debug-only): live rock geometry/material state
   rockProbe2() { const out = {}; const f = scene.fog; out.fog = f ? { type: f.isFog ? "linear" : "exp2", near: f.near, far: f.far, density: f.density, color: f.color.getHexString() } : null; const lights = []; scene.traverse((o) => { if (o.isLight) lights.push({ t: o.type, i: o.intensity, c: o.color.getHexString(), p: [o.position.x, o.position.y, o.position.z].map((v) => +v.toFixed(1)), vis: o.visible }); }); out.lights = lights; out.renderer = { tm: renderer.toneMapping, cs: renderer.outputColorSpace, exp: renderer.toneMappingExposure }; const m = rockMat; out.rockMat = { color: m.color.getHexString(), emissive: m.emissive.getHexString(), side: m.side, flat: m.flatShading, obc: !!m.onBeforeCompile, op: m.opacity, tr: m.transparent, env: m.envMapIntensity }; let best = null; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && !best) best = o; }); if (best) { const g = best.geometry; const pos = g.getAttribute("position"); const nrm = g.getAttribute("normal"); const c = [0, 0, 0]; for (let i = 0; i < pos.count; i++) { c[0] += pos.getX(i); c[1] += pos.getY(i); c[2] += pos.getZ(i); } c[0] /= pos.count; c[1] /= pos.count; c[2] /= pos.count; let ssum = 0, neg = 0; for (let i = 0; i < pos.count; i++) { const vx = pos.getX(i) - c[0], vy = pos.getY(i) - c[1], vz = pos.getZ(i) - c[2]; const l = Math.hypot(vx, vy, vz) || 1; const d = (nrm.getX(i) * vx + nrm.getY(i) * vy + nrm.getZ(i) * vz) / l; ssum += d; if (d < 0) neg++; } out.rock0 = { outward: +(ssum / pos.count).toFixed(3), negFrac: +(neg / pos.count).toFixed(3) }; } return out; }, // I75 debug probe (debug-only): fog/lights/material/normal-orientation
-  addTestRock() { if (window.__vr._testRock) return "already"; const ts = new THREE.Mesh(new THREE.SphereGeometry(2, 20, 14), rockMat); ts.name = "vr_testrock"; ts.position.set(flight.x, flight.y, flight.z + 16); scene.add(ts); window.__vr._testRock = ts; return "added"; }, // I75 debug probe (debug-only): isolated same-material sphere
-  rmTestRock() { const t = window.__vr._testRock; if (!t) return "none"; scene.remove(t); t.geometry.dispose(); window.__vr._testRock = null; return "removed"; }, // I75 debug probe (debug-only)
+  addTestRock() { if (window.__vr._testRock) return "already"; const ts = new THREE.Mesh(new THREE.SphereGeometry(2, 20, 14), rockMat); ts.name = "vr_testrock"; ts.position.set(flight.x, flight.y, flight.z + 16); scene.add(ts); window.__vr._testRock = ts; field.items.push({ id: 999999, kind: "asteroid", size: "M", x: flight.x + 6, y: flight.y, z: flight.z + 30, vx: 0, vy: 0, vz: 0, radius: 1.6, rot: 0, spin: 0, variant: 0, hp: 2, dead: false, frag: false, golden: false, rng: new RNG(1) }); return "added"; }, // I75 debug probe (debug-only): isolated same-material sphere
+  rmTestRock() { const t = window.__vr._testRock; if (!t) return "none"; scene.remove(t); t.geometry.dispose(); const ii = field.items.findIndex((o) => o.id === 999999); if (ii !== -1) field.items.splice(ii, 1); window.__vr._testRock = null; return "removed"; }, // I75 debug probe (debug-only)
   setLights(px, py, pz, ai) { dir.position.set(px, py, pz); amb.intensity = ai; return "set " + dir.position.toArray().join(",") + " amb " + amb.intensity; }, // I75 debug probe (debug-only): live light experiment
   rockScreen() { const out = []; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.length < 10) { const v = o.position.clone().project(camera); if (v.z < 1) out.push({ x: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), y: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight), d: +o.position.distanceTo(camera.position).toFixed(1) }); } }); return out; }, // I75 debug probe (debug-only): rock screen positions + camera distance
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
@@ -1901,6 +1914,14 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
   }
   hudTL1.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
   altNeedle.style.top = (50 - (flight.y / ALT_HALF) * 49).toFixed(1) + "%"; // I76 P3: altitude needle (center = y 0; top = +max; bottom = -max)
+  { const altS = "ALT " + (flight.y >= 0 ? "+" : "-") + String(Math.abs(Math.round(flight.y))).padStart(2, "0"); if (altText.textContent !== altS) altText.textContent = altS; } // I78 P3: ALT numeric readout (string write on change only)
+  { const aheadShow = rearOn && menu.screen === "play" && !paused; let an = 0; // I78 P5: rear AHEAD threat counter (live field threats z > ship+6, + warden)
+    if (aheadShow) { const az = flight.z + 6;
+      for (const o of field.items) { if (!o.dead && (o.kind === "asteroid" || o.kind === "comet" || o.kind === "enemy") && o.z > az) an++; }
+      const bw = warden.warden; if (bw && !bw.dead && (warden.status === "ahead" || warden.status === "active") && bw.z > az) an++; }
+    aheadN = an;
+    if (aheadShow && an > 0) { if (aheadEl.style.display !== "block") aheadEl.style.display = "block"; const at = "\u25B2 " + an + " AHEAD"; if (aheadEl.textContent !== at) aheadEl.textContent = at; }
+    else if (aheadEl.style.display !== "none") aheadEl.style.display = "none"; }
   { // I17+I57: Warden banner (ahead -> phase + hp bar -> DESTROYED beat -> hidden); hidden on ALL non-play screens (was title-only, I56)
     if (menu.screen !== "play") bossBanner.style.display = "none";
     else {

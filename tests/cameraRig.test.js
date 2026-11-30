@@ -11,8 +11,8 @@ const fly = (r, s, n) => { for (let i = 0; i < n; i++) { s.z += 14 * DT; r.step(
 
 test("reset places the rig behind + above the ship, looking ahead", () => {
   const r = new CameraRig();
-  assert.equal(r.x, 0); assert.equal(r.y, 7.0); assert.equal(r.z, -17); // I74 re-pin WITH MEASUREMENT (9.5/-20 -> 7.0/-17)
-  assert.equal(r.lookX, 0); assert.equal(r.lookY, 2.8); // I69+I74: rest-pose look target = aimUp (re-pin WITH MEASUREMENT: 2.2 -> 2.8)
+  assert.equal(r.x, 0); assert.equal(r.y, 10.5); assert.equal(r.z, -17); // I78 re-pin WITH MEASUREMENT (height 7.0 -> 10.5 steeper overhead; z -17 unchanged)
+  assert.equal(r.lookX, 0); assert.equal(r.lookY, 2.4); // I78 re-pin WITH MEASUREMENT (aimUp 2.8 -> 2.4)
   assert.equal(r.lookZ, 14);
 });
 
@@ -26,7 +26,7 @@ test("steady-state offsets converge and are invariant at constant speed", () => 
   for (const k of ["x", "y", "z", "lz"]) assert.ok(Math.abs(off1[k] - off2[k]) < 1e-4, k + " invariant");
   // sanity bounds (the first-order lag at 14 u/s with lambda 7 is v/lambda = 2)
   assert.ok(off1.x > -0.01 && off1.x < 0.01);
-  assert.ok(Math.abs(off1.y - 7.0) < 0.01); // I74 re-pin WITH MEASUREMENT
+  assert.ok(Math.abs(off1.y - 10.5) < 0.01); // I78 re-pin WITH MEASUREMENT
   assert.ok(off1.z < 0 && off1.z > -26, "camera stays behind the ship, lag bounded");
   assert.ok(off1.lz > 4 && off1.lz < 14.01, "look target stays ahead of the ship");
 });
@@ -64,7 +64,7 @@ test("determinism + reset", () => {
   }
   for (const k of ["x", "y", "z", "lookX", "lookY", "lookZ"]) assert.equal(a[k], b[k]);
   a.reset();
-  assert.equal(a.y, 7.0); assert.equal(a.z, -17); assert.equal(a.lookZ, 14); // I74 re-pin WITH MEASUREMENT
+  assert.equal(a.y, 10.5); assert.equal(a.z, -17); assert.equal(a.lookZ, 14); // I78 re-pin WITH MEASUREMENT
 });
 
 // I38: cockpit (first-person) view mode + view-invariance proof.
@@ -107,7 +107,7 @@ test("I38: toggling back to chase re-converges to the chase steady state", () =>
   for (let i = 0; i < 120; i++) { s1.z += 14 * DT; r.step(DT, s1); }
   r.setMode("chase");
   for (let i = 0; i < 600; i++) { s1.z += 14 * DT; r.step(DT, s1); } // 10 s >> 1/lambda
-  assert.ok(Math.abs(r.y - (s1.y + 7.0)) < 1e-3, "height re-converged"); // I74 re-pin WITH MEASUREMENT
+  assert.ok(Math.abs(r.y - (s1.y + 10.5)) < 1e-3, "height re-converged"); // I78 re-pin WITH MEASUREMENT
   assert.ok(r.z < s1.z - 17 + 6 && r.z > s1.z - 17 - 6, "pulled back behind the ship (I74 re-pin WITH MEASUREMENT: followDist 20 -> 17)");
   assert.ok(r.lookZ > s1.z, "looking ahead again");
   assert.ok(Math.abs(r.roll) < 1e-6, "roll unwound");
@@ -149,7 +149,7 @@ test("I38: reset preserves the mode; unknown mode throws", () => {
   assert.equal(r.lookZ, k.lookAhead);
   r.setMode("chase");
   r.reset();
-  assert.equal(r.y, 7.0);
+  assert.equal(r.y, 10.5); // I78 re-pin WITH MEASUREMENT
   assert.equal(r.z, -17); // I74 re-pin WITH MEASUREMENT
   assert.equal(r.lookZ, 14);
   assert.throws(() => r.setMode("orbit"));
@@ -160,8 +160,8 @@ test("I38: reset preserves the mode; unknown mode throws", () => {
 test("I69: chase framing resists altitude - exact steady states at y=+9 / 0 / -9", () => {
   // I76 re-pin WITH MEASUREMENT: the camera POSITION still resists altitude
   // (camY = y*yFollow + height), but the LOOK TARGET now follows fully
-  // (lookY = y*yLookFollow + aimUp = y + aimUp). measure76.mjs: camY 11.95/7.0/2.05,
-  // lookY 11.8/2.8/-6.2.
+  // (lookY = y*yLookFollow + aimUp = y + aimUp). I78 recompute: camY 14.55/10.5/6.45,
+  // lookY 11.4/2.4/-6.6.
   const c = CONFIG_CAMERA;
   const F = c.yFollow;
   const cases = [
@@ -182,7 +182,7 @@ test("I69: camera pitch encodes altitude - the camY-lookY gap at steady state is
   // I76: yLookFollow=1.0 breaks the old F_pos==F_look coincidence, so the vertical
   // gap is no longer constant - it GROWS as the ship drops (world parallaxes =
   // sense of height). At steady altitude y the gap = (height-aimUp)+(yFollow-yLookFollow)*y.
-  // measure76.mjs: y=+9 -> 0.15, y=0 -> 4.2, y=-9 -> 8.25.
+  // I78 recompute: y=+9 -> 3.15, y=0 -> 8.1, y=-9 -> 13.05.
   const c = CONFIG_CAMERA;
   const gapAt = (y) => (c.height - c.aimUp) + (c.yFollow - c.yLookFollow) * y;
   for (const y of [9, 0, -9]) {
@@ -267,7 +267,7 @@ test("I76 chase roll damps toward fraction of ship bank", () => {
 });
 test("I76 rest pose unchanged by yLookFollow/chaseBank", () => {
   const r = new CameraRig();
-  assert.equal(r.lookY, 2.8); assert.equal(r.roll, 0); assert.equal(r.y, 7.0);
+  assert.equal(r.lookY, 2.4); assert.equal(r.roll, 0); assert.equal(r.y, 10.5); // I78 re-pin WITH MEASUREMENT
 });
 test("I76 cockpit mode unaffected (rigid, full bank roll)", () => {
   const r = new CameraRig(); r.setMode("cockpit");

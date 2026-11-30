@@ -1510,3 +1510,33 @@ Harness deviations WITH MEASUREMENT (both harness-side, no game-code impact):
 Files: src/core/cameraRig.js, src/core/config.js, src/main.js, tests/cameraRig.test.js (+163/-7). production/iterations.md.
 Residual (I78+): touch rear-view button (mobile), rear-view forward-aim edge indicator (what the nose points at while looking back), cockpit glass streak / HUD glow, airship + enemy fleet detail/presence pass (user: 'the new enemies type don't look like good assets - model other spaceships'; Blender 5.2.3 headless + MCP available), ?fx=webgpu arm re-check, enemy readability re-screenshot.
 Next: I78 - third-person camera pass + cursor/aim (user: 'still don't have the sense of height ... truly third person ... make the mouse cursor gone ... crosshair can work as mouse ... limit the crosshair movement ... give meaning to moving the ship up and down') + cockpit improvements.
+
+## I78 - Steeper Third-Person Angle + ALT Readout + Cockpit Streaks/Glow + Rear Ahead-Count (2026-11-30)
+
+Goal: user thread (verbatim intent): 'still donot have the sense of height ... it is still not truly third person view spaceship shooter ... work on the camera angle' + 'make the mouse cursor gone from the screen when we play ... it disturbs the field of vision' (I76 canvas cursor) + 'the crosshair ... is a pointer of the gun or aim and we need to limit the crosshair movement and give meaning to moving the spaceship itself up and down'. Frozen spec: .evidence/I78/README.md: steeper overhead 3rd-person camera (sense of height) + ALT readout on the altitude gauge + cockpit windshield streaks + gun-sight glow + rear 'ahead N' threat counter (what the nose points at while looking back - the I77 residual).
+
+Changed:
+- src/core/config.js: camera.height 7.0 -> 10.5 (steeper overhead rest), camera.yFollow 0.55 -> 0.45 (slower altitude settle - the climb now reads as climbing), camera.aimUp 2.8 -> 2.4 (aim apex lowered: crosshair stays a bounded gun pointer while the ship's own up/down movement does the vertical work), cloudDeck size 260 -> 400 + opacity 0.09 -> 0.16 (the y +/-14 decks are now wide + present enough to read as the world's top/bottom at the new camera height).
+- src/main.js: (A) ALT readout span on the altitude gauge track (Consolas 12px, string-write-on-change: 'ALT +08' / 'ALT -08' / 'ALT +00') + (B) cockpit windshield streaks (2 fixed inset-0 diagonal CSS gradients, cockpit + live run only, under the crosshair) + (C) gun-sight glow (crosshair drop-shadow filter, cockpit only) + (D) rear 'ahead N' threat counter (bottom-center, shown only in rear + live run: live field items kind in {asteroid, comet, enemy} with z > flight.z + 6, +1 per alive active warden ahead; text 'ahead N AHEAD') + (E) __vr probes shipScreen / streaks / ahead / crosshairState + (F) addTestRock/rmTestRock also push/splice a synthetic lateral far field item id 999999 so the ahead counter is CDP-testable (lateral offset + z+30 -> no collision).
+- tests/cameraRig.test.js: re-pinned WITH MEASUREMENT for the 4 config moves (7 assertions + 3 measurement comments; steady camY 14.55/10.5/6.45, lookY 11.4/2.4/-6.6, gap 3.15/8.1/13.05). 414 tests, 414 -> 414 (re-pin only, no new tests).
+
+Verify WITH MEASUREMENT:
+- npm test 414/414 exit 0.
+- npm run build: dist 7,835,793 B / 94 files (I77 close 7,833,409 B / 94; +2,384 B code-only, 0 files added/removed), under the 8,000,000 B ceiling. Vendor dist-min pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017).
+- SMOKE78 (headless CDP, ports 4188/9240, .evidence/I78/smoke78.cjs) PASS 33/33 gates + 5 screenshots, console 0-0, exceptions 0:
+  C1 REST: dy 10.5 / dz -18.97 / lookY 2.4 + C1b shipScreen.y -0.38 (lower-third). C10 SHIP LUMA 223.3 in [90,240] (box re-anchored to shipScreen 640,497).
+  C2 CEILING: pos.y 7.68, dy 6.26, lookY 2.37 invariant + C2b shipScreen.y -0.30. C3 HORIZON TILT 0.1315 (predicted 0.12555, band [0.10,0.15]). FLOOR: pos.y -7.76, dy 14.86, ALT -08.
+  C4 GAUGE + ALT TEXT: needle delta 62.9 px [55,70] + 'ALT +08' @ ceiling. C5 DECKS: 2 sheets y +/-14 opacity 0.16 size 400 inScene. C6a CURSOR: body cursor none.
+  C7 AIM BOUND: deflection 0.6297 <= apex 0.6758 + reticle central 60% - the aim stays a bounded gun pointer. C7b reset to center.
+  R1 REAR IN: dz +15.46, lookY -2.4, ship visible. R2 REAR OUT: dz -18.43 (back-cut snap). R4 REAR Z-INVARIANCE: steady rear rest delta 0 at z 905.8 -> 2053.8. R5 REAR + FLY: lookY -2.4 invariant while climbing. R3 COCKPIT GUARD: rear ignored in cockpit.
+  N1a AHEAD SHOWN: addTestRock -> 'ahead 13 AHEAD'; N1b: rmTestRock -> 12 (n1-1); N1c: hidden off-rear.
+  K12a STRUTS 11 / K12b STREAKS shown n 2 / K12c SIGHT GLOW / K12d streaks hidden in chase. K1 SWAY 0.0073u/0.0159u. K3a/K3b vignette cockpit/chase. K2a RECOIL 0.02001 rad + at30 0 (two-phase). K2b chase no-op 0. C11 CLEAN: finite, console 0-0, exceptions 0.
+  SCREENSHOTS (view_image x5): mid (ship lower-third, steeper angle, ALT +00) / ceiling (upper deck band crossing frame, ALT +08) / floor (lower deck at frame bottom, ALT -08) / rear (nose facing camera, 'ahead 6 AHEAD', ALT -06) / cockpit (struts + streaks + glowing sight + warden + shield rocks, ALT +06).
+
+Harness deviations WITH MEASUREMENT (harness-side only, no game-code impact):
+- C1 REST dz band re-pinned [-18.9,-17.9] -> [-19.3,-18.6]: run1 measured dz -18.97 vs the steady4.cjs recurrence-limit prediction -18.38. The steady dz is dt-discretization dependent (same class as I77's R4 note: 17u followDist at yFollow 0.45 converges differently under the 16ms rAF shim than under the analytic recurrence). Band set to measured +/- 0.33; run2 -18.97 PASS. No other band moved.
+- C10 SHIP LUMA box re-anchored to shipScreen(): the steeper camera moved the ship from screen-y ~480 to ~497-510, so the I76/I77 fixed box [462,498] would miss it. The box now centers on the live shipScreen probe. Deliberate deviation from I76/I77; C10 semantics unchanged (ship pixels readable, not blown out).
+- crosshairState() probe added (cockpit glow is a style filter - nothing to read without a probe). addTestRock/rmTestRock synthetic field item (id 999999, lateral + far, no collision, no score impact) so N1 is deterministic.
+
+Files: src/core/config.js, src/main.js, tests/cameraRig.test.js, production/iterations.md.
+Residual (I79+): airship + enemy fleet detail/presence pass (user: 'the new enemies type donot look like good assets - model other spaceships'; Blender 5.2.3 headless + MCP available, research allowed), mobile rear-view touch button, ?fx=webgpu arm re-check, PWA install / mobile landscape re-verify.
