@@ -276,3 +276,78 @@ test("I76 cockpit mode unaffected (rigid, full bank roll)", () => {
   assert.equal(r.y, 3 + CONFIG_CAMERA.cockpit.height);
   assert.equal(r.roll, 0.3);
 });
+
+// I77: rear look-behind mode (mirrored chase)
+test("I77 rear rest pose is the mirrored chase pose", () => {
+  const r = new CameraRig(); r.setMode("rear"); r.reset();
+  assert.equal(r.x, 0); assert.equal(r.y, CONFIG_CAMERA.height); assert.equal(r.z, CONFIG_CAMERA.followDist);
+  assert.equal(r.lookX, 0); assert.equal(r.lookY, -CONFIG_CAMERA.aimUp); assert.equal(r.lookZ, -CONFIG_CAMERA.lookAhead);
+  assert.equal(r.roll, 0); assert.equal(r.fovCur, CONFIG_CAMERA.fov);
+});
+test("I77 rear entry snaps ship-relative (no origin teleport at high z)", () => {
+  const r = new CameraRig();
+  const s = { x: 1, y: 0, z: 50, bank: 0 };
+  r.setMode("rear"); r.step(DT, s);
+  assert.ok(Math.abs(r.x - 1) < 1e-9);
+  assert.ok(Math.abs(r.y - CONFIG_CAMERA.height) < 1e-9);
+  assert.ok(Math.abs(r.z - (50 + CONFIG_CAMERA.followDist)) < 1e-9);
+  assert.ok(Math.abs(r.lookY - (0 - CONFIG_CAMERA.aimUp)) < 1e-9);
+  assert.ok(Math.abs(r.lookZ - (50 - CONFIG_CAMERA.lookAhead)) < 1e-9);
+  assert.equal(r.roll, 0);
+});
+test("I77 rear->chase back-cut snaps ship-relative (no z pass-through)", () => {
+  const r = new CameraRig();
+  const s = { x: 1, y: 0, z: 50, bank: 0 };
+  r.setMode("rear"); r.step(DT, s); // snap to rear
+  r.setMode("chase"); r.step(DT, s);
+  assert.ok(Math.abs(r.z - (50 - CONFIG_CAMERA.followDist)) < 1e-9);
+  assert.ok(Math.abs(r.lookY - (0 * CONFIG_CAMERA.yLookFollow + CONFIG_CAMERA.aimUp)) < 1e-9);
+  assert.ok(Math.abs(r.lookZ - (50 + CONFIG_CAMERA.lookAhead)) < 1e-9);
+  assert.equal(r.roll, 0);
+});
+test("I77 cockpit->chase stays smooth (no snap regression)", () => {
+  const r = new CameraRig(); r.setMode("cockpit");
+  const s = { x: 0, y: 0, z: 100, bank: 0 };
+  r.step(DT, s); // rigid at cockpit
+  r.setMode("chase"); r.step(DT, s);
+  assert.ok(r.z > -8, "first chase step is a smooth pull, not a snap to -" + CONFIG_CAMERA.followDist);
+  for (let i = 0; i < 600; i++) { r.step(DT, s); }
+  assert.ok(Math.abs(r.z - (s.z - CONFIG_CAMERA.followDist)) < 0.01);
+});
+test("I77 rear altitude mirror steady state (framing invariant)", () => {
+  for (const y0 of [9, 0, -9]) {
+    const r = new CameraRig(); r.setMode("rear");
+    const s = { x: 0, y: y0, z: 0, bank: 0 };
+    r.step(DT, s); // snap
+    for (let i = 0; i < 600; i++) { r.step(DT, s); }
+    assert.equal((r.y - s.y).toFixed(6), (CONFIG_CAMERA.height - s.y * (1 - CONFIG_CAMERA.yFollow)).toFixed(6), "camY at y=" + y0);
+    assert.equal((r.lookY - s.y).toFixed(6), (-CONFIG_CAMERA.aimUp).toFixed(6), "lookY bias at y=" + y0);
+  }
+});
+test("I77 rear z-invariance (same view wherever the ship is)", () => {
+  const mk = (z0) => {
+    const r = new CameraRig(); r.setMode("rear");
+    const s = { x: 0, y: 3, z: z0, bank: 0.2 };
+    r.step(DT, s); // snap
+    for (let i = 0; i < 1200; i++) { s.z += 14 * DT; r.step(DT, s); }
+    return { dx: r.x - s.x, dy: r.y - s.y, dz: r.z - s.z, dlookY: r.lookY - s.y, roll: r.roll };
+  };
+  const a = mk(0), b = mk(12345.7);
+  for (const k of ["dx", "dy", "dz", "dlookY", "roll"]) assert.ok(Math.abs(a[k] - b[k]) < 1e-9, k);
+});
+test("I77 rear roll converges to chase bank fraction", () => {
+  const r = new CameraRig(); r.setMode("rear");
+  const s = { x: 0, y: 0, z: 0, bank: 0.5 };
+  r.step(DT, s);
+  for (let i = 0; i < 600; i++) { s.z += 14 * DT; r.step(DT, s); }
+  assert.equal(r.roll.toFixed(6), (0.5 * CONFIG_CAMERA.chaseBank).toFixed(6));
+});
+test("I77 rear fov continuity (entry snap does not touch fovCur)", () => {
+  const r = new CameraRig();
+  const s = ship(0);
+  fly(r, s, 600); // converged at base fov
+  r.setMode("rear"); r.step(DT, s);
+  assert.equal(r.fov().toFixed(6), CONFIG_CAMERA.fov.toFixed(6)); // snap left fovCur alone
+  for (let i = 0; i < 60; i++) { r.step(DT, s, true); } // boost
+  assert.ok(r.fov() > CONFIG_CAMERA.fov && r.fov() < CONFIG_CAMERA.fovBoost, "boost damps toward fovBoost");
+});

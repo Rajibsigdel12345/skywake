@@ -41,6 +41,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       z: 0.2,        // slightly forward of center
       lookAhead: 16, // long focus: stable FPV aim picture
       fov: 62,       // I74: widened from 58 - more cockpit presence (still narrower than chase 68)
+      sway: { x: 0.015, y: 0.020 }, // I77 P1: idle engine sway amplitudes (camera-local, cockpit only; 0 = off)
     },
   },
   // I66 P1: bounded-cone pointer aim (aimCone.js) - a gun sight, not a free pointer

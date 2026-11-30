@@ -389,6 +389,10 @@ function buildCockpitFrame() {
   add(new THREE.BoxGeometry(0.22, 1.6, 0.5), darkMat, -1.08, -0.05, 1.0, 0, 0, 0.5); // left canopy pillar
   add(new THREE.BoxGeometry(0.22, 1.6, 0.5), darkMat, 1.08, -0.05, 1.0, 0, 0, -0.5); // right canopy pillar
   add(new THREE.BoxGeometry(2.8, 0.14, 0.35), darkMat, 0, 0.56, 1.0, 0, 0, 0); // top header bar
+  add(new THREE.BoxGeometry(0.16, 0.9, 0.3), darkMat, -0.86, -0.05, 1.02, 0, 0, 0.28); // I77 P5: left side strut (leans in, matches the canopy pillar)
+  add(new THREE.BoxGeometry(0.16, 0.9, 0.3), darkMat, 0.86, -0.05, 1.02, 0, 0, -0.28); // I77 P5: right side strut
+  add(new THREE.BoxGeometry(0.5, 0.34, 0.5), hullMat, -0.78, -0.52, 0.98, 0, 0, -0.12); // I77 P5: left cheek panel (nose presence, clear of the center aim corridor)
+  add(new THREE.BoxGeometry(0.5, 0.34, 0.5), hullMat, 0.78, -0.52, 0.98, 0, 0, 0.12); // I77 P5: right cheek panel
 const barrelGroup = new THREE.Group(); // I69 P4: gun barrels - bonnet view: the cockpit shows part of your own ship
 for (const sx of [-1, 1]) {
 const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.0, 8), darkMat);
@@ -939,6 +943,10 @@ const deckGeo = new THREE.PlaneGeometry(CD.size, CD.size);
 const deckUp = new THREE.Mesh(deckGeo, deckMat); deckUp.rotation.x = -Math.PI / 2; scene.add(deckUp);
 const deckDn = new THREE.Mesh(deckGeo, deckMat); deckDn.rotation.x = -Math.PI / 2; scene.add(deckDn);
 const rig = new CameraRig();
+let swT = 0; let recoil = 0; // I77 P1/P2: render-side cockpit sway clock + recoil energy
+let simFrozen = false; // I77 R4: debug-only sim freeze for deterministic smoke windows (ff() drives simStep directly, unaffected)
+const _swayV = new THREE.Vector3(); const _kickQ = new THREE.Quaternion(); const _kickX = new THREE.Vector3(1, 0, 0); // I77 P1/P2 scratch
+const _camDirV = new THREE.Vector3(); // I77 K2 scratch (camDir probe)
 const field = new AsteroidField();
 field.reset(SEED);
 const combat = new Combat();
@@ -988,7 +996,7 @@ bossHpFill.style.cssText = "height:100%;width:100%;background:#ff8c3a;";
 bossHpBar.appendChild(bossHpFill);
 bossBanner.appendChild(bossHpBar);
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
-hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V cockpit/1st-person  -  R restart  -  ESC pause"; // I55
+hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V cockpit  -  hold C look back  -  R restart  -  ESC pause"; // I55+I77
 if (TOUCH_UI) hint.textContent = "D-PAD steer  -  BST boost  -  FIRE fire  -  LOCK lock-on  -  VIEW view  -  II pause"; // I51
 // I39: cockpit crosshair (visible only in cockpit view - the FPV aiming reference)
 const crosshair = el("position:fixed;left:0;top:0;z-index:10;pointer-events:none;display:none;"); // I66 P5: positioned by updateAimReticle (was fixed-center)
@@ -1003,6 +1011,8 @@ crosshair.innerHTML =
   '<div style="position:absolute;left:-1px;top:18px;width:2px;height:9px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
   '<div style="position:absolute;left:-27px;top:-1px;width:9px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
   '<div style="position:absolute;left:18px;top:-1px;width:9px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>'; // I74 P4: long N/S/W/E ticks
+const vignette = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:radial-gradient(ellipse 72% 66% at 50% 46%, rgba(0,0,0,0) 52%, rgba(2,4,10,0.5) 100%);"); // I77 P4: windshield vignette (cockpit presence; under the crosshair z10)
+vignette.id = "vr-vignette";
 // I52: chase-view aim reticle - projects the ACTUAL cannon aim line (DOM, render-only).
 // Bullet velocity direction (combat.js): ship.v + cannon.speed*aim (locked) or +Z (free).
 const reticleEl = el("position:fixed;left:0;top:0;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:10;pointer-events:none;display:none;color:#8fd0ff;");
@@ -1247,6 +1257,7 @@ let pointerNdc = { x: 0, y: 0 }; // pointer NDC in [-1,1], y flipped to world-up
 let pointerAim = null; // smoothed aim from the pointer cone (null = no pointer this frame)
 let curAim = null; // the combined aim fed to combat + the reticle/crosshair (lock wins, else pointer, else null)
 function applyView(v) { // I56: set a specific view mode (chase|cockpit); toggleView + settings share this
+  if (rearOn && v !== "chase") { rearOn = false; } // I77 P6: leaving chase drops the rear look-behind
   viewMode = v;
   rig.setMode(viewMode);
   camera.fov = rig.fov(); // I70: the rig owns the fov per mode (chase = damped boost value; cockpit = fixed)
@@ -1256,6 +1267,8 @@ function applyView(v) { // I56: set a specific view mode (chase|cockpit); toggle
   crosshair.style.display = viewMode === "cockpit" ? "block" : "none"; // I39: crosshair only in cockpit
 }
 function toggleView() { applyView(viewMode === "chase" ? "cockpit" : "chase"); } // I38: chase <-> cockpit
+let rearOn = false; // I77 P6: rear look-behind (hold C, chase mode only)
+function setRear(on) { on = !!on && viewMode === "chase"; if (on === rearOn) return rearOn; rearOn = on; rig.setMode(on ? "rear" : "chase"); return rearOn; } // I77 P6: look-behind cut + back-cut (rig snaps, viewMode untouched)
 // I56: settings (VIEW + QUALITY) persisted to localStorage; applied at boot.
 const SETTINGS_KEY = "voidrunner-flight.settings";
 let settings = parseSettings((() => { try { return localStorage.getItem(SETTINGS_KEY); } catch (e) { return null; } })());
@@ -1365,10 +1378,11 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "Escape") { togglePause(); return; } // I51: shared toggle
   if (e.code === "KeyR") { const ms = menu.screen; if (ms === "play" || ms === "pause") { restart(); menuGo("restart"); } else if (ms === "gameover") { restart(); menuGo("retry"); } else if (ms === "victory") { restart(); menuGo("restart"); } else if (ms === "title" && menu.runAlive) { restart(); menuGo("start-new"); } return; } // I56+I57: R acts on a live run / gameover / victory / titled run only
   if (e.code === "KeyV") { toggleView(); return; } // I38: chase <-> cockpit
+  if (e.code === "KeyC") { setRear(true); return; } // I77 P6: hold C = look back (chase only; ignored in cockpit)
   if (e.code === "Space") e.preventDefault();
   keys.add(e.code);
 });
-window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("keyup", (e) => { keys.delete(e.code); if (e.code === "KeyC") setRear(false); }); // I77 P6: release C = face forward
 if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, // I70: boost-state probe (debug-only)
 get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.visible; }, get frameVisible() { return cockpitFrame.visible; }, get crosshairDisplay() { return crosshair.style.display; },
   get fieldTypes() { const m = {}; for (const o of field.items) if (o.kind === "enemy" && !o.dead) m[o.type] = (m[o.type] || 0) + 1; return m; }, // I40 smoke probe (debug-only)
@@ -1438,9 +1452,16 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   get dustY() { return +dust.position.y.toFixed(3); }, // I66 debug probe (debug-only): dust parallax anchor
   get rockVz() { const base = [], all = []; for (const o of field.items) if (o.kind === "asteroid" && !o.dead) { all.push(+o.vz.toFixed(2)); if (!o.golden && !o.frag) base.push(+o.vz.toFixed(2)); } return { base, all }; }, // I66 debug probe (debug-only): live rock approach speeds (base = non-golden non-frag)
   get crosshairT() { return crosshair.style.transform; }, // I66 debug probe (debug-only): cockpit crosshair transform
+  setRear(on) { setRear(on); return rearOn; }, // I77 debug probe (debug-only): rear look-behind control
+  setFrozen(b) { simFrozen = !!b; return simFrozen; }, // I77 R4 debug probe (debug-only): freeze the background sim for deterministic windows
+  get rear() { return rearOn; }, // I77 debug probe (debug-only): rear state
+  get vignetteState() { return { shown: vignette.style.display === "block", pe: getComputedStyle(vignette).pointerEvents }; }, // I77 debug probe (debug-only): windshield vignette
+  get frameKids() { return cockpitFrame.children.length; }, // I77 debug probe (debug-only): cockpit frame child count
+  get camPos() { return { x: +camera.position.x.toFixed(3), y: +camera.position.y.toFixed(3), z: +camera.position.z.toFixed(3) }; }, // I77 debug probe (debug-only): swayed camera position (camPose() reads the rig)
   cursor() { return getComputedStyle(document.body).cursor; }, // I74 debug probe (debug-only): OS cursor state
   camPose() { return { dx: +(rig.x - flight.x).toFixed(2), dy: +(rig.y - flight.y).toFixed(2), dz: +(rig.z - flight.z).toFixed(2), lookY: +(rig.lookY - flight.y).toFixed(2) }; }, // I74 debug probe (debug-only): camera offsets relative to the ship
   camFwd() { const dx = rig.lookX - rig.x, dy = rig.lookY - rig.y, dz = rig.lookZ - rig.z; const l = Math.hypot(dx, dy, dz) || 1; return { x: +(dx / l).toFixed(3), y: +(dy / l).toFixed(3), z: +(dz / l).toFixed(3) }; }, // I76 debug probe (debug-only): camera forward unit vector
+  camDir() { camera.getWorldDirection(_camDirV); return { x: +_camDirV.x.toFixed(3), y: +_camDirV.y.toFixed(3), z: +_camDirV.z.toFixed(3) }; }, // I77 K2 debug probe (debug-only): the RENDERED camera forward (recoil/sway visible; camFwd reads the rig)
   altGauge() { return { shown: altTrack.style.display !== "none", needleTop: altNeedle.style.top }; }, // I76 debug probe (debug-only): altitude gauge state
   deckState() { return [deckUp, deckDn].map((d) => ({ y: +d.position.y.toFixed(1), opacity: d.material.opacity, size: d.geometry.parameters.width, inScene: !!d.parent })); }, // I76 debug probe (debug-only): cloud deck state
   fieldApproach() { const a = [], c = []; for (const o of field.items) { if (o.dead) continue; if (o.kind === "asteroid") a.push(-o.vz); else if (o.kind === "comet") c.push(-o.vz); } const st = (v) => v.length ? { n: v.length, min: +Math.min.apply(null, v).toFixed(2), max: +Math.max.apply(null, v).toFixed(2) } : { n: 0, min: null, max: null }; return { asteroids: st(a), comets: st(c) }; }, // I74 debug probe (debug-only): live approach-speed bands
@@ -1466,6 +1487,7 @@ renderer.domElement.addEventListener("mouseleave", () => { mouseFire = false; po
 renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault()); // prep for I8 RMB lock-on
 
 function restart() {
+  setRear(false); // I77 P6: a restart faces forward
   flight.reset();
   rig.reset();
   field.reset(SEED);
@@ -1547,6 +1569,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   curAim = tg.aim || pointerAim; // I66 P1: lock-on wins; else the bounded pointer cone; else null (free +Z)
   const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: curAim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null) });
   if (ev.shots > 0) spawnMuzzle();
+  if (ev.shots > 0 && viewMode === "cockpit") recoil = 1; // I77 P2: fire recoil (capped, not additive; render-only)
   for (const d of ev.destroyed) {
     spawnSpark(d.x, d.y, d.z, d.golden ? 0xffe08a : undefined); // I22
     if (d.kind === "boss") onBossDestroyed(d); // I17+I57: kill ring + down beat + interlude
@@ -1575,7 +1598,7 @@ function frame() {
   const dt = Math.min(now - last, 1 / 30);
   last = now;
   let tg = null;
-  if (menu.screen === "play" && !paused && !enemies.over) { // I57: the sim steps ONLY on the play screen (levelclear/victory freeze it; title/settings were already frozen via inTitle)
+  if (menu.screen === "play" && !paused && !enemies.over && !simFrozen) { // I57: the sim steps ONLY on the play screen (levelclear/victory freeze it; title/settings were already frozen via inTitle)
     tg = simStep(dt);
   }
   // render side
@@ -1583,12 +1606,19 @@ function frame() {
   deckUp.position.set(flight.x, CD.y, flight.z); deckDn.position.set(flight.x, -CD.y, flight.z); // I76 P4: decks follow the ship x/z (never cull)
   camera.lookAt(rig.lookX, rig.lookY, rig.lookZ);
   if (rig.roll !== 0) { _rollAxis.set(0, 0, 1); _rollQ.setFromAxisAngle(_rollAxis, rig.roll); camera.quaternion.premultiply(_rollQ); } // I39 FIX: bank = world-z roll premultiplied on the lookAt pose (I38 rotation.z write clobbered lookAt Euler z=-pi -> 180-deg view flip in both modes)
+  if (viewMode === "cockpit") { // I77 P1: idle engine sway (camera-local wobble, applied AFTER the roll premultiply)
+    const sw = CONFIG.camera.cockpit.sway;
+    _swayV.set(sw.x * Math.sin(1.3 * swT), sw.y * Math.sin(2.1 * swT + 1.7), 0).applyQuaternion(camera.quaternion);
+    camera.position.add(_swayV);
+    if (recoil > 1e-3) { _kickQ.setFromAxisAngle(_kickX, -recoil * 0.02); camera.quaternion.premultiply(_kickQ); } // I77 P2: fire recoil nose dip (local-X pitch)
+  }
+  swT += dt; if (!simFrozen) recoil *= Math.exp(-8 * dt); // I77 P1/P2: sway clock + recoil decay (render-side only; decay HELD while simFrozen - debug window - so smoke K2 measures the kick pose without the real-time CDP decay race)
   shipMesh.position.set(flight.x, flight.y, flight.z);
   shipMesh.rotation.z = flight.bank;
   if (viewMode === "cockpit") { // I39: rigid cockpit frame = exact copy of the cockpit camera transform
     cockpitFrame.visible = true;
-    cockpitFrame.position.set(flight.x, flight.y + CONFIG.camera.cockpit.height, flight.z + CONFIG.camera.cockpit.z);
-    cockpitFrame.rotation.z = rig.roll;
+    cockpitFrame.position.copy(camera.position); // I77 P3: rigid position copy (includes the I77 sway offset)
+    cockpitFrame.rotation.set(recoil > 1e-3 ? -recoil * 0.02 : 0, 0, rig.roll); // I77 P2: frame kicks with the eye (local-X pitch) + I39 roll
 if (cockpitFrame.userData.barrels) { // I69 P4: barrels track the aim (camera-local, clamped +/-0.12 rad); rest pose when unaimed
 const b = cockpitFrame.userData.barrels;
 if (curAim) {
@@ -1605,6 +1635,9 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
   } else if (cockpitFrame.visible) {
     cockpitFrame.visible = false;
   }
+  { const vigShow = cockpitFrame.visible && (menu.screen === "play" || menu.screen === "pause"); // I77 P4: windshield vignette (cockpit + live run only)
+    const vdisp = vigShow ? "block" : "none";
+    if (vignette.style.display !== vdisp) vignette.style.display = vdisp; }
   // bind hazards to pools by stable id (per-class geometry -> no 1:1 index map)
   const seen = new Set();
   for (const o of field.items) {

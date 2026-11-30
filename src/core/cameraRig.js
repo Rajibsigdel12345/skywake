@@ -1,4 +1,4 @@
-// Void Runner Flight - chase + cockpit camera rig (I38; I76: look-target full altitude follow yLookFollow + chase bank roll chaseBank).
+// Void Runner Flight - chase + cockpit camera rig (I38; I76: look-target full altitude follow yLookFollow + chase bank roll chaseBank); I77: rear look-behind mode.
 // Pure: no three.js, no DOM.
 //
 // CHASE (I1, doc section 3): a constant-rig exponential follower: at constant
@@ -27,6 +27,7 @@ export class CameraRig {
    *  ship, looking ahead. Cockpit: on the ship, looking down the nose. */
   reset() {
     const c = this.cfg.camera;
+    this._snap = false; // I77 P6: a manual reset is a fresh rest pose (no pending cut)
     if (this.mode === "cockpit") {
       const k = c.cockpit;
       this.x = 0;
@@ -35,6 +36,15 @@ export class CameraRig {
       this.lookX = 0;
       this.lookY = 0;
       this.lookZ = k.lookAhead;
+      this.roll = 0;
+    } else if (this.mode === "rear") { // I77 P6: rear rest = mirrored chase (camera in FRONT, looking back)
+      this.x = 0;
+      this.y = c.height;
+      this.z = c.followDist;
+      this.fovCur = c.fov; // I77 P6: fov state carries (mirrors chase rest)
+      this.lookX = 0;
+      this.lookY = -c.aimUp; // I77 P6: mirrored aimUp bias (ship upper-third)
+      this.lookZ = -c.lookAhead;
       this.roll = 0;
     } else {
       this.x = 0;
@@ -58,12 +68,14 @@ fov() {
   return this.mode === "cockpit" ? this.cfg.camera.cockpit.fov : this.fovCur;
 }
 setMode(mode) {
-    if (mode !== "chase" && mode !== "cockpit") throw new Error("CameraRig.setMode: " + mode);
+    if (mode !== "chase" && mode !== "cockpit" && mode !== "rear") throw new Error("CameraRig.setMode: " + mode);
+    const fromRear = this.mode === "rear"; // I77 P6: remember we left rear (for the back-cut snap)
     this.mode = mode;
     if (mode === "cockpit") {
       const k = this.cfg.camera.cockpit;
       this.roll = 0; // roll tracks the ship's bank from the next step on
     }
+    if (mode === "rear" || (mode === "chase" && fromRear)) this._snap = true; // I77 P6: look-behind cut / back-cut (no z pass-through)
     return this;
   }
   /**
@@ -84,6 +96,41 @@ setMode(mode) {
       this.lookY = ship.y;
       this.lookZ = ship.z + k.lookAhead;
       this.roll = ship.bank;
+      return this;
+    }
+    if (this.mode === "rear") { // I77 P6: mirrored chase - camera IN FRONT of the ship, looking back
+      if (this._snap) {
+        this._snap = false; // I77 P6: SHIP-RELATIVE snap (an origin-relative rest pose would teleport for z != 0)
+        this.x = ship.x;
+        this.y = ship.y + c.height;
+        this.z = ship.z + c.followDist;
+        this.lookX = ship.x;
+        this.lookY = ship.y - c.aimUp;
+        this.lookZ = ship.z - c.lookAhead;
+        this.roll = 0;
+        return this;
+      }
+      const kR = 1 - Math.exp(-c.smoothing * dt);
+      const bankShiftR = Math.sin(ship.bank) * c.bankResponse * c.followDist;
+      this.x += (ship.x + bankShiftR * 0.5 - this.x) * kR;
+      this.y += (ship.y * c.yFollow + c.height - this.y) * kR;
+      this.z += (ship.z + c.followDist - this.z) * kR;
+      this.lookX += (ship.x + bankShiftR - this.lookX) * kR;
+      this.lookY += (ship.y * c.yLookFollow - c.aimUp - this.lookY) * kR; // I77 P6: mirrored aimUp bias (framing invariant in rear too)
+      this.lookZ += (ship.z - c.lookAhead - this.lookZ) * kR;
+      this.roll += (ship.bank * c.chaseBank - this.roll) * kR; // I77 P6: same subtle roll as chase
+      this.fovCur += ((boost ? c.fovBoost : c.fov) - this.fovCur) * kR; // I77 P6: same damped FOV as chase
+      return this;
+    }
+    if (this._snap) {
+      this._snap = false; // I77 P6: SHIP-RELATIVE back-cut snap (rear->chase, no z pass-through); fovCur left alone (damped recurrence smooths it)
+      this.x = ship.x;
+      this.y = ship.y * c.yFollow + c.height;
+      this.z = ship.z - c.followDist;
+      this.lookX = ship.x;
+      this.lookY = ship.y * c.yLookFollow + c.aimUp;
+      this.lookZ = ship.z + c.lookAhead;
+      this.roll = 0;
       return this;
     }
     const bankShift = Math.sin(ship.bank) * c.bankResponse * c.followDist;

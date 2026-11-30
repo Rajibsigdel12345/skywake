@@ -1479,3 +1479,34 @@ Verify WITH MEASUREMENT:
   C12 SCREENSHOTS (view_image x4): chase mid y 6.05 / top y 7.66 / bottom y -7.67 / cockpit - ship sits at the SAME lower-third screen position at all three altitudes (framing invariant visually confirmed), horizon levels at the ceiling and tilts down at the floor (altitude cue), gauge needle at center / high / low, cloud deck bands faintly visible, cockpit presence intact (nose guns + dashboard + gun sight).
 
 Next: I77 (deferred from spec) - cockpit presence polish (idle sway + fire recoil + windshield vignette + more nose presence) + rear-view camera (hold-R look-behind, Star Fox style) for "see all the way back".
+
+## I77 - Cockpit Presence + Rear Look-Behind (hold C) (2026-11-30)
+
+Goal: user asks (verbatim intent): cockpit "show like some portion of the ship to the player to really feel the person is sitting in the cockpit" + "not stop for confirmation" autonomy + the standing third-person/height thread from I76 ("still not truly third person ... work on the camera angle"). Frozen spec: .evidence/I77/README.md (6,769 B): P1 idle engine sway, P2 fire recoil nose-dip, P3 rigid frame follow, P4 windshield vignette, P5 nose-presence struts/cheeks (frame kids 7 -> 11), P6 rear look-behind camera (hold C, chase only, Star Fox style).
+
+Changed:
+- src/core/config.js: +camera.cockpit.sway {x 0.015, y 0.020} (cockpit-only idle sway amplitudes, camera-local; 0 = off).
+- src/core/cameraRig.js: new 'rear' mode - mirrored chase with the camera IN FRONT of the ship looking back (rest: x 0 / y height 7 / z +followDist 17 / lookY -aimUp -2.8 / lookZ -lookAhead -14; same yFollow 0.55 position resistance, yLookFollow 1.0 look follow, bankShift, chaseBank roll, damped FOV as chase) + ship-relative entry AND back-cut snaps (an origin-relative rest pose would teleport at z != 0; cockpit->chase stays smooth). 8 new unit tests.
+- src/main.js: P1 sway (sin/cos clock applied camera-local AFTER the roll premultiply; position-only, 0 rotation) + P2 recoil (fire in cockpit sets recoil=1 capped; -0.02 rad local-X nose dip on the camera AND the cockpit frame, exp(-8t) decay, render-only, 0 core sim) + P3 rigid frame position copy (includes sway) + P4 windshield vignette DOM (radial-gradient, cockpit + live run only, pointer-events none, under the z10 crosshair) + P5 4 frame kids (2 side struts + 2 cheek panels; frameKids 7 -> 11) + P6 rear: hold-C keydown/keyup -> setRear (chase-only guard, viewMode untouched so the crosshair/aim picture is unchanged; leaving chase drops rear; restart faces forward) + __vr probes camPos / camDir() (rendered camera forward - recoil is render-side, the rig never sees it) / frameKids / vignetteState / rear / setRear / setFrozen (debug-only sim freeze for deterministic smoke windows) + control-hint line 'hold C look back' + frame() sim gate + simFrozen.
+- tests/cameraRig.test.js: 8 new tests (rear rest pose = mirrored chase / entry snap ship-relative at high z / back-cut snap no z pass-through / cockpit->chase no snap regression / rear altitude mirror steady state framing invariant / rear z-invariance / rear roll -> chase bank fraction / rear fov continuity). 406 -> 414.
+
+Verify WITH MEASUREMENT:
+- npm test 414/414 exit 0.
+- npm run build: dist 7,833,409 B / 94 files (I76 close 7,830,756 B / 94; code-only +2,653 B), under the 8,000,000 B ceiling. Vendor dist-min pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017).
+- SMOKE77 (headless CDP, ports 4187/9239, .evidence/I77/smoke77.cjs) PASS 14/14 + 3 screenshots, console 0-0, exceptions 0:
+  C9 ROCK SHADING (I76 gate regression) + C10 SHIP LUMA 225.9 in [90,240].
+  R1 REAR IN: rear() true + dz +15.61 >= +15 + lookY -2.8 + ship visible. R2 REAR OUT: dz -18.43 <= -15 after 40 steps (back-cut snap to chase rest).
+  R4 REAR Z-INVARIANCE: steady rear rest pose dz 15.62 EXACT at z 275 AND z 1423 (max delta 0, 2-dec probe) - 'same view angle wherever the ship moves' holds in rear.
+  R5 REAR + FLY: 3s climb in rear, lookY -2.8 invariant at y 5.96. R3 COCKPIT GUARD: setRear(true) in cockpit -> ignored (rear false, cockpit pose intact).
+  K4 STRUTS: frameKids 11. K1 SWAY BOUND: 2-frame delta 0.0095u <= 0.05 AND 60-frame mean |offset| 0.0165u < 0.03. K3a/K3b VIGNETTE: shown+pointer-events none in cockpit, hidden in chase.
+  K2a RECOIL COCKPIT: maxKick 0.02001 rad (the full design kick -0.02 rad, measured through the rendered camera) + at30 0 < 0.001 (exp(-8t) decay complete).
+  K2b RECOIL CHASE: maxChase 0 (no-op). C11 CLEAN: finite pos/camPose, console 0-0, exceptions 0.
+  SCREENSHOTS (view_image x3): rear (camera in front, ship upper-third, stars streaming, HUD intact) / cockpit (struts + cheek panels + gun sight + vignette, enemy + rocks readable) / mid.
+
+Harness deviations WITH MEASUREMENT (both harness-side, no game-code impact):
+- R4: measured at the STEADY REAR REST POSE inside a setFrozen() window. Two causes: (a) the background rAF loop runs real-dt simStep between CDP calls, so the ff(0.1) windows are contaminated nondeterministically; (b) the steady rear offset is dt-discretization dependent (exact sim of the first-order recurrence: 15.619u @ dt 0.1 vs 15.11u @ dt 0.016; continuous limit 15.0 = 17 - 14/7) - mixed dt gives a different 'steady' value per phase. Frozen window + convergence -> delta 0 EXACT (1e-9 exactness pinned in tests/cameraRig.test.js).
+- K2 (fixpatch7, run3 -> run4): run1 measured maxKick 0, run3 0.002 - the render-side exp(-8t) decay races the CDP round-trips (each ~1-5ms real time + natural rAF frames between calls), so the kick pose was already attenuated before the first camDir sample. Root-cause fixes: (1) main.js now HELDS the recoil decay while simFrozen (debug-only window; simFrozen is never set in production) so the kick pose is CDP-deterministic; (2) K2a is two-phase - 20 samples decay-held (every frame shows the full kick: measured 0.02001 = design 0.02 rad through asin) then unfreeze + 30 real-time samples for the decay tail (at30 0). (3) K2b re-freezes for the chase no-op window. Gate thresholds unchanged; gate text updated to name the two phases.
+
+Files: src/core/cameraRig.js, src/core/config.js, src/main.js, tests/cameraRig.test.js (+163/-7). production/iterations.md.
+Residual (I78+): touch rear-view button (mobile), rear-view forward-aim edge indicator (what the nose points at while looking back), cockpit glass streak / HUD glow, airship + enemy fleet detail/presence pass (user: 'the new enemies type don't look like good assets - model other spaceships'; Blender 5.2.3 headless + MCP available), ?fx=webgpu arm re-check, enemy readability re-screenshot.
+Next: I78 - third-person camera pass + cursor/aim (user: 'still don't have the sense of height ... truly third person ... make the mouse cursor gone ... crosshair can work as mouse ... limit the crosshair movement ... give meaning to moving the ship up and down') + cockpit improvements.
