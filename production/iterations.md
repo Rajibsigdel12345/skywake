@@ -1643,3 +1643,24 @@ Harness notes WITH MEASUREMENT:
 
 Files: src/core/config.js, src/main.js, production/iterations.md.
 Residual (I83+): fleet remaster of the next-weakest ships (stinger 67.7 KB / drone 70.0 / artillery 71.4 / splitter 74.7 / carrier 78.1 / warden 82.3 / sentry 88.7; budget one GLB <= ~90 KB encoded, ~5-6k tris @ ~19 B/tri, Blender 5.2.3 headless, I609 encode, re-measure dist per landing; reference builds in .evidence/I79/); more cockpit polish (user explicitly likes the cockpit view); wave-8/9 clearance-transition pacing only if the user re-reports.
+
+## I83 - True third-person altitude feel + cockpit instrument touch (2026-12-01)
+
+Goal: user: still no sense of height, not truly third-person; work on the camera angle; polish the cockpit (user likes it); hide the mouse cursor in play; keep the crosshair BOUNDED and give meaning to moving the ship up/down. Decoded: (1) height/third-person feel = main ask; (2) cockpit = secondary; (3) hide cursor in play; (4) do NOT un-bound the crosshair.
+
+Changes:
+- P1 src/core/config.js: camera.yFollow 0.45 -> 0.32. Chase cam resists altitude MORE -> world shear + cam-look pitch gap grow with ship altitude; yLookFollow stays 1.0 (ship framed; bounded aim cone + crosshair untouched).
+- P2 src/main.js (~1626): cloud-deck proximity ramp multiplier 2.2 -> 3.4 (deckMat + deckMatDn). Rest opacity stays 0.16 -> G1 gate unchanged.
+- P3 src/main.js buildCockpitFrame: +2 emissive instrument lights (instAmber ei 0.9 0xffb04a, instCyan ei 1.1 0x35c8ff) + 2 tiny boxes (0.06x0.05x0.02) at x=+/-0.55, y=-0.52, z=0.99 (off-center, clear of the aim corridor). cockpitFrame children 11 -> 13. frameInfo() finds trim by emissiveIntensity===0.85 (dots are 0.9/1.1 -> trim still uniquely found).
+- P4 cursor: no code change - already hidden in play (cursor=none); re-verified via G4.
+- Bonus: re-pinned 2 stale doc comments in tests/cameraRig.test.js for yFollow 0.32 (0-behavior; assertion code reads config self-adaptively).
+
+Verified WITH MEASUREMENT:
+- Tests: 414/414 green (before + after comment re-pin).
+- Build: clean, vendor sha16 intact, dist 7,880,065 B / 94 files (+332 B vs I82 7,879,733; under 8,000,000 ceiling).
+- Steady states (real CameraRig, y=+9/0/-9): camY 11.38/8.5/5.62, lookY 10.8/1.8/-7.2, gap 0.58/6.7/12.82 (pre-I83: 3.15/8.1/13.05 - I83 widens the swing: y=+7.66 gap 2.49 -> 1.49; y=-7.66 10.91 -> 11.91).
+- SMOKE83 PASS 21/21: G1 rest unchanged (dy=8.5, dz=-13.5, lookY=1.8, starPar [0,0,0], decks 0.16/0.16); G5 climb (y=7.66, gap 1.49, starPar[-2.3,-6.1,-11.5], ceiling deck 0.458); G5 dive (y=-7.66, gap 11.91, floor deck 0.458); G4 (cockpit children=13, trim {1.9,0.12,0.85}, ship hidden/frame visible, cursor none, PWA manifest Skywake/standalone/landscape ../+../ 512/192, sw.js ok); C1 desktop 0-0 + C-mobile 844x390 0-0.
+- SCREENSHOTS (view_image): smoke83_hi.png - ship high (left "ALT +08" gauge), Saturn-like planet, cratered asteroids, bright warm cloud-deck band mid-frame, cursor hidden. smoke83_lo.png - ship low (ALT -08), steep downward world tilt, bright floor deck band.
+
+Files: src/core/config.js, src/main.js, tests/cameraRig.test.js, production/iterations.md.
+Residual (I84+): fleet remaster of the next-weakest ships (stinger 67.7 KB / drone 70.0 / artillery 71.4 / splitter 74.7 / carrier 78.1 / warden 82.3 / sentry 88.7; budget one GLB <= ~90 KB encoded, ~5-6k tris @ ~19 B/tri, Blender 5.2.3 headless, I609 encode, re-measure dist per landing; reference builds in .evidence/I79/); wave-8/9 clearance-transition pacing only if the user re-reports.

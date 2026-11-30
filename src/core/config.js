@@ -26,7 +26,7 @@ export const CONFIG = Object.freeze({
     height: 8.5,         // I81: lower overhead (C1 sweep winner: ship prominent, horizon/anchors stay in frame)
     lookAhead: 12,      // I81: tighter look-ahead with the closer rig (doc 3.2: threats visible early)
     smoothing: 7.0,     // damper lambda (frame-rate independent exponential)
-    yFollow: 0.45,      // I78: stronger altitude resistance (I69 origin; I76: look target uses yLookFollow)
+    yFollow: 0.32,      // I83: more altitude resistance -> stronger climb/dive world-shear + cam pitch (I76 look-target follow unchanged)
     yLookFollow: 1.0,   // I76: look target follows ship altitude at this rate (1.0 = ship framing invariant at every altitude)
     chaseBank: 0.35,    // I76: chase camera roll = this fraction of ship bank (third-person presence; 0 = flat)
     cloudDeck: { y: 14, size: 400, opacity: 0.16 }, // I78: readable cloud floor/ceiling (height-reference sheets at y = +/-14)

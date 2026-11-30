@@ -389,6 +389,10 @@ function buildCockpitFrame() {
   add(new THREE.BoxGeometry(3.4, 0.5, 1.5), hullMat, 0, -0.82, 1.25, -0.26, 0, 0); // nose deck band (in front of the eye: camera looks down world +z)
   add(new THREE.BoxGeometry(2.3, 0.32, 0.7), darkMat, 0, -0.6, 0.95, -0.18, 0, 0); // instrument console (rises away from the pilot)
   add(new THREE.BoxGeometry(1.9, 0.03, 0.12), consoleTrimMat, 0, -0.412, 1.0, -0.18, 0, 0); // I81: thin glowing trim strip along the console top (the old 2.2x0.5 full-bright slab filled the FPV lower frame with cyan)
+  const instAmber = new THREE.MeshStandardMaterial({ color: 0x2a1a0a, emissive: 0xffb04a, emissiveIntensity: 0.9, roughness: 0.5, vertexColors: true }); // I83: warm instrument light
+  const instCyan = new THREE.MeshStandardMaterial({ color: 0x0a2a3a, emissive: 0x35c8ff, emissiveIntensity: 1.1, roughness: 0.5, vertexColors: true }); // I83: cool instrument light
+  add(new THREE.BoxGeometry(0.06, 0.05, 0.02), instAmber, -0.55, -0.52, 0.99); // I83: amber instrument light (off-center, clear of the aim corridor)
+  add(new THREE.BoxGeometry(0.06, 0.05, 0.02), instCyan, 0.55, -0.52, 0.99); // I83: cyan instrument light
   add(new THREE.BoxGeometry(0.22, 1.6, 0.5), darkMat, -1.08, -0.05, 1.0, 0, 0, 0.5); // left canopy pillar
   add(new THREE.BoxGeometry(0.22, 1.6, 0.5), darkMat, 1.08, -0.05, 1.0, 0, 0, -0.5); // right canopy pillar
   add(new THREE.BoxGeometry(2.8, 0.14, 0.35), darkMat, 0, 0.56, 1.0, 0, 0, 0); // top header bar
@@ -1623,7 +1627,7 @@ function frame() {
   }
   // render side
   camera.position.set(rig.x, rig.y, rig.z);
-  deckUp.position.set(flight.x, CD.y, flight.z); deckDn.position.set(flight.x, -CD.y, flight.z); const _dU = CD.y - flight.y, _dD = flight.y + CD.y; deckMat.opacity = CD.opacity * (1 + Math.max(0, 1 - _dU / 14) * 2.2); deckMatDn.opacity = CD.opacity * (1 + Math.max(0, 1 - _dD / 14) * 2.2); // I81: proximity ramp - a deck brightens as the ship approaches its altitude (strong near-cue)
+  deckUp.position.set(flight.x, CD.y, flight.z); deckDn.position.set(flight.x, -CD.y, flight.z); const _dU = CD.y - flight.y, _dD = flight.y + CD.y; deckMat.opacity = CD.opacity * (1 + Math.max(0, 1 - _dU / 14) * 3.4); deckMatDn.opacity = CD.opacity * (1 + Math.max(0, 1 - _dD / 14) * 3.4); // I83: stronger proximity ramp (2.2 -> 3.4) - a clearer near-ceiling/floor altitude cue
   camera.lookAt(rig.lookX, rig.lookY, rig.lookZ);
   if (rig.roll !== 0) { _rollAxis.set(0, 0, 1); _rollQ.setFromAxisAngle(_rollAxis, rig.roll); camera.quaternion.premultiply(_rollQ); } // I39 FIX: bank = world-z roll premultiplied on the lookAt pose (I38 rotation.z write clobbered lookAt Euler z=-pi -> 180-deg view flip in both modes)
   if (viewMode === "cockpit") { // I77 P1: idle engine sway (camera-local wobble, applied AFTER the roll premultiply)

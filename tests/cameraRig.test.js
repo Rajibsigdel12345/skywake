@@ -160,8 +160,8 @@ test("I38: reset preserves the mode; unknown mode throws", () => {
 test("I69: chase framing resists altitude - exact steady states at y=+9 / 0 / -9", () => {
   // I76 re-pin WITH MEASUREMENT: the camera POSITION still resists altitude
   // (camY = y*yFollow + height), but the LOOK TARGET now follows fully
-  // (lookY = y*yLookFollow + aimUp = y + aimUp). I78 recompute: camY 14.55/10.5/6.45,
-  // lookY 11.4/2.4/-6.6.
+  // (lookY = y*yLookFollow + aimUp = y + aimUp). I83 recompute (yFollow 0.45->0.32): camY 11.38/8.5/5.62,
+  // lookY 10.8/1.8/-7.2.
   const c = CONFIG_CAMERA;
   const F = c.yFollow;
   const cases = [
@@ -182,7 +182,7 @@ test("I69: camera pitch encodes altitude - the camY-lookY gap at steady state is
   // I76: yLookFollow=1.0 breaks the old F_pos==F_look coincidence, so the vertical
   // gap is no longer constant - it GROWS as the ship drops (world parallaxes =
   // sense of height). At steady altitude y the gap = (height-aimUp)+(yFollow-yLookFollow)*y.
-  // I78 recompute: y=+9 -> 3.15, y=0 -> 8.1, y=-9 -> 13.05.
+  // I83 recompute (yFollow 0.45->0.32): y=+9 -> 0.58, y=0 -> 6.7, y=-9 -> 12.82.
   const c = CONFIG_CAMERA;
   const gapAt = (y) => (c.height - c.aimUp) + (c.yFollow - c.yLookFollow) * y;
   for (const y of [9, 0, -9]) {
