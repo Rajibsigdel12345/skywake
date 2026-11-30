@@ -36,6 +36,8 @@ const ASSETS = {
   sweeper: "assets/enemy_sweeper.glb", // I47 (E:/Game I617 remaster: 4,004 t)
   aegis: "assets/enemy_aegis.glb", // I48 (E:/Game ST-666 legacy: 2,046 t)
   batter: "assets/enemy_batter.glb", // I49 (E:/Game ST-665 legacy: 2,176 t)
+  debrisChunk: "assets/debris_chunk.glb", // I60 dressing (already in dist)
+  debrisSliver: "assets/debris_sliver.glb", // I60 dressing (already in dist)
 };
 
 export function createAssetLoader() {

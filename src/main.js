@@ -483,7 +483,7 @@ assets.onAsset((name, entry) => {
   else if (name === "rockL_B") glbRocks.L[1] = unitSphereGeo(firstGeo(entry.object));
   else if (name === "rockM") glbRocks.M[0] = unitSphereGeo(firstGeo(entry.object));
   else if (name === "rockM_B") glbRocks.M[1] = unitSphereGeo(firstGeo(entry.object));
-  else if (name === "rockS") glbRocks.S[0] = unitSphereGeo(firstGeo(entry.object));
+  else if (name === "rockS") { glbRocks.S[0] = unitSphereGeo(firstGeo(entry.object)); dressSetGeo(dressRock, glbRocks.S[0]); } // I4 + I60
   else if (name === "rockS_B") glbRocks.S[1] = unitSphereGeo(firstGeo(entry.object));
   else if (name === "rockComet") glbComet = unitSphereGeo(firstGeo(entry.object));
   else if (name === "goldenRock") glbGolden = unitSphereGeo(firstGeo(entry.object)); // I23
@@ -505,9 +505,61 @@ assets.onAsset((name, entry) => {
   else if (name === "sweeper") setEnemyGLB("sweeper", entry.object); // I47 (E:/Game I617 remaster: 4,004 t)
   else if (name === "aegis") setEnemyGLB("aegis", entry.object); // I48 (E:/Game ST-666 legacy: 2,046 t)
   else if (name === "batter") setEnemyGLB("batter", entry.object); // I49 (E:/Game ST-665 legacy: 2,176 t)
+  else if (name === "debrisChunk") dressSetGeo(dressChunk, unitSphereGeo(firstGeo(entry.object))); // I60
+  else if (name === "debrisSliver") dressSetGeo(dressSliver, unitSphereGeo(firstGeo(entry.object))); // I60
   else if (name === "boss") setBossGLB(entry.object); // I17
 });
 assets.loadAll().catch(() => {});
+
+// ---------- I60 P2: dressing garnish - non-interactive mid-zone debris field (3 draw calls, 16 instances) ----------
+const DR = new RNG(601013);
+const dressMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, metalness: 0.15 });
+const _dp = new THREE.Vector3(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _ds = new THREE.Vector3(), _dm = new THREE.Matrix4();
+function dressWrite(d, i) {
+  const it = d.st[i];
+  _de.set(it.rx, it.ry, it.rz); _dq.setFromEuler(_de);
+  _dp.set(it.x, it.y, it.z);
+  _ds.set(it.s, it.s, it.s * d.stretch);
+  _dm.compose(_dp, _dq, _ds);
+  d.im.setMatrixAt(i, _dm);
+  d.im.setColorAt(i, it.tint);
+}
+function dressSpawn(d, i, cz, ahead) {
+  const it = d.st[i];
+  it.x = (DR.next() < 0.5 ? -1 : 1) * DR.range(45, 115);
+  it.y = (DR.next() < 0.5 ? -1 : 1) * DR.range(25, 75);
+  it.z = ahead ? cz + DR.range(380, 440) : cz + DR.range(160, 420);
+  it.s = DR.range(d.rLo, d.rHi);
+  it.rx = DR.range(0, 6.2832); it.ry = DR.range(0, 6.2832); it.rz = DR.range(0, 6.2832);
+  const si = atmo.sector >= 0 ? atmo.sector : 0;
+  const sec = CONFIG.encounters.sectors[si].atmo;
+  it.tint.set(0x9aa4b8).lerp(new THREE.Color(sec.neb[DR.next() < 0.5 ? 0 : 1]), DR.range(0.25, 0.7)).multiplyScalar(1.0);
+}
+function dressMakePool(n, fallback, rLo, rHi, stretch) {
+  const im = new THREE.InstancedMesh(fallback, dressMat, n);
+  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  im.frustumCulled = false;
+  const st = [];
+  for (let i = 0; i < n; i++) st.push({ x: 0, y: 0, z: -1e6, s: rLo, rx: 0, ry: 0, rz: 0, sx: 0.05 + DR.next() * 0.25, sy: 0.05 + DR.next() * 0.25, sz: 0.05 + DR.next() * 0.25, tint: new THREE.Color(0x9aa4b8) });
+  scene.add(im);
+  return { im, st, rLo, rHi, stretch, glb: false };
+}
+function dressSetGeo(d, geo) {
+  d.im.geometry = geo;
+  d.glb = true;
+  for (let i = 0; i < d.st.length; i++) dressWrite(d, i);
+  d.im.instanceMatrix.needsUpdate = true;
+  if (d.im.instanceColor) d.im.instanceColor.needsUpdate = true;
+}
+const dressChunk = dressMakePool(6, new THREE.TetrahedronGeometry(1, 0), 0.6, 1.4, 1);
+const dressSliver = dressMakePool(6, new THREE.BoxGeometry(0.3, 0.3, 1.4), 0.5, 1.1, 2.2);
+const dressRock = dressMakePool(4, procRock.S, 1.0, 1.8, 1);
+const dressAll = [dressChunk, dressSliver, dressRock];
+{
+  const cz0 = camera.position.z;
+  for (const d of dressAll) for (let i = 0; i < d.st.length; i++) { dressSpawn(d, i, cz0, false); dressWrite(d, i); }
+  for (const d of dressAll) { d.im.instanceMatrix.needsUpdate = true; if (d.im.instanceColor) d.im.instanceColor.needsUpdate = true; }
+}
 
 // ---------- bullets + FX pools (I7) ----------
 const BULLET_MAX = CONFIG.combat.bullets.max;
@@ -1257,7 +1309,8 @@ if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { retu
   spawn(type) { const r = new RNG(4040); if (type === "aegis") return enemies.spawnAegis(field, new RNG(4040), 1); // I48: the escort pick needs the live field, not a fixed slot
     return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); },
   get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()], nebSize: nebCv.width }; }, // I54 debug probe (debug-only) + I59 nebSize
-  get vista() { return { cur: atmo.sector, op: vistas.map(v => Number(v.userData.op.toFixed(3))), size: nebCv.width }; }, // I59 P2 debug probe (debug-only)
+  get vista() { return { cur: atmo.sector, op: vistas.map(v => Number(v.userData.op.toFixed(3))), size: nebCv.width }; },
+  get dress() { return { n: 16, glb: { chunk: dressChunk.glb, sliver: dressSliver.glb, rock: dressRock.glb }, zs: dressAll.flatMap(d => d.st.map((it) => Number(it.z.toFixed(1)))), xs: dressAll.flatMap(d => d.st.map((it) => Number(it.x.toFixed(1)))) }; }, // I60 debug probe // I59 P2 debug probe (debug-only)
   atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
   view() { toggleView(); return viewMode; }, // I55 debug hook (debug-only): chase <-> cockpit
   get menu() { return { screen: menu.screen, runAlive: menu.runAlive, over: menu.over, inTitle, view: settings.view, quality: settings.quality, dpr: Number(renderer.getPixelRatio().toFixed(2)) }; }, // I56 debug probe (debug-only): menu state + applied settings
@@ -1604,6 +1657,17 @@ function frame() {
     vu.mat.opacity = vu.op;
     vistas[vi].position.set(vu.ox, vu.oy, cz + VISTA_Z);
     vistas[vi].rotation.y += vu.spin * dt;
+  }
+  for (const d of dressAll) { // I60 P2: dressing drift (world space, 2.2 u/s) + spin + wrap + re-tint on respawn
+    for (let i = 0; i < d.st.length; i++) {
+      const it = d.st[i];
+      it.z -= 2.2 * dt;
+      it.rx += it.sx * dt; it.ry += it.sy * dt; it.rz += it.sz * dt;
+      if (it.z < cz - 80) dressSpawn(d, i, cz, true);
+      dressWrite(d, i);
+    }
+    d.im.instanceMatrix.needsUpdate = true;
+    d.im.instanceColor.needsUpdate = true;
   }
   atmoStep(dt, sectorOf(CONFIG.encounters, Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs))); // I54 P6: sector atmosphere, every frame (matches the old wrap's placement)
   if (flashOp > 0) {
