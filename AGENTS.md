@@ -1,8 +1,8 @@
-﻿# AGENTS.md - Void Runner Flight
+﻿# AGENTS.md - Skywake
 
 ## Project
 
-Void Runner Flight is a 3D third-person forward-flight arcade space shooter built with **three.js** (no bundler: ES module import maps over vendored modules). It is the forward-flight redesign of Void Runner, per the plan in `void_runner_redesign.md` (this folder). Core loop: bounded auto-advancing forward flight (L/R + U/D steering with bank, boost, soft boundary forces; NO reverse, NO 6DOF), chase camera, hybrid combat (forward twin-cannon primaries, forward-cone assisted targeting with distance+threat+alignment+occlusion+lock scoring, RMB lock-on, homing missiles as first secondary), 5 themed SECTORS from reusable segments, data-driven encounter templates, enemy roster adapted from the old arena game plus new types, sector bosses, preserved score/combo/seeded-RNG/replay/fragmentation/golden-asteroid/power-up systems.
+Skywake (rebranded from "Void Runner Flight" at I50; localStorage key and historical docs keep the old name) is a 3D third-person forward-flight arcade space shooter built with **three.js** (no bundler: ES module import maps over vendored modules). It is the forward-flight redesign of Void Runner, per the plan in `void_runner_redesign.md` (this folder). Core loop: bounded auto-advancing forward flight (L/R + U/D steering with bank, boost, soft boundary forces; NO reverse, NO 6DOF), chase camera, hybrid combat (forward twin-cannon primaries, forward-cone assisted targeting with distance+threat+alignment+occlusion+lock scoring, RMB lock-on, homing missiles as first secondary), 5 themed SECTORS from reusable segments, data-driven encounter templates, enemy roster adapted from the old arena game plus new types, sector bosses, preserved score/combo/seeded-RNG/replay/fragmentation/golden-asteroid/power-up systems.
 
 Lineage: copy-migrated 2026-11-29 from E:\Game (Void Runner, stable at 11fba63, 700+ iterations, live on GitHub Pages). E:\Game stays stable and is the IN-PLACE AUDIT SOURCE per the redesign doc phase-0 rule (audit before editing; never rewrite E:\Game).
 

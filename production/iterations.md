@@ -1017,3 +1017,17 @@ assist indicator.
 > **Visible behavior change (documented):** sector 4+ (win 38+, diff 1.45) a rose long-gun artillery platform occasionally drifts in ahead, settles onto a strafe ring around your ship and holds a z-standoff, its big barrel sweeping to you. Every ~2.8 s the barrel burns red-hot for 1.1 s (the tell) and then looses one fat, slow, lead-aimed bolt - dodge the rhythm, and it kites: close in and it spirals out, fall away and it re-closes. 8 hp (tanky), 450 pts, lock-on priority 1.5. The tactical answer: burn it between bolts, or keep moving off its aim line.
 
 > **Next candidates:** (1) the queued user side-tasks from I48 - brainstorm a NEW game name (not "Void Runner"), create a NEW GitHub repo, deploy to GitHub Pages (import-map static dist), PWA install + mobile-landscape D-pad + responsive sizing; (2) the remaining legacy fleet is now COMPLETE (aegis I48 + batter I49 close the set) - shift to content / camera / menu / levels: camera-angle improvement at far distance (research), menu reorg (Continue / New Game / Settings), linear level design with per-level bosses (levels 1-5).
+
+## I50 - SKYWAKE rebrand (user-side-task 1: new public game name, distinct from the legacy "Void Runner")
+
+> **Goal:** the game now ships under a new public identity - **SKYWAKE** (the hero is a rigid airship warship: "sky" + the wake it leaves). User-facing strings only; historical docs, code-header comments, and the internal localStorage key "voidrunner-flight.best" are deliberately untouched (data continuity + the design/ and production/ docs are historical records).
+>
+> **Frozen pre-registration:** .evidence/I50/README.md
+>
+> **Changed:** index.html (<title> + apple-mobile-web-app-title -> Skywake) / public/manifest.webmanifest (name + short_name -> Skywake) / README.md (H1 + rebrand note) / package.json (description) / AGENTS.md (H1 + project line, rebrand note, lineage line unchanged). Zero src/ logic change.
+>
+> **Gates (ALL PASS):** G1 npm test 261/261 (261 baseline unmoved, zero re-pins - string-only diff). G2 build OK + vendor pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017). G3 dist 7,321,924 B / 89 files (-16 B vs I49 7,321,940; under the 7,400,000 ceiling, headroom 78,076 B). G4 SMOKE50 (.evidence/I50/smoke50.cjs): 28/28 assets ready in 1535 ms, load failures 0, console 0/0, exceptions 0, NaN 0, TITLE OK (Skywake) / APPLE_TITLE OK (Skywake) / MANIFEST_NAME OK served over http (Skywake / Skywake) / ENGINE OK (three.js r187) / GO hidden; screenshot rebrand50.png. G5 cleanup: smoke chrome + serve.mjs SIGKILLed, stray-process check clean.
+>
+> **Fix during G4:** first SMOKE50 run crashed (JSON.parse "[object Object]") - an in-page async IIFE for the manifest fetch returned a Promise under Runtime.evaluate without awaitPromise; reworked to a Node-side fetch of http://127.0.0.1:4173/public/manifest.webmanifest (same frozen criterion: manifest.name served over http === "Skywake").
+>
+> **Next candidates:** (1) create the new GitHub repo "skywake" (user Rajibsigdel12345) + full-history push + GitHub Pages deploy via the existing .github/workflows/deploy-pages.yml (delegate push to a subagent); (2) I51 mobile touch controls + responsive hardening (D-pad + fire + view/lock/pause buttons, landscape, resize); (3) then the content work: camera-angle improvement at far distance (research), menu reorg (Continue / New Game / Settings), linear level design with per-level bosses (levels 1-5).

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Void Runner Flight - 3D third-person forward-flight arcade space shooter (three.js, no bundler: import maps + vendored modules). Forward-flight redesign of Void Runner (E:/Game), plan: void_runner_redesign.md",
+  "description": "Skywake - 3D third-person forward-flight arcade space shooter (three.js, no bundler: import maps + vendored modules). Forward-flight redesign of the legacy Void Runner (E:/Game), plan: void_runner_redesign.md",
   "scripts": {
     "vendor": "node scripts/vendor.mjs",
     "dev": "node scripts/serve.mjs 5173",
