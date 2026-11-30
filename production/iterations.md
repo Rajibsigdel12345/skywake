@@ -1866,3 +1866,12 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
 - npm test 434/434 (render-only, 0 core change). Build clean.
 - SMOKE97 PASS, console 0-0, no NaN: vis97 (4215/9267) sky {tex:true, w:2048, h:1024, map:303}, field 6; SMOKE97C (4221/9273, console-event collector) CONSOLE err=0 exc=0 nan=noNaN; sweep97 (4217/9269) + fine sweep (4219/9271) shots all reviewed.
 - Residual candidates: headless perf/device QA soak (frame-time p50/p95 + heap drift over 2-3 min gameplay; SwiftShader = pessimistic, drift/leak is the signal), Poly Haven CC0 rock PBR (budget-sensitive: 225 KB headroom, KTX2 or ceiling renegotiation), arena/zone variety.
+
+## I98 - Headless perf/device QA soak (Phase 6): 150 s / 8,392-frame gameplay soak, zero drift, NO fix needed (2026-12-01)
+
+- Plan (carried from the I97 residual list; Phase 6 performance/device QA): one 150 s continuous gameplay soak in headless Chrome. SwiftShader software rendering = pessimistic vs a user GPU, so frame DRIFT and heap LEAK are the valid signals; absolute FPS is not.
+- Method (SOAK98, ports 4223/9275, cloned from the SMOKE97C console-collector scaffold): in-page rAF frame-time sampler (window.__perf, cap 20,000 samples) over god-mode gameplay (menuNew+god, natural rock field), 3 heap probes (start/mid/end via performance.memory), console event collector + NaN HUD check, title+game screenshots.
+- Results: frames = 8,392 in 150 s (~56 fps even under SwiftShader); p50 = 17.8 ms, p95 = 18.3 ms (0.5 ms spread = no jank); maxMs = 248.4 = a SINGLE isolated spike (one-time lazy GPU upload, same class as the legacy E114 I709 finding - never recurred); frame drift first300 = 18.74 ms -> last300 = 17.77 ms (warms up, no degradation); heap mem0 = 31 MB -> mid = 21 MB -> end = 26 MB (startup lazy-upload blip settles, NO unbounded drift); field 8 (active spawn/despawn, no accumulation); CONSOLE err=0 exc=0, no NaN.
+- Verdict: PASS - no performance fix needed. The one-time lazy-upload pattern is known and covered by the existing settle/warm gate; nothing to ship.
+- Files: docs-only (this entry). No src/dist change; dist stays 8,074,350 B / 98 files. npm test 434/434 unchanged (no code touched).
+- Residual candidates: Poly Haven CC0 rock PBR on asteroids (budget-sensitive: 225,650 B headroom under the 8.3 MB ceiling, needs KTX2 or a pre-registered ceiling renegotiation), arena/zone variety, and the human-on-real-GPU device-matrix smoke (5-min + 15-min check) which only a user device can answer.
