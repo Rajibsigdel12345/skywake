@@ -198,7 +198,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_wasp.glb": 200000, // I45 NEW cap (measured 131,712 B),
     "enemy_beacon.glb": 200000, // I46 NEW cap (measured 172,276 B),
     "enemy_sweeper.glb": 150000, // I47 NEW cap (measured 116,196 B)
-    "enemy_aegis.glb": 60000, // I48 NEW cap (measured 39,900 B)
+    "enemy_aegis.glb": 210000, // I68 v2 (measured 170,880 B; raw 347,512 B; I48 was 60,000 cap / 39,900 B)
     "enemy_batter.glb": 400000 // I67 v2 (measured 367,712 B; raw 668,268 B)
   };
   const d = all();
@@ -446,12 +446,12 @@ test("I47: sweeper GLB - 3 flat identity nodes + per-prim tris EXACT (4,004 tota
   assert.equal(p["VR_Sweeper_Arc"].color, true);
 });
 
-test("I48: aegis GLB - 2 flat identity nodes + per-prim tris EXACT (2,046 total) + COLOR_0", () => {
+test("I68: aegis v2 GLB - 2 flat identity nodes + per-prim tris EXACT (5,306 total) + COLOR_0", () => {
   const d = all()["enemy_aegis.glb"];
   const p = byName(d);
-  assert.equal(p["VR_Aegis_Body"].tris, 1630);
-  assert.equal(p["VR_Aegis_Shield"].tris, 416);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2046);
+  assert.equal(p["VR_Aegis_Body"].tris, 4066);
+  assert.equal(p["VR_Aegis_Shield"].tris, 1240);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 5306);
   assert.equal(p["VR_Aegis_Body"].color, true);
   assert.equal(p["VR_Aegis_Shield"].color, true);
 });
