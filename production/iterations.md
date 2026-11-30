@@ -1208,3 +1208,29 @@ assist indicator.
 **Evidence only:** 0 source changes, dist byte-identical 7,361,699 B / 93 files. npm test 371/371 green (unchanged). Vendor pins 4/4 EXACT.
 
 **Process-hygiene note:** a stray-process scan after the smoke surfaced chrome.exe PIDs matching *playwright_chromiumdev_profile*. Verified via the Playwright MCP browser tab list: that browser is the current active MCP instance (one tab, about:blank), not my smoke chrome (mine used vr-cdp-i64-* user-data-dirs, fully self-killed). The PIDs were renderer churn of the MCP-held browser while it sat idle - left alone on purpose; killing them by hand would desync the MCP. No orphans remain.
+
+## I65 - Cockpit control-mapping + mobile playtest watch (smoke-side root causes fixed, SMOKE65 32/32)
+
+> **Goal:** user-requested playtest watch: (a) cockpit control mapping - confirm W/A/S/D steer screen-relative (incl. the I39 roll correction) in the cockpit view; (b) mobile black bar - confirm the canvas fills the full viewport (portrait + landscape) and all touch controls sit in-viewport. No user-facing behavior change: +4 DEBUG-gated probes.
+
+**Changed:** src/main.js 122,074 B (+443 B vs I63 121,137; CRLF pure ASCII): the __vr block gained 4 hooks inside `if (DEBUG)`: `get pos()`, `get vp()`, `holdKey(k)`, `releaseKey(k)` (direct keys-Set injection - synthetic KeyboardEvent is flaky in headless Chrome).
+
+**Root cause A - mobile NOVR (both orientations): NOT a page bug.** CDP console messages accumulate across navigations in the same target; the harness waitAssets(30) was satisfied by STALE "asset ready" console messages from the previous (desktop) document (44/119 ms - impossible for a fresh load), so window.__vr was evaluated before the new document module graph finished. Proof (probe65d.cjs): Log.enable + performance.getEntriesByType("resource") filtered by startTime > navigation start => mobile __vr present at t+659 ms, 0 errors - the page is fine. Fix (harness only): freshGlb() (fresh-resource count) + waitVR(label, timeoutMs) polling !!window.__vr + freshGlb with transition logging; the D-part waitAssets replaced.
+
+**Root cause B - screenshot view-swap (cockpit-fly showed chase, chase-fly showed cockpit): compositor lag.** Page.captureScreenshot captures the last composited frame; under the headless rAF->setTimeout(16 ms) patch a capture taken right after 2 renderFrame() pumps can still show the previous view. Fix (harness only): shot() logs SHOT_STATE {vm, shipVisible, frameVisible, crosshairDisplay} before capture, then settles 3x (renderFrame + 120 ms sleep) before capturing; SHOT_STATE confirms state-at-capture matches the tag.
+
+**Robustness:** send() gained a 5000 ms timeout (rejects CDP_TIMEOUT <method>) - probe65e hung indefinitely on a half-dead websocket until the 150 s watchdog fired.
+
+**Cockpit mapping PROVEN screen-relative incl. I39 roll correction:** SMOKE65 B-part, banked W+D: dx -4.83 / dy 1.22 @ bank 0.257 -> 0.328 => dy/dx approx 0.25 (world-locked would be approx 1.0; I39 rotates the input accel by R_worldz(-rig.roll) so W/A/S/D stay screen-relative under bank). A-part: W/A/S/D axes + decay all correct.
+
+**SMOKE65 v4 PASS 32/32 (foreground run):** desktop 24/24 (B00-B3 banked roll-correction; A W/A/S/D axis + decay; D0-D3 x port + land) + mobile 8/8 (canvas fills 390x844 / 844x390 with cl/ct 0; all 9 touch buttons in-viewport; rotate-hint block-portrait / none-landscape). CONSOLE_ERRORS 0 / EXCEPTIONS 0.
+
+**4 shots viewed:** shot-cockpit-fly (true cockpit - trapezoid frame, cyan deck, crosshair, no ship), shot-chase-fly (chase - ship visible, no frame), shot-port-play (portrait full-bleed, D-pad + FIRE/LOCK/VIEW/BST/pause in-viewport, rotate-hint visible), shot-land-play (landscape full-bleed, D-pad + FIRE in-viewport). Minor cosmetic (not a blocker): top HUD text overlaps the rotate-hint band in portrait - queued for the I66 UI pass.
+
+**Process:** deploy remote re-pointed this session - git remote remove origin + rename skywake origin; origin = https://github.com/Rajibsigdel12345/skywake.git (main 33047e3 / gh-pages 1294a1e live at I63). The void-runner-flight remote was removed (user is deleting that repo).
+
+**Quality bar:** npm test 371/371 green. npm run build green, vendor pins 4/4 EXACT (A65DE049A7F38B40 / 7AB0784CD2532367 / F549248412C62B9A / 7FF9ACF50F006017). dist 7,362,227 B / 93 files (+528 B / 0 files vs I63 close 7,361,699 / 93 = minified debug hooks; ceiling 7,400,000 B unchanged, headroom 37,773 B). Console 0-0.
+
+**Deploy:** none - debug-only probes, not user-facing. The push of main rides the next code deploy (I66).
+
+**Next: I66 = the user redesign bundle (spec first, then build):** bounded-cone mouse aim (clamped angular offset - NOT a screen-wide pointer; ship translation must keep its meaning) + OS-cursor hide during play + pace slowdown (measure approach speed before/after with the sweep infra) + third-person / height camera work + cockpit polish + the portrait HUD-overlap fix.
