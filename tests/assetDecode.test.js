@@ -186,7 +186,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "splitter.glb": 120000, // I25 pre-registered cap (I32 rev B measured 74,740 B)
     "artillery.glb": 120000, // I27 pre-registered cap (measured 49,552 B; I27.1 rev A 49,504 B; I30 rev B 71,368 B)
     "carrier.glb": 120000, // I29 pre-registered cap (I31 rev C measured 78,148 B)
-    "stinger.glb": 90000, // I34 NEW cap (v1 57,100 B; v2 measured 67,752 B)
+    "stinger.glb": 90000, // I34 NEW cap (v1 57,100 B; v2 measured 67,752 B; I84 v3 measured 80,564 B)
     "drone.glb": 90000, // I36 NEW cap (v1 61,272 B; v2 measured 70,024 B)
     "boss.glb": 260000, // I37 NEW cap (v1 79,996 B; v2 measured 202,216 B)
     "enemy_phantom.glb": 320000, // I40 NEW cap (measured 299,136 B)
@@ -222,16 +222,19 @@ test("I79: seeker v3 GLB - 3 flat identity nodes + per-prim tris EXACT (7,276 to
   assert.equal(p["VR_Seeker_Engine"].color, true);
 });
 
-test("I34: stinger v2 GLB - 2 flat identity nodes + per-prim tris EXACT (4,452 total) + +X-forward contract", () => {
+test("I84: stinger v3 GLB - 3 flat identity nodes + per-prim tris EXACT (5,012 total) + +X-forward contract", () => {
   const d = all()["stinger.glb"];
-  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Stinger_Body", "VR_Stinger_Core"].sort());
+  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Stinger_Hull", "VR_Stinger_Tail", "VR_Stinger_Core"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Stinger_Body"].tris, 4052);
-  assert.equal(p["VR_Stinger_Core"].tris, 400);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 4452);
-  assert.ok(Math.abs(p["VR_Stinger_Body"].xspan - 3.81) / 3.81 < 0.02, "stinger body xspan drift (forward contract)");
-  assert.ok(Math.abs(p["VR_Stinger_Core"].xspan - 0.515) / 0.515 < 0.02, "stinger core xspan drift");
-  assert.equal(p["VR_Stinger_Body"].color, true);
+  assert.equal(p["VR_Stinger_Hull"].tris, 3194);
+  assert.equal(p["VR_Stinger_Tail"].tris, 880);
+  assert.equal(p["VR_Stinger_Core"].tris, 938);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 5012);
+  assert.ok(Math.abs(p["VR_Stinger_Hull"].xspan - 2.72) / 2.72 < 0.02, "stinger hull xspan drift (forward contract)");
+  assert.ok(Math.abs(p["VR_Stinger_Tail"].xspan - 0.80) / 0.80 < 0.02, "stinger tail xspan drift");
+  assert.ok(Math.abs(p["VR_Stinger_Core"].xspan - 0.33) / 0.33 < 0.02, "stinger core xspan drift");
+  assert.equal(p["VR_Stinger_Hull"].color, true);
+  assert.equal(p["VR_Stinger_Tail"].color, true);
   assert.equal(p["VR_Stinger_Core"].color, true);
 });
 

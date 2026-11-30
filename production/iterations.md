@@ -1664,3 +1664,24 @@ Verified WITH MEASUREMENT:
 
 Files: src/core/config.js, src/main.js, tests/cameraRig.test.js, production/iterations.md.
 Residual (I84+): fleet remaster of the next-weakest ships (stinger 67.7 KB / drone 70.0 / artillery 71.4 / splitter 74.7 / carrier 78.1 / warden 82.3 / sentry 88.7; budget one GLB <= ~90 KB encoded, ~5-6k tris @ ~19 B/tri, Blender 5.2.3 headless, I609 encode, re-measure dist per landing; reference builds in .evidence/I79/); wave-8/9 clearance-transition pacing only if the user re-reports.
+
+## I84 - Fleet remaster: stinger v3 "weave dart" Blender remaster (2026-12-01)
+
+Goal: user standing critique - the new enemy types don't read as real spaceships; model better ones. I84 = remaster the weakest fleet GLB (stinger, 67,752 B v2 "flat" read) in Blender 5.2.3 headless with the I79 silhouette-first airship-warship greeble language. FROZEN scope .evidence/I84/scope-check-I84.md.
+
+Changes:
+- assets/stinger.glb: v3 "weave dart" - 3 flat identity nodes VR_Stinger_Hull (3,194 t) + VR_Stinger_Tail (880 t) + VR_Stinger_Core (938 t) = 5,012 t (frozen bands 3100-3900/850-1300/700-1100/tot 4650-6300; ALL_GATES_PASS in build). Silhouette: slim needle + long stinger probe + compact swept cruciform wings + twin swept vertical tails (the weave read), distinct from seeker (wide delta) and flyer (flat wide wings). build_stinger84.py detail pass 2 (30-gon 10-station tube, 3 inset bands, wing pods/fillets, rear 16-gon intake + slats, extra greeble rows) after pass 1 under-filled the bands.
+- ENVELOPE DEVIATION documented WITH MEASUREMENT: hull mn x = -1.04 vs frozen -0.95 (rear flank greeble row at x=0.05-7x0.15-0.04); proportions fine (RAD 1.646), recorded, not re-cut.
+- I609 encode (encode84.cjs, INDICES mode, byteStride all views, determinism + lossless checks): assets/stinger.glb = 80,564 B sha16 23F2D004686837FC (cap 90,000 B; v2 67,752 B backed up .evidence/I84/orig/stinger_v2_current.glb).
+- tests/assetDecode.test.js re-pin WITH MEASUREMENT, 7 replacements (node set 2->3 names, per-prim tris EXACT 3194/880/938, total 4452->5012, xspan pins 3.81/0.515 -> 2.72/0.80/0.33, color asserts x3, byte-cap comment). FIRST ATTEMPT FAILED (repin84.cjs multi-line templates used LF vs file CRLF) - fixed repin84b.cjs with eol detection (cr=467/lf=467, CRLF preserved).
+- src/main.js: +nodeProbe(prefix) DEBUG-ONLY hook (GLB node set + world-visible count + per-node material emissive) - the reusable in-game GLB gate for all remaining fleet remasters (the smoke can't reach module-local scene).
+
+Verified WITH MEASUREMENT:
+- npm test 414/414 green.
+- dist 7,893,236 B / 94 files WITH MEASUREMENT (pre-nodeProbe 7,892,877; +359 B hook; under 8,000,000 ceiling, headroom 106,764 B).
+- probe84 xspans (glb Y-up): hull 2.720 / tail 0.800 / core 0.330; hull mn/mx x -1.04/1.68.
+- SMOKE84 PASS 15/15: S1 stinger spawned alive (fieldTypes {stinger:1}, ship pos finite no NaN); S2 v3 GLB live (1 world-visible each Hull/Tail/Core, no v2 VR_Stinger_Body anywhere in scene [pool tot 12/12/12], Core emissive 37d5ff cyan, Hull+Tail 22344d steel-blue); S3 cockpit frame children=13 (I83 intact) + ship hidden/frame visible; G4 cursor none + PWA manifest (Skywake/standalone/landscape ../+../ 512+192) + sw.js; C1 desktop 0-0 + no-NaN + C-mobile 844x390 boot 0-0.
+- SCREENSHOTS (view_image): smoke84_chase.png - stinger reads as a real winged fighter dart (swept wings, twin tails, glowing cyan core) among the belt. smoke84_cockpit.png - I83 cockpit frame + instrument lights intact.
+
+Files: assets/stinger.glb, tests/assetDecode.test.js, src/main.js (nodeProbe), production/iterations.md.
+Residual (I85+): fleet remaster next-weakest - drone 70.0 KB / artillery 71.4 / splitter 74.7 / carrier 78.1 / warden 82.3 / sentry 88.7; same pipeline (scope/build/encode/probe/repin/smoke with nodeProbe gate per ship; check each ship's node routing in main.js setEnemyGLB BEFORE freezing node names; ~90 KB budget each, re-measure dist per landing).
