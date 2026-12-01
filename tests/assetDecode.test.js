@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb", "enemy_beacon.glb", "enemy_sweeper.glb", "enemy_aegis.glb", "enemy_batter.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb", "enemy_beacon.glb", "enemy_sweeper.glb", "enemy_aegis.glb", "enemy_batter.glb", "landmark_beltgate.glb", "landmark_gravecomet.glb", "landmark_brokenstation.glb", "landmark_dominiongate.glb", "landmark_mothership.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -199,7 +199,12 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_beacon.glb": 335000, // I107 v2 remaster cap (measured 316,940 B)
     "enemy_sweeper.glb": 420000, // I47 v2 remaster cap (measured 401,952 B)
     "enemy_aegis.glb": 210000, // I68 v2 (measured 170,880 B; raw 347,512 B; I48 was 60,000 cap / 39,900 B)
-    "enemy_batter.glb": 400000 // I67 v2 (measured 367,712 B; raw 668,268 B)
+    "enemy_batter.glb": 400000, // I67 v2 (measured 367,712 B; raw 668,268 B)
+    "landmark_beltgate.glb": 150000, // I109 cap (measured 111,140 B)
+    "landmark_gravecomet.glb": 400000, // I109 cap (measured 299,260 B)
+    "landmark_brokenstation.glb": 170000, // I109 cap (measured 124,196 B)
+    "landmark_dominiongate.glb": 135000, // I109 cap (measured 98,880 B)
+    "landmark_mothership.glb": 140000 // I109 cap (measured 105,220 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -467,4 +472,60 @@ test("I67: batter v2 GLB - 2 flat identity nodes + per-prim tris EXACT (7,792 to
   assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 7792);
   assert.equal(p["VR_Batter_Hull"].color, true);
   assert.equal(p["VR_Batter_Barrel"].color, true);
+});
+
+test("I109: landmark beltgate GLB - 3 flat identity nodes + per-prim tris EXACT (2,868 total) + COLOR_0", () => {
+  const d = all()["landmark_beltgate.glb"];
+  const p = byName(d);
+  assert.equal(p["VR_L1_Hull"].tris, 2412);
+  assert.equal(p["VR_L1_Glow"].tris, 384);
+  assert.equal(p["VR_L1_Dark"].tris, 72);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2868);
+  assert.equal(p["VR_L1_Hull"].color, true);
+  assert.equal(p["VR_L1_Glow"].color, true);
+  assert.equal(p["VR_L1_Dark"].color, true);
+});
+
+test("I109: landmark gravecomet GLB - 2 flat identity nodes + per-prim tris EXACT (5,520 total) + COLOR_0", () => {
+  const d = all()["landmark_gravecomet.glb"];
+  const p = byName(d);
+  assert.equal(p["VR_L2_Hull"].tris, 5440);
+  assert.equal(p["VR_L2_Glow"].tris, 80);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 5520);
+  assert.equal(p["VR_L2_Hull"].color, true);
+  assert.equal(p["VR_L2_Glow"].color, true);
+});
+
+test("I109: landmark brokenstation GLB - 2 flat identity nodes + per-prim tris EXACT (3,240 total) + COLOR_0", () => {
+  const d = all()["landmark_brokenstation.glb"];
+  const p = byName(d);
+  assert.equal(p["VR_L3_Hull"].tris, 2908);
+  assert.equal(p["VR_L3_Glow"].tris, 332);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 3240);
+  assert.equal(p["VR_L3_Hull"].color, true);
+  assert.equal(p["VR_L3_Glow"].color, true);
+});
+
+test("I109: landmark dominiongate GLB - 4 flat identity nodes + per-prim tris EXACT (2,532 total) + COLOR_0", () => {
+  const d = all()["landmark_dominiongate.glb"];
+  const p = byName(d);
+  assert.equal(p["VR_L4_Hull"].tris, 2292);
+  assert.equal(p["VR_L4_Glow"].tris, 84);
+  assert.equal(p["VR_L4_Dark"].tris, 48);
+  assert.equal(p["VR_L4_Capital"].tris, 108);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2532);
+  assert.equal(p["VR_L4_Hull"].color, true);
+  assert.equal(p["VR_L4_Glow"].color, true);
+  assert.equal(p["VR_L4_Dark"].color, true);
+  assert.equal(p["VR_L4_Capital"].color, true);
+});
+
+test("I109: landmark mothership GLB - 2 flat identity nodes + per-prim tris EXACT (2,144 total) + COLOR_0", () => {
+  const d = all()["landmark_mothership.glb"];
+  const p = byName(d);
+  assert.equal(p["VR_L5_Hull"].tris, 2084);
+  assert.equal(p["VR_L5_Glow"].tris, 60);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2144);
+  assert.equal(p["VR_L5_Hull"].color, true);
+  assert.equal(p["VR_L5_Glow"].color, true);
 });

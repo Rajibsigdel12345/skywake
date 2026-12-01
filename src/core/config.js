@@ -528,5 +528,17 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     },
   },
   pips: { maxCount: 8, rearColor: "#ff7a5a", sideColor: "#8fd0ff" }, // I55: off-screen hazard pips
-  ship: { radius: 1.4 }, // collision radius (lateral plane)
+  ship: { radius: 1.4 }, // collision radius (lateral plane)
+  landmarks: {   // I109: one signature per-sector megastructure scrolled PAST (world-space, fog-reveal, non-interactive)
+    spawnAhead: 500,    // u: materialize window ahead of the ship (fog far ~300 -> reveal on approach)
+    cullBehind: 24,     // u: cull once passed (behind the ship, fogged)
+    pool: 8,            // render pool groups (<= 1-2 visible at once)
+    items: [
+      { sector: 0, z: 600,  x: -95,  y: 30,  scale: 36, spin: 0.02,   yaw: 1.15 }, // L1 beltgate
+      { sector: 1, z: 2140, x: 110,  y: -35, scale: 34, spin: -0.015, yaw: 0.6 },  // L2 gravecomet
+      { sector: 2, z: 3940, x: -105, y: 40,  scale: 38, spin: 0.018,  yaw: 1.2 },  // L3 brokenstation
+      { sector: 3, z: 5740, x: 90,   y: -45, scale: 44, spin: 0.022,  yaw: 0.4 },  // L4 dominiongate
+      { sector: 4, z: 7540, x: -120, y: 25,  scale: 52, spin: 0.012,  yaw: 0.9 },  // L5 mothership
+    ],
+  },
 });

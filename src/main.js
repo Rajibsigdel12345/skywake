@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./core/config.js";
 import { FlightController } from "./core/flight.js";
+import { createLandmarks } from "./core/landmarks.js"; // I109
 import { CameraRig } from "./core/cameraRig.js";
 import { AsteroidField } from "./core/asteroidField.js";
 import { Combat } from "./core/combat.js";
@@ -663,6 +664,11 @@ assets.onAsset((name, entry) => {
   else if (name === "sweeper") setEnemyGLB("sweeper", entry.object); // I47 (E:/Game I617 remaster: 4,004 t)
   else if (name === "aegis") setEnemyGLB("aegis", entry.object); // I48 (E:/Game ST-666 legacy: 2,046 t)
   else if (name === "batter") setEnemyGLB("batter", entry.object); // I49 (E:/Game ST-665 legacy: 2,176 t)
+  else if (name === "landmark0") setLandmarkGLB(0, entry.object); // I109 L1 beltgate
+  else if (name === "landmark1") setLandmarkGLB(1, entry.object); // I109 L2 gravecomet
+  else if (name === "landmark2") setLandmarkGLB(2, entry.object); // I109 L3 brokenstation
+  else if (name === "landmark3") setLandmarkGLB(3, entry.object); // I109 L4 dominiongate
+  else if (name === "landmark4") setLandmarkGLB(4, entry.object); // I109 L5 mothership
   else if (name === "debrisChunk") dressSetGeo(dressChunk, unitSphereGeo(firstGeo(entry.object))); // I60
   else if (name === "debrisSliver") dressSetGeo(dressSliver, unitSphereGeo(firstGeo(entry.object))); // I60
   else if (name === "boss") setBossGLB(entry.object); // I17
@@ -963,6 +969,79 @@ else if (kind === "sweeper") n.material = sweeperBodyMat; // I47: hull
   }
 }
 
+// ---------- I109: per-sector scrolling landmarks (one signature megastructure per sector) ----------
+// Non-interactive, world-space, scrolls past at flight speed (fog-reveal). 5 sector material
+// sets + shared dark. Node-name vocabulary (LOAD-BEARING, substring, order matters):
+// Glow -> sector emissive, Dark -> shared dark, Capital -> L4 capital hull, else -> sector Hull.
+const lmDarkMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.6, metalness: 0.4, flatShading: true, vertexColors: true });
+const LM_SECTOR_MATS = [
+  { hull: { color: 0x9aa4b8, roughness: 0.55, metalness: 0.5 }, glow: { color: 0x33200f, emissive: 0xffb347, emissiveIntensity: 0.9 } },   // L1 beltgate
+  { hull: { color: 0xbfd4dc, roughness: 0.7, metalness: 0.05 }, glow: { color: 0x0f2a28, emissive: 0x2dd4bf, emissiveIntensity: 1.2 } },   // L2 gravecomet
+  { hull: { color: 0x9a7a52, roughness: 0.75, metalness: 0.35 }, glow: { color: 0x2a1a0f, emissive: 0xffa040, emissiveIntensity: 0.7 } },  // L3 brokenstation
+  { hull: { color: 0x4a3a6a, roughness: 0.5, metalness: 0.6, capital: { color: 0x241a38, roughness: 0.6, metalness: 0.4 } }, glow: { color: 0x1a1030, emissive: 0xc0a0ff, emissiveIntensity: 1.0 } }, // L4 dominiongate
+  { hull: { color: 0x4a3030, roughness: 0.55, metalness: 0.5 }, glow: { color: 0x2a0f0a, emissive: 0xff5a2a, emissiveIntensity: 1.0 } },  // L5 mothership
+];
+const lmMats = LM_SECTOR_MATS.map((sm) => ({
+  hull: new THREE.MeshStandardMaterial({ color: sm.hull.color, roughness: sm.hull.roughness, metalness: sm.hull.metalness, flatShading: true, vertexColors: true }),
+  capital: sm.hull.capital ? new THREE.MeshStandardMaterial({ color: sm.hull.capital.color, roughness: sm.hull.capital.roughness, metalness: sm.hull.capital.metalness, flatShading: true, vertexColors: true }) : null,
+  glow: new THREE.MeshStandardMaterial({ color: sm.glow.color, emissive: sm.glow.emissive, emissiveIntensity: sm.glow.emissiveIntensity, roughness: 0.4, metalness: 0.0, flatShading: true, vertexColors: true }),
+}));
+const lmBodies = [null, null, null, null, null]; // unit-sphere normalized wrap per sector, or null until loaded
+const landmarks = createLandmarks(CONFIG); // I109 core windowing
+const LM_POOL = CONFIG.landmarks.pool;
+const lmPool = []; // LM_POOL groups, each holds one cloned body
+for (let i = 0; i < LM_POOL; i++) { const g = new THREE.Group(); g.visible = false; scene.add(g); lmPool.push(g); }
+
+function setLandmarkGLB(sector, object) {
+  object.traverse((n) => {
+    if (!n.isMesh) return;
+    ensureWhiteColors(n.geometry);
+    const nm = n.name || "";
+    const sm = lmMats[sector];
+    if (nm.indexOf("Glow") !== -1) n.material = sm.glow;
+    else if (nm.indexOf("Dark") !== -1) n.material = lmDarkMat;
+    else if (nm.indexOf("Capital") !== -1 && sm.capital) n.material = sm.capital;
+    else n.material = sm.hull;
+  });
+  const wrap = new THREE.Group();
+  wrap.add(object);
+  const box = new THREE.Box3().setFromObject(object);
+  const center = box.getCenter(new THREE.Vector3());
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  const s = 1 / (sphere.radius || 1);
+  wrap.scale.setScalar(s);
+  wrap.position.set(-center.x * s, -center.y * s, -center.z * s);
+  lmBodies[sector] = wrap;
+  for (const g of lmPool) { // point every pooled slot at this sector's body (re-bound on the next setLandmarkGLB)
+    if (g.userData.body) g.remove(g.userData.body);
+    const c = wrap.clone(true);
+    c.userData.sector = sector;
+    g.add(c);
+    g.userData.body = c;
+  }
+  syncLandmarks(); // a GLB may resolve before the first frame hook
+}
+
+function syncLandmarks() {
+  const items = landmarks.items;
+  for (let i = 0; i < LM_POOL; i++) {
+    const g = lmPool[i];
+    const it = items[i];
+    if (!it || !lmBodies[it.sector]) { g.visible = false; continue; }
+    let body = g.userData.body;
+    if (!body || body.userData.sector !== it.sector) { // (re)bind the pooled slot to this sector's body
+      if (body) g.remove(body);
+      body = lmBodies[it.sector].clone(true);
+      body.userData.sector = it.sector;
+      g.add(body);
+      g.userData.body = body;
+    }
+    g.visible = true;
+    g.position.set(it.x, it.y, it.z);
+    g.scale.setScalar(it.scale);
+    g.rotation.y = it.yaw + it.ang;
+  }
+}
 // Enemy bullets: stretched octahedra, Z-axis-aligned like the player bullets.
 const eBulletGeo = new THREE.OctahedronGeometry(0.3, 0);
 eBulletGeo.scale(1, 1, 1.8);
@@ -1652,6 +1731,8 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   rmTestRock() { const t = window.__vr._testRock; if (!t) return "none"; scene.remove(t); t.geometry.dispose(); const ii = field.items.findIndex((o) => o.id === 999999); if (ii !== -1) field.items.splice(ii, 1); window.__vr._testRock = null; return "removed"; }, // I75 debug probe (debug-only)
   setLights(px, py, pz, ai) { dir.position.set(px, py, pz); amb.intensity = ai; return "set " + dir.position.toArray().join(",") + " amb " + amb.intensity; }, // I75 debug probe (debug-only): live light experiment
   rockScreen() { const out = []; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.length < 10) { const v = o.position.clone().project(camera); if (v.z < 1) out.push({ x: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), y: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight), d: +o.position.distanceTo(camera.position).toFixed(1) }); } }); return out; }, // I75 debug probe (debug-only): rock screen positions + camera distance
+  get landmarks() { return { n: landmarks.items.length, zs: landmarks.items.map((it) => +it.z.toFixed(1)), glb: [0, 1, 2, 3, 4].map((s) => !!lmBodies[s]) }; }, // I109 smoke probe (debug-only)
+  zTele(z) { flight.z = z; return +flight.z.toFixed(1); }, // I109 smoke hook (debug-only)
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
 let mouseFire = false;
@@ -1672,6 +1753,7 @@ function restart() {
   flight.reset();
   rig.reset();
   field.reset(SEED);
+  landmarks.reset(); // I109: clear the scroll window + spin continuity
   combat.reset();
   targeting.reset();
   enemies.reset(SEED);
@@ -2119,6 +2201,7 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     d.im.instanceMatrix.needsUpdate = true;
     d.im.instanceColor.needsUpdate = true;
   }
+  landmarks.materialize(flight.z); landmarks.step(dt, flight.z); syncLandmarks(); // I109: per-sector scrolling landmarks (scenery, all screens)
   const wNowAtmo = Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs); // I63
   atmoStep(dt, (field.enc.endless ? sectorOfWrap : sectorOf)(field.enc, wNowAtmo)); // I54 P6: sector atmosphere (I63: NG+ wrap; base is bit-identical - field.enc IS CONFIG.encounters)
   if (flashOp > 0) {

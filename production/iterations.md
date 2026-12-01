@@ -2041,3 +2041,21 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
 - Budget: +121,424 B asset (253,136 - 131,712), 0 code. dist 9,818,146 -> 9,939,570 B / 101 files (+121,424 B). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 5,060,430 B.
 - npm test 438/438 (in-process runner scripts/run-tests.mjs).
 - Residual candidates (carry forward): fleet-ship remaster series COMPLETE (I105 sweeper / I106 gunship / I107 beacon / I108 wasp) - next is arena/zone variety + human-on-real-GPU device pass (production/device-qa-checklist.md).
+
+﻿## I109 - Per-sector scrolling landmarks (2026-12-02)
+
+- Goal: give the forward-flight a sense of place - 5 one-off per-sector MEGASTRUCTURE landmarks (L1 Belt Gate / L2 Grave Comet / L3 Broken Station / L4 Dominion Gate / L5 Mothership) that the player FLYES PAST, scrolling with the flight z and cycling every 8,640 u (cycleLen = 4 * 2160 zone length, derived from cfg.encounters + cfg.world). Pure scenery: 0 sim interaction, all screens (chase/cockpit), pool(8) Groups, cullBehind 24 / spawnAhead 500.
+- Store-first recon (per I105-I108 precedent): OGA Spacekit CC0 stations/ships are too generic AND wrong scale for one-off per-sector megastructures (player-scale ships, not km-scale gates); Kenney N/A -> modeled all 5 FROM SCRATCH in Blender 5.2.3 (shared MCP; work confined to collection Skywake_I109).
+- Assets (all EXT_meshopt_compressed, encoded via .evidence/I109/encodeI109.cjs, flat 1-4 identity nodes, vertex-colored):
+  - landmark_beltgate.glb 111,140 B / 2A0040AD413A40B8 / 2,868 t (VR_L1_Hull 2,412 / Glow 384 / Dark 72)
+  - landmark_gravecomet.glb 299,260 B / 5E283ACAB25E4593 / 5,520 t (VR_L2_Hull 5,440 / Glow 80)
+  - landmark_brokenstation.glb 124,196 B / 695F3A9C5064BA54 / 3,240 t (VR_L3_Hull 2,908 / Glow 332)
+  - landmark_dominiongate.glb 98,880 B / 023196F9D6E21BBC / 2,532 t (VR_L4_Hull 2,292 / Glow 84 / Dark 48 / Capital 108)
+  - landmark_mothership.glb 105,220 B / 3AD46989BB383D20 / 2,144 t (VR_L5_Hull 2,084 / Glow 60)
+  - total 738,696 B / 16,304 t
+- Core: src/core/landmarks.js (NEW, pure, NO three/DOM, NO RNG in step) - createLandmarks(cfg) where cfg = FULL CONFIG; materialize(shipZ) pure rebuild of active set over cycles c0-1..c0+1 (worldZ = base.z + c*cycleLen, active when in [shipZ-cullBehind, shipZ+spawnAhead], sorted by z); step(dt, shipZ) advances spin continuity (ang map) + culls; reset(). src/core/config.js + landmarks block (spawnAhead 500 / cullBehind 24 / pool 8 / 5 base items {sector,z,x,y,scale,spin,yaw}). src/render/assetLoader.js + 5 ASSETS entries. src/main.js R1-R6 wiring: import, onAsset -> setLandmarkGLB(sector, object) (per node: Glow -> sector glow mat / Dark -> lmDarkMat / Capital -> capital mat (L4 only) / else -> sector hull mat; bounding-sphere normalized, origin-centered, cloned into 8-slot pool), frame hook landmarks.materialize(flight.z) + step + syncLandmarks (unconditional scenery region), restart hook landmarks.reset(), __vr.landmarks probe + __vr.zTele(z).
+- Blender bugs found (5.2.3, carry forward): primitive_torus_add has NO arc kwarg (bmesh arc helper instead); BMFace has .verts NOT .vertices; a global bevel modifier tri-exploded the budget (monolith-only bevel); L2 subdiv under-count (rebuilt subdiv 4/3).
+- Tests: +9 unit (tests/landmarks.test.js: cycleLen 8640, materialize pure, window-bounded, full z-scan determinism, step-no-RNG, cull, wrap across cycle boundary, z-jump-down re-derive, reset) + 5 assetDecode pins (per-prim tris EXACT + COLOR_0 + byte caps 150k/400k/170k/135k/140k). npm test 447 -> 452/452 (in-process runner scripts/run-tests.mjs).
+- Build: dist 9,939,570 -> 10,682,591 B / 101 -> 107 files (+743,021 B / +6 files: 5 GLB + dist/src/core/landmarks.js). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 4,317,409 B.
+- SMOKE109 PASS (headless CDP 1280x720): 5/5 GLB served hash16+size exact; __vr.landmarks.glb [true x5] after load; zTele(600) -> n=1 zs=[600] (L1 Belt Gate materializes at its base z); ft 16.57 ms; noNaN; console 0-0. Screenshot .evidence/I109/smoke109_z600.png.
+- Residual candidates (carry forward): human-on-real-GPU device pass (production/device-qa-checklist.md); per-sector fog/atmo tie-in to the 5 landmark palettes if cheap; I108 residual note superseded (fleet-ship remaster series COMPLETE, arena/zone variety now started with this pass).
