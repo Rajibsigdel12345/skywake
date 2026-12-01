@@ -9,14 +9,15 @@
 //   shieldPop  sine 1320 Hz flat, 0.14 s      (shield absorbs a hit)
 //   overdrive  triangle 280 -> 920 Hz, 0.30 s (overdrive pickup)
 //   bomb       sine 150 -> 38 Hz, 0.45 s + low-passed noise burst
+//   chime      sine 523/784 Hz, 0.7-0.9 s    (I110: landmark flyby, distant bell)
 // Per-bus volume: one SFX bus (off/half/full -> gain 0/0.5/1 via sfxGainFor).
 
 import { sfxGainFor, musicGainFor } from "../core/menuState.js"; // I95: + music bus
 
-export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup"]);
+export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup", "chime"]);
 
 // I94: per-cue minimum replay gaps (ms) for rapid-fire cues (rate limit).
-const MIN_GAPS = { shot: 60, hit: 60, boom: 90, hurt: 250, levelup: 500 };
+const MIN_GAPS = { shot: 60, hit: 60, boom: 90, hurt: 250, levelup: 500, chime: 1500 };
 
 export function createSfx() {
   let ctx = null;
@@ -104,6 +105,7 @@ export function createSfx() {
         case "boom": tone("sine", 200, 45, 0.35, 0.3); noiseBurst(0.2, 0.25, 600); break;
         case "hurt": tone("sawtooth", 180, 60, 0.25, 0.3); noiseBurst(0.15, 0.3, 400); break;
         case "levelup": tone("sine", 440, 440, 0.09, 0.2, 0); tone("sine", 660, 660, 0.09, 0.2, 0.09); tone("sine", 880, 880, 0.12, 0.2, 0.18); break;
+        case "chime": tone("sine", 523.25, 523.25, 0.7, 0.06, 0); tone("sine", 783.99, 783.99, 0.9, 0.05, 0.14); break; // I110: landmark flyby (distant bell)
       }
       lastAt[name] = now;
       plays[name] = (plays[name] || 0) + 1;

@@ -2059,3 +2059,13 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
 - Build: dist 9,939,570 -> 10,682,591 B / 101 -> 107 files (+743,021 B / +6 files: 5 GLB + dist/src/core/landmarks.js). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 4,317,409 B.
 - SMOKE109 PASS (headless CDP 1280x720): 5/5 GLB served hash16+size exact; __vr.landmarks.glb [true x5] after load; zTele(600) -> n=1 zs=[600] (L1 Belt Gate materializes at its base z); ft 16.57 ms; noNaN; console 0-0. Screenshot .evidence/I109/smoke109_z600.png.
 - Residual candidates (carry forward): human-on-real-GPU device pass (production/device-qa-checklist.md); per-sector fog/atmo tie-in to the 5 landmark palettes if cheap; I108 residual note superseded (fleet-ship remaster series COMPLETE, arena/zone variety now started with this pass).
+
+## I110 - Landmark flyby beat (2026-12-02)
+
+- Goal: turn the I109 megastructure scenery into narrative scenery - flying past a landmark announces its name (toast + soft chime). Render-only: 0 draw calls, 0 assets.
+- Core: src/core/landmarks.js + crossed(shipZ) over an open (lastZ, shipZ] interval across cycles (correctness rests on flight.z strictly-monotonic in play - verified in src/core/flight.js); backward z re-anchors silently; reset() clears. src/core/config.js + label per landmark (proper nouns, English). src/render/audio.js + "chime" cue (C5->G5 distant bell, MIN_GAPS 1500). src/main.js frame hook: skip-if-busy (toastT <= 0.3 && screen play), announces nearest of a multi-cross only.
+- Tests: +7 (tests/landmarks.test.js crossing semantics: monotonic once-fire, label/sector, idempotency, backward re-anchor + re-cross, multi-cross sort, NG+ cycle-wrap fire, reset). npm test 452 -> 459/459.
+- Build: dist 10,682,591 -> 10,683,267 B / 107 files (+676 B code-only). Ceiling 15,000,000 B UNCHANGED.
+- SMOKE110 PASS (headless CDP 1280x720): 5/5 GLB exact; zTele(0)->zTele(600) fires toast "BELT GATE" (t 1.68); no re-pop at z 700; ft 16.55 ms; noNaN; console 0-0. Screenshot .evidence/I110/smoke110_flyby.png.
+- Also this iteration: design/roadmap-integration.md (maps the two user roadmaps in E:\Game - more-content + polish - onto Skywake state, ordered I111+ backlog).
+- Residual candidates (carry forward): per-sector chime motif variants; onboarding/first-run pass (roadmap P1); HUD readability audit; per-sector fog/atmo tie-in (I109 residual).

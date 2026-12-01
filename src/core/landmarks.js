@@ -31,10 +31,12 @@ export function createLandmarks(cfg) {
   const items = [];           // active: {id, sector, z, x, y, scale, spin, yaw, ang}
   const base = L.items;       // 5 entries {sector, z, x, y, scale, spin, yaw}
   const ang = {};             // id -> accumulated spin angle (continuity across frames)
+  let lastZ = null;        // I110: flyby-beat anchor (last shipZ; null = not yet anchored)
 
   function reset() {
     items.length = 0;
     for (const k in ang) delete ang[k];
+    lastZ = null; // I110: drop the flyby anchor
   }
 
   // Rebuild the active set as a pure function of shipZ (spin continuity carried by
@@ -79,5 +81,27 @@ export function createLandmarks(cfg) {
     }
   }
 
-  return { items, cycleLen, spawnAhead, cullBehind, reset, materialize, step };
+
+  // I110: flyby beat - the base items the ship just PASSED (forward-only interval
+  // (lastZ, shipZ]). Pure + deterministic: flight.z is monotonic in play, so each
+  // item fires exactly once; a backward z-jump (debug teleport) re-anchors without
+  // firing. Returns [{id, sector, z, label}] sorted by z ascending; [] otherwise.
+  function crossed(shipZ) {
+    if (lastZ === null) { lastZ = shipZ; return []; } // first frame: anchor, no flyby
+    if (shipZ < lastZ) { lastZ = shipZ; return []; }   // backward jump: re-anchor, no flyby
+    const out = [];
+    const c0 = cycleLen > 0 ? Math.floor(lastZ / cycleLen) : 0;
+    const c1 = cycleLen > 0 ? Math.floor(shipZ / cycleLen) : 0;
+    for (let c = c0; c <= c1; c++) {
+      if (c < 0) continue;
+      for (let i = 0; i < base.length; i++) {
+        const worldZ = base[i].z + c * cycleLen;
+        if (worldZ > lastZ && worldZ <= shipZ) out.push({ id: c * 10000 + i, sector: base[i].sector, z: worldZ, label: base[i].label || "" });
+      }
+    }
+    out.sort((a, b) => a.z - b.z);
+    lastZ = shipZ;
+    return out;
+  }
+  return { items, cycleLen, spawnAhead, cullBehind, reset, materialize, step, crossed };
 }

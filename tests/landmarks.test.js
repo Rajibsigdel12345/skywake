@@ -98,3 +98,70 @@ test("I109: reset clears the active set and spin continuity", () => {
   f.materialize(100);
   assert.equal(f.items[0].ang, 0, "spin continuity restarted after reset");
 });
+
+// I110: flyby-beat crossing pins - pure interval (lastZ, shipZ], once per item on a
+// monotonic pass, idempotent at a frozen frame, re-anchor on backward jumps, multi-cross
+// on big jumps, NG+ cycle wrap, reset clears the anchor. No three.js, no DOM.
+test("I110: crossed fires exactly once when the ship passes an item (monotonic frames)", () => {
+  const f = createLandmarks(cfg);
+  const hits = [];
+  for (let z = 0; z <= 620; z += 5) { f.materialize(z); for (const h of f.crossed(z)) hits.push(h.id + "@" + h.z); }
+  assert.deepEqual(hits, ["0@600"]);
+  for (let z = 625; z <= 700; z += 5) f.crossed(z); // flying on past: no re-fire
+  assert.equal(hits.length, 1);
+});
+
+test("I110: crossed carries the config label + sector", () => {
+  const f = createLandmarks(cfg);
+  f.crossed(500);
+  const x = f.crossed(610);
+  assert.equal(x.length, 1);
+  assert.equal(x[0].label, CONFIG.landmarks.items[0].label);
+  assert.equal(x[0].sector, 0);
+  assert.equal(x[0].z, 600);
+});
+
+test("I110: same-z repeat calls are no-ops (idempotent at a frozen frame)", () => {
+  const f = createLandmarks(cfg);
+  f.crossed(599);
+  const a = f.crossed(600);
+  const b = f.crossed(600);
+  const c = f.crossed(600);
+  assert.equal(a.length, 1);
+  assert.equal(b.length, 0);
+  assert.equal(c.length, 0);
+});
+
+test("I110: a backward z-jump re-anchors without firing (debug teleport)", () => {
+  const f = createLandmarks(cfg);
+  f.crossed(650); // crossed L1
+  assert.deepEqual(f.crossed(300), []); // teleport back: no flyby
+  const fwd = f.crossed(610); // fly through L1 again: a genuine forward crossing
+  assert.equal(fwd.length, 1);
+  assert.equal(fwd[0].z, 600);
+});
+
+test("I110: a big forward jump reports every crossed item, sorted by z", () => {
+  const f = createLandmarks(cfg);
+  f.crossed(100);
+  const x = f.crossed(2200); // crosses L1 (600) and L2 (2140)
+  assert.equal(x.length, 2);
+  assert.equal(x[0].z, 600);
+  assert.equal(x[1].z, 2140);
+});
+
+test("I110: NG+ cycle wrap - the same base item fires in cycle 1 under its own id", () => {
+  const f = createLandmarks(cfg);
+  f.crossed(CYCLE - 50);
+  const x = f.crossed(CYCLE + 620); // crosses L1 of cycle 1 at z = 600 + 8640
+  assert.equal(x.length, 1);
+  assert.equal(x[0].z, 600 + CYCLE);
+  assert.equal(x[0].id, 10000);
+});
+
+test("I110: reset clears the crossing state (no stale anchor)", () => {
+  const f = createLandmarks(cfg);
+  f.crossed(650);
+  f.reset();
+  assert.deepEqual(f.crossed(700), []); // fresh anchor at 700: nothing in (700, 700]
+});

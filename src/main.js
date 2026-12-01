@@ -2202,6 +2202,8 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     d.im.instanceColor.needsUpdate = true;
   }
   landmarks.materialize(flight.z); landmarks.step(dt, flight.z); syncLandmarks(); // I109: per-sector scrolling landmarks (scenery, all screens)
+  const lmX = landmarks.crossed(flight.z); // I110: flyby crossing (pure core; monotonic flight.z)
+  if (lmX.length > 0 && toastT <= 0.3 && menu.screen === "play") { toastText = lmX[0].label.toUpperCase(); toastT = 2; sfx.play("chime"); } // I110: landmark flyby beat (skip-if-busy: level/NG+ toasts win)
   const wNowAtmo = Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs); // I63
   atmoStep(dt, (field.enc.endless ? sectorOfWrap : sectorOf)(field.enc, wNowAtmo)); // I54 P6: sector atmosphere (I63: NG+ wrap; base is bit-identical - field.enc IS CONFIG.encounters)
   if (flashOp > 0) {
