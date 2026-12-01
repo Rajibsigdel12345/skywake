@@ -515,7 +515,12 @@ const rockAlbedoTex = new THREE.TextureLoader().load("assets/rock_albedo.jpg");
 rockAlbedoTex.colorSpace = THREE.SRGBColorSpace;
 rockAlbedoTex.wrapS = rockAlbedoTex.wrapT = THREE.ClampToEdgeWrapping;
 rockAlbedoTex.anisotropy = 4;
-const rockFx = { strength: 0.7, gain: 4.0, scale: 1.2 }; // I100 triplanar params (A/B-tuned in I100 close-up: crisp natural regolith grain, world-space texel density)
+const rockFx = { strength: 0.7, gain: 4.0, scale: 1.2, normalStrength: 0.5 }; // I100 triplanar params + I102 normal detail (normalStrength A/B-tuned in smoke102)
+// I102: triplanar CC0 rock NORMAL detail (assets/rock_normal.jpg, Poly Haven 'Moon 02' CC0) - micro-relief ON TOP of the geometry normals
+const rockNormalTex = new THREE.TextureLoader().load("assets/rock_normal.jpg");
+rockNormalTex.colorSpace = THREE.NoColorSpace;
+rockNormalTex.wrapS = rockNormalTex.wrapT = THREE.RepeatWrapping;
+rockNormalTex.anisotropy = 4;
 let rockShader = null;
 const rockVtCommon = `#include <common>
 varying vec3 vRockWPos;
@@ -529,6 +534,8 @@ uniform sampler2D uRockTex;
 uniform float uRockScale;
 uniform float uRockStrength;
 uniform float uRockGain;
+uniform sampler2D uRockNormalTex;
+uniform float uRockNormalStrength;
 varying vec3 vRockWPos;
 varying vec3 vRockWN;`;
 const rockFgColor = `#include <color_fragment>
@@ -541,11 +548,27 @@ const rockFgColor = `#include <color_fragment>
              + texture2D( uRockTex, rwP.xy ).rgb * rwN.z;
   diffuseColor.rgb *= mix( vec3(1.0), rwTri * uRockGain, uRockStrength );
 }`;
+const rockFgNormal = `#include <normal_fragment_maps>
+{
+  vec3 rwNP = vRockWPos * uRockScale;
+  vec3 rwNN = abs( normalize( vRockWN ) );
+  rwNN = rwNN / ( rwNN.x + rwNN.y + rwNN.z + 1e-4 );
+  float rwS = uRockNormalStrength;
+  vec2 rwNYz = ( texture2D( uRockNormalTex, rwNP.yz ).rgb * 2.0 - 1.0 ).xy;
+  vec2 rwNXz = ( texture2D( uRockNormalTex, rwNP.xz ).rgb * 2.0 - 1.0 ).xy;
+  vec2 rwNXy = ( texture2D( uRockNormalTex, rwNP.xy ).rgb * 2.0 - 1.0 ).xy;
+  vec3 rwRND = rwNN.x * vec3( 0.0, rwS * rwNYz.x, rwS * rwNYz.y )
+             + rwNN.y * vec3( rwS * rwNXz.x, 0.0, rwS * rwNXz.y )
+             + rwNN.z * vec3( rwS * rwNXy.x, rwS * rwNXy.y, 0.0 );
+  normal = normalize( ( viewMatrix * vec4( normalize( vRockWN + rwRND ), 0.0 ) ).xyz );
+}`;
 rockMat.onBeforeCompile = (shader) => {
   shader.uniforms.uRockTex = { value: rockAlbedoTex };
   shader.uniforms.uRockScale = { value: rockFx.scale };
   shader.uniforms.uRockStrength = { value: rockFx.strength };
   shader.uniforms.uRockGain = { value: rockFx.gain };
+  shader.uniforms.uRockNormalTex = { value: rockNormalTex };
+  shader.uniforms.uRockNormalStrength = { value: rockFx.normalStrength };
   rockShader = shader;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', rockVtCommon)
@@ -553,7 +576,8 @@ rockMat.onBeforeCompile = (shader) => {
     .replace('#include <beginnormal_vertex>', rockVtBeginN);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', rockFgCommon)
-    .replace('#include <color_fragment>', rockFgColor);
+    .replace('#include <color_fragment>', rockFgColor)
+    .replace('#include <normal_fragment_maps>', rockFgNormal);
 };
 const cometMat = new THREE.MeshStandardMaterial({ color: 0xcfd8e6, roughness: 0.5, metalness: 0.1, vertexColors: true, emissive: 0x2255cc, emissiveIntensity: 0.25 });
 const goldenRockMat = new THREE.MeshStandardMaterial({ color: 0xffc94d, roughness: 0.35, metalness: 0.7, vertexColors: true, emissive: 0xffa020, emissiveIntensity: 0.8 }); // I22: the golden asteroid
@@ -1620,8 +1644,8 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   fieldApproach() { const a = [], c = []; for (const o of field.items) { if (o.dead) continue; if (o.kind === "asteroid") a.push(-o.vz); else if (o.kind === "comet") c.push(-o.vz); } const st = (v) => v.length ? { n: v.length, min: +Math.min.apply(null, v).toFixed(2), max: +Math.max.apply(null, v).toFixed(2) } : { n: 0, min: null, max: null }; return { asteroids: st(a), comets: st(c) }; }, // I74 debug probe (debug-only): live approach-speed bands
   rockProbe() { const out = { rocks: [] }; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.rocks.length < 3) { const g = o.geometry; const c = g.getAttribute("color"); const n = g.getAttribute("normal"); let col = null; if (c) { let s = 0; const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let i = 0; i < c.count; i++) { const r = c.getX(i), gg = c.getY(i), b = c.getZ(i); s += r + gg + b; if (r < mn[0]) mn[0] = r; if (r > mx[0]) mx[0] = r; if (gg < mn[1]) mn[1] = gg; if (gg > mx[1]) mx[1] = gg; if (b < mn[2]) mn[2] = b; if (b > mx[2]) mx[2] = b; } col = { mean: +(s / (c.count * 3)).toFixed(3), mn: mn.map((v) => +v.toFixed(3)), mx: mx.map((v) => +v.toFixed(3)) }; } else col = "ABSENT"; let norm = null; if (n) { let s = 0, zero = 0; for (let i = 0; i < n.count; i++) { const l = Math.hypot(n.getX(i), n.getY(i), n.getZ(i)); if (l < 1e-6) zero++; s += l; } norm = { meanLen: +(s / n.count).toFixed(3), zero: zero }; } out.rocks.push({ x: o.position.x.toFixed(1), y: o.position.y.toFixed(1), z: o.position.z.toFixed(1), verts: g.attributes.position.count, indexed: g.index !== null, col: col, norm: norm }); } }); out.glb = { L: !!glbRocks.L[0], M: !!glbRocks.M[0], S: !!glbRocks.S[0], comet: !!glbComet, golden: !!glbGolden }; out.mat = { color: rockMat.color.getHexString(), vc: rockMat.vertexColors }; return out; }, // I75 debug probe (debug-only): live rock geometry/material state
   rockProbe2() { const out = {}; const f = scene.fog; out.fog = f ? { type: f.isFog ? "linear" : "exp2", near: f.near, far: f.far, density: f.density, color: f.color.getHexString() } : null; const lights = []; scene.traverse((o) => { if (o.isLight) lights.push({ t: o.type, i: o.intensity, c: o.color.getHexString(), p: [o.position.x, o.position.y, o.position.z].map((v) => +v.toFixed(1)), vis: o.visible }); }); out.lights = lights; out.renderer = { tm: renderer.toneMapping, cs: renderer.outputColorSpace, exp: renderer.toneMappingExposure }; const m = rockMat; out.rockMat = { color: m.color.getHexString(), emissive: m.emissive.getHexString(), side: m.side, flat: m.flatShading, obc: !!m.onBeforeCompile, op: m.opacity, tr: m.transparent, env: m.envMapIntensity }; let best = null; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && !best) best = o; }); if (best) { const g = best.geometry; const pos = g.getAttribute("position"); const nrm = g.getAttribute("normal"); const c = [0, 0, 0]; for (let i = 0; i < pos.count; i++) { c[0] += pos.getX(i); c[1] += pos.getY(i); c[2] += pos.getZ(i); } c[0] /= pos.count; c[1] /= pos.count; c[2] /= pos.count; let ssum = 0, neg = 0; for (let i = 0; i < pos.count; i++) { const vx = pos.getX(i) - c[0], vy = pos.getY(i) - c[1], vz = pos.getZ(i) - c[2]; const l = Math.hypot(vx, vy, vz) || 1; const d = (nrm.getX(i) * vx + nrm.getY(i) * vy + nrm.getZ(i) * vz) / l; ssum += d; if (d < 0) neg++; } out.rock0 = { outward: +(ssum / pos.count).toFixed(3), negFrac: +(neg / pos.count).toFixed(3) }; } return out; }, // I75 debug probe (debug-only): fog/lights/material/normal-orientation
-  rockTex() { const im = rockAlbedoTex ? rockAlbedoTex.image : null; return { loaded: !!(im && im.width), w: (im && im.width) || 0, h: (im && im.height) || 0, compiled: !!rockShader, fx: { strength: rockFx.strength, gain: rockFx.gain, scale: rockFx.scale }, live: rockShader ? { strength: +rockShader.uniforms.uRockStrength.value.toFixed(3), gain: +rockShader.uniforms.uRockGain.value.toFixed(3), scale: +rockShader.uniforms.uRockScale.value.toFixed(3) } : null }; }, // I100 triplanar rock-texture probe (debug-only)
-  rockTexSet(strength, gain, scale) { if (strength != null) rockFx.strength = +strength; if (gain != null) rockFx.gain = +gain; if (scale != null) rockFx.scale = +scale; if (rockShader) { rockShader.uniforms.uRockStrength.value = rockFx.strength; rockShader.uniforms.uRockGain.value = rockFx.gain; rockShader.uniforms.uRockScale.value = rockFx.scale; } return rockTex(); }, // I100 live triplanar rock-texture tuner (debug-only)
+  rockTex() { const im = rockAlbedoTex ? rockAlbedoTex.image : null; return { loaded: !!(im && im.width), w: (im && im.width) || 0, h: (im && im.height) || 0, compiled: !!rockShader, fx: { strength: rockFx.strength, gain: rockFx.gain, scale: rockFx.scale, normalStrength: rockFx.normalStrength }, live: rockShader ? { strength: +rockShader.uniforms.uRockStrength.value.toFixed(3), gain: +rockShader.uniforms.uRockGain.value.toFixed(3), scale: +rockShader.uniforms.uRockScale.value.toFixed(3), normalStrength: +rockShader.uniforms.uRockNormalStrength.value.toFixed(3) } : null }; }, // I100 triplanar rock-texture probe + I102 normalStrength (debug-only)
+  rockTexSet(strength, gain, scale, normalStrength) { if (strength != null) rockFx.strength = +strength; if (gain != null) rockFx.gain = +gain; if (scale != null) rockFx.scale = +scale; if (normalStrength != null) rockFx.normalStrength = +normalStrength; if (rockShader) { rockShader.uniforms.uRockStrength.value = rockFx.strength; rockShader.uniforms.uRockGain.value = rockFx.gain; rockShader.uniforms.uRockScale.value = rockFx.scale; rockShader.uniforms.uRockNormalStrength.value = rockFx.normalStrength; } return rockTex(); }, // I100 live triplanar rock-texture tuner + I102 normalStrength (debug-only)
   nodeProbe(prefix) { const tot = {}; const vis = {}; const em = {}; (function walk(n, hid) { const h = hid || !n.visible; if (n.isMesh && (n.name || "").indexOf(prefix) === 0) { tot[n.name] = (tot[n.name] || 0) + 1; if (!h) { vis[n.name] = (vis[n.name] || 0) + 1; if (n.material && n.material.emissive) em[n.name] = n.material.emissive.getHexString(); } } for (let i = 0; i < n.children.length; i++) walk(n.children[i], h); })(scene, false); return { tot: tot, vis: vis, emissive: em }; }, // I84 debug probe (debug-only): GLB node set + world-visible count + per-node material emissive (fleet remaster gate)
   addTestRock(dz = 30, dx = 6, kind = "asteroid") { if (window.__vr._testRock) return "already"; const ts = new THREE.Mesh(new THREE.SphereGeometry(2, 20, 14), rockMat); ts.name = "vr_testrock"; ts.position.set(flight.x + dx, flight.y, flight.z + dz - 14); scene.add(ts); window.__vr._testRock = ts; field.items.push({ id: 999999, kind, size: "M", x: flight.x + dx, y: flight.y, z: flight.z + dz, vx: 0, vy: 0, vz: 0, radius: 1.6, rot: 0, spin: 0, variant: 0, hp: 2, dead: false, frag: false, golden: false, rng: new RNG(1) }); return "added"; }, // I75 + I92 (dz/dx/kind opts, default-identical): isolated same-material sphere
   rmTestRock() { const t = window.__vr._testRock; if (!t) return "none"; scene.remove(t); t.geometry.dispose(); const ii = field.items.findIndex((o) => o.id === 999999); if (ii !== -1) field.items.splice(ii, 1); window.__vr._testRock = null; return "removed"; }, // I75 debug probe (debug-only)

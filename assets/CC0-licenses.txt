@@ -17,4 +17,11 @@ assets/rock_albedo.jpg
   Processed: recompressed to JPG q80 (4:4:4), 1024x1024, 31,052 B.
   Usage: triplanar object-space surface detail on all asteroid rock classes (rockMat), strength+bump tuned I100. Not used for goldenRockMat.
 
+assets/rock_normal.jpg
+  "Moon 02" OpenGL (green-up) normal map, Dario Barresi (photo), CC0 1.0
+  (https://polyhaven.com/a/moon_02 - CC0 1.0).
+  Source: dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/moon_02/moon_02_nor_gl_2k.jpg (2048x2048, 4,985,684 B).
+  Processed: resized 512x512, recompressed to JPG q70 (4:4:4), 80,266 B.
+  Usage: triplanar world-space micro-relief ON TOP of asteroid geometry normals (rockMat, I102), live-tunable uRockNormalStrength (0 = off). Not used for goldenRockMat.
+
 All other assets: Blender-made, CC0 (this project).
