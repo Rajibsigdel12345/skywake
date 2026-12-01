@@ -58,13 +58,13 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     enemyCullBehind: 60, // I14: enemies linger further behind so a drone keeps its doc-6 fire arc (range 95 / fireEvery 2.0 -> a second shot ~56 u behind, ~2 shots per pass); other items keep cullBehind
     segPad: 8,          // z padding inside a segment (hazards never at the seam)
     lateral: { halfW: 13, halfH: 8 }, // spawning flight volume
-    asteroids: [6, 10], // asteroids per segment
+    asteroids: [5, 8], // asteroids per segment
     maxConcurrent: 48,  // cap on live items while spawning a segment
     hardCap: 96,        // absolute cap incl. fragments
     sizeMix: { L: 0.18, M: 0.42 },    // S = remainder 0.40
     radius: { L: 2.6, M: 1.5, S: 0.9 },
     radiusJitter: [0.9, 1.1],
-    approach: [9, 14], // own approach speed toward the ship (adds to closing) - I66 P3: paced down, I74: paced down again
+    approach: [7, 11], // own approach speed toward the ship (adds to closing) - I66 P3: paced down, I74: paced down again
     drift: 2.5,         // lateral/vertical drift speed - I74: 3 -> 2.5 (readable lateral motion)
     spin: 1.2,          // max spin
     variantB: 0.25,     // chance of the _B material variant
@@ -73,7 +73,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     comet: {
       chance: 0.22,     // per-segment comet chance
       firstSeg: 2,      // no comets in the opening stretch
-      speed: [20, 29],  // own approach speed - I66 P3: paced down, I74: [22,32] -> [20,29]
+      speed: [17, 24],  // own approach speed - I66 P3: paced down, I74: [22,32] -> [20,29]
       cross: [8, 14],   // lateral crossing speed (born outside the corridor)
       radius: 1.2,
     },

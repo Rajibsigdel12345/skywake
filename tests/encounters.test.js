@@ -73,7 +73,7 @@ test("I12: measured distribution - seed 42 over 300 segments hits all 5 template
 });
 
 test("I12: the director varies asteroid density - formation vs rockfield segments (exact counts)", () => {
-  // seed 42: win 2 = formation (rocks x0.7 -> int(4,7)), win 3 = corridor (x1.0 - I13 breather forces it after the heavy forced-formation win 2)
+  // seed 42: win 2 = formation (rocks x0.7 -> int(round(5*0.7)=4, round(8*0.7)=6)), win 3 = corridor (x1.0 -> int(5,8) - I13 breather forces it after the heavy forced-formation win 2)
   const f = new AsteroidField();
   f.reset(42);
   const counts = [];
@@ -82,8 +82,8 @@ test("I12: the director varies asteroid density - formation vs rockfield segment
     f.spawnSegment(k);
     counts.push(f.items.length - before);
   }
-  // measured WITH probe (I13 re-pin): 5,5,7 (formation x0.7) then 7,7,7 (corridor x1.0)
-  assert.deepEqual(counts, [5, 5, 7, 7, 7, 7]);
+  // I103 re-pin WITH MEASUREMENT: 4,5,6 (formation x0.7, band [4,6]) then 6,7,5 (corridor x1.0, band [5,8]); was 5,5,7 / 7,7,7 under base [6,10]
+  assert.deepEqual(counts, [4, 5, 6, 6, 7, 5]);
 });
 
 test("I12: enemy intro boundary + director spawns stay telegraphed and in the table", () => {
