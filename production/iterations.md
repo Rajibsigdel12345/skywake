@@ -2021,3 +2021,23 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
 - Budget: +144,664 B asset (316,940 - 172,276), 0 code. dist 9,673,482 -> 9,818,146 B / 101 files (+144,664 B). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 5,181,854 B.
 - npm test 438/438 (in-process runner scripts/run-tests.mjs).
 - Residual candidates (carry forward): wasp 4,020 t (last fleet candidate) remaster; arena/zone variety; human-on-real-GPU device pass.
+
+## I108 - Wasp v2 enemy remaster (2026-12-01)
+
+- Goal: remaster the wasp ("insectoid darting swarm fighter" - tight V-pack lunging fighters, score 50 / threat 1.3, waspSector 3, winIdx 28+) from v1 (4,020 t, 3 flat nodes: Hull 1,356 / Nose 264 / Wing 2,400) to fleet tier. 0 src change: node names, material mapping (Nose substring -> waspNoseMat lunge-telegraph hero, Wing -> waspWingMat, else -> waspHullMat), tele mat-swap (waspNoseTeleMat intensity 2.4), pool(10), geo.scale(1.1,0.9,1.3), and config all untouched.
+- Store-first recon (per I105/I106/I107 precedent): OGA Spacekit CC0 ships too low-poly for the fleet tier; Kenney N/A; vinish.dev N/A -> modeled v2 FROM SCRATCH in Blender 5.2.3.
+- Model (8,526 t total, fleet tier - matches I105 8,734 / I106 8,980 / I107 9,408):
+  - VR_Wasp_Hull 5,150 t (2,912 v): segmented insectoid thorax/abdomen, two-tone dorsal/ventral COLOR_0 0.362-0.90, stinger x0.72, rib bands x0.80.
+  - VR_Wasp_Nose 976 t (538 v): uniform near-white COLOR_0 0.92 - lunge-telegraph hero (node burns via waspNoseTeleMat during dash).
+  - VR_Wasp_Wing 2,400 t (4,800 v): dark wasp wings, root-to-tip COLOR_0 gradient 0.409-0.621.
+- CRITICAL EXPORT BUG found & fixed: the wasp Hull + Wing objects had materials assigned -> the glTF 5.2 exporter emitted the material's vertex-color as COLOR_0 (flat white) and pushed the mesh's real Col to COLOR_1, which would have rendered the wasp flat-white in-game (three.js reads COLOR_0 with vertexColors). Fix = clear the material slots (s.material = None) before export - the three.js runtime builds its OWN waspHullMat/waspWingMat/waspNoseMat by node name and ignores GLB materials; the proven clean path (Beacon, I107) was material-less. RULE going forward: leave build objects material-less before export.
+- Export/encode: raw GLB 476,536 B (3 prims) -> I609 encode (INDICES mode 15,450/2,928/7,200, byteStride on all views) 253,136 B (x1.883), sha256-16 C16ED7B4FBAD2F33; double-encode determinism PASS (2nd encode byte-identical, same sha256-16).
+- v1 backup: .evidence/I108/orig/enemy_wasp.glb (131,712 B, hash 609B41E4F68039A3).
+- Tests re-pinned WITH MEASUREMENT (tests/assetDecode.test.js): byte cap 200,000 -> 360,000 (measured 253,136 B); title (4,020 total) -> (8,526 total); per-prim tris 1,356/264/2,400 -> 5,150/976/2,400; COLOR_0 asserts unchanged (still true). 0 src change.
+- SMOKE108 two-arm PASS (headless CDP 1280x720, 14 s god-mode window):
+  - base (v1 swapped into dist): GLB_SERVED 609B41E4F68039A3 / 131,712 exact; wasps probe ok; ft 16.55 ms; noNaN; console 0-0.
+  - post (v2 in dist): GLB_SERVED C16ED7B4FBAD2F33 / 253,136 exact; wasps probe ok; ft 16.56 ms; noNaN; console 0-0.
+  - No live wasp in either arm's window (waspSector 3, winIdx 28+, z 5040+ gated, no force-spawn hook - same as I105/I106/I107). Render confirmed by exact-hash serve + zero-console runtime meshopt decode + unit decode test + in-Blender visuals (wasp_v2_front/top/34.png).
+- Budget: +121,424 B asset (253,136 - 131,712), 0 code. dist 9,818,146 -> 9,939,570 B / 101 files (+121,424 B). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 5,060,430 B.
+- npm test 438/438 (in-process runner scripts/run-tests.mjs).
+- Residual candidates (carry forward): fleet-ship remaster series COMPLETE (I105 sweeper / I106 gunship / I107 beacon / I108 wasp) - next is arena/zone variety + human-on-real-GPU device pass (production/device-qa-checklist.md).

@@ -195,7 +195,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_sentry.glb": 150000, // I42 cap; I89 v3 store-first remaster (Kenney turret_double CC0) measured 132,772 B,
     "enemy_gunship.glb": 335000, // I43 cap; I106 v2 remaster (Blender from-scratch, store-first recon doc'd) measured 319,060 B,
     "enemy_hauler.glb": 300000, // I44 NEW cap (measured 271,956 B),
-    "enemy_wasp.glb": 200000, // I45 NEW cap (measured 131,712 B),
+    "enemy_wasp.glb": 360000, // I108 v2 remaster cap (measured 253,136 B),
     "enemy_beacon.glb": 335000, // I107 v2 remaster cap (measured 316,940 B)
     "enemy_sweeper.glb": 420000, // I47 v2 remaster cap (measured 401,952 B)
     "enemy_aegis.glb": 210000, // I68 v2 (measured 170,880 B; raw 347,512 B; I48 was 60,000 cap / 39,900 B)
@@ -413,13 +413,13 @@ test("I44: hauler v4 GLB - 5 flat identity nodes + per-prim tris EXACT (7,722 to
   assert.equal(p["VR_Stack"].color, true);
 });
 
-test("I45: wasp GLB - 3 flat identity nodes + per-prim tris EXACT (4,020 total) + COLOR_0", () => {
+test("I108: wasp v2 GLB - 3 flat identity nodes + per-prim tris EXACT (8,526 total) + COLOR_0", () => {
   const d = all()["enemy_wasp.glb"];
   const p = byName(d);
-  assert.equal(p["VR_Wasp_Hull"].tris, 1356);
-  assert.equal(p["VR_Wasp_Nose"].tris, 264);
+  assert.equal(p["VR_Wasp_Hull"].tris, 5150);
+  assert.equal(p["VR_Wasp_Nose"].tris, 976);
   assert.equal(p["VR_Wasp_Wing"].tris, 2400);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 4020);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8526);
   assert.equal(p["VR_Wasp_Hull"].color, true);
   assert.equal(p["VR_Wasp_Nose"].color, true);
   assert.equal(p["VR_Wasp_Wing"].color, true);
