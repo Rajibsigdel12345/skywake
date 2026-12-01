@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { CONFIG } from "./core/config.js";
 import { FlightController } from "./core/flight.js";
 import { createLandmarks } from "./core/landmarks.js"; // I109
+import { createOnboarding, telegraphText } from "./core/onboarding.js"; // I111
 import { CameraRig } from "./core/cameraRig.js";
 import { AsteroidField } from "./core/asteroidField.js";
 import { Combat } from "./core/combat.js";
@@ -1459,6 +1460,12 @@ let ngPlusOn = false, endlessEnc = null; // I63: NG+ run scope (the endless enco
 const bossDown = LEVELS.map(() => false); // I57: per-level boss-destroyed flags
 let pendingClear = -1, pendingVictory = false; // I57: interlude queued; fires when wardenDownT <= 0
 let toastT = 0, toastText = ""; // I57: level intro toast (render-only)
+let onb = null; const ONB_KEY = "skywake.onboard1"; // I111: first-run script (null = seen/done)
+let onbSeen = (() => { try { return localStorage.getItem(ONB_KEY) === "1"; } catch (e) { return true; } })();
+let telegraphedZEnd = null; // I111: boundary already announced this run
+function onbStart() { onb = onbSeen ? null : createOnboarding(CONFIG.onboarding.steps); telegraphedZEnd = null; }
+function onbFire(s) { if (s && toastT <= 0.3 && menu.screen === "play") { toastText = s.text; toastT = 3; } } // I111 (skip-if-busy: level/NG+/flyby toasts win)
+function onbTelegraph(lvFull) { if (ngPlusOn || !lvFull.next || telegraphedZEnd === lvFull.zEnd || toastT > 0.3) return; if (!telegraphText(flight.z, flight.speed, lvFull.next, lvFull.zEnd, CONFIG.onboarding.telegraphLead)) return; toastText = "INCOMING \u00B7 " + lvFull.next.toUpperCase(); toastT = 2.5; telegraphedZEnd = lvFull.zEnd; sfx.play("chime"); } // I111
 let bossPaletteIdx = -1; // I57: last applied variant tint
 let bestScore = 0;
 try { bestScore = Number(localStorage.getItem("voidrunner-flight.best")) || 0; } catch (e) { bestScore = 0; }
@@ -1686,6 +1693,7 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   get boss() { const b = warden.warden; if (!b) return null; return { status: warden.status, name: b.name, phase: b.phase, hp: b.hp, x: +b.x.toFixed(3), streamN: b.streamN, tele: +b.barrageTele > 0, stream: !!b.cfg.barrage.stream, sway: !!b.cfg.sway, ringFrom: b.cfg.ring.from, ringShots: b.ringShots }; }, // I62/I73 debug probe (debug-only)
   get campaign() { let raw = null; try { raw = localStorage.getItem(CAMPAIGN_KEY); } catch (e) {} return { cleared: campaignCleared, raw }; }, // I58 debug probe (debug-only)
   get toast() { return { t: Number(toastT.toFixed(2)), text: toastText }; }, // I57 probe
+  get onb() { return { seen: onbSeen, active: onb ? { fired: onb.ids().join(","), done: onb.done() } : null, tele: telegraphedZEnd }; }, // I111 probe (debug-only)
   setView(v) { settings.view = v; saveSettings(); applyView(v); syncSettingsUI(); return viewMode; }, // I56 debug hook (debug-only)
   setQuality(q) { settings.quality = q; saveSettings(); applyQuality(); syncSettingsUI(); return settings.quality; },
   get sfx() { return sfx.state(); }, // I93 debug probe (debug-only): SFX bus state + last cue
@@ -1759,6 +1767,7 @@ function restart() {
   enemies.reset(SEED);
   warden.reset(SEED); // I17
   runTime = 0; bossKilled = false; wardenDownT = 0; goShown = false; // I18: per-run summary state (bestScore persists)
+  onbStart(); // I111: (re)arm first-run script + level telegraph
   powerups.clear(); bombInvulnT = 0; shieldPopT = 0; puBannerT = 0; magnetTrailT = 0; __vrHurt = false; // I92
   puBanner.style.display = "none"; puChips.textContent = ""; shieldDome.visible = false; // I92
   flashOp = 0;
@@ -1854,6 +1863,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   if (bombInvulnT > 0) { enemies.hp = hp0; enemies.over = false; } // I92: bomb invuln siphon
   else if (enemies.hp < hp0 && powerups.consumeShieldHit()) { enemies.hp = hp0; enemies.over = false; shieldPopT = 1; sfx.play("shieldPop"); } // I92: shield absorbs (I93: + cue)
   else if (enemies.hp < hp0) sfx.play("hurt"); // I94
+  if (onb && (enemies.hp < hp0 || shieldPopT > 0)) { const sH = onb.onEvent("hurt"); if (sH) onbFire(sH); } // I111: first hit teaches dodge (bomb invuln restored hp above - no false teach)
   if (__vrSip) __vrSip.push({ hp0: hp0, hp: enemies.hp, bomb: +bombInvulnT.toFixed(3), sh: powerups.shieldHits, hurt: __hurtPre }); // I92 trace
   bombInvulnT -= dt; if (bombInvulnT <= 1e-6) bombInvulnT = 0; // I92: snap to zero (fp residue 1.4e-16 must not extend the invuln siphon a frame)
   for (const pk of powerups.step(dt, { x: flight.x, y: flight.y, z: flight.z })) { // I92: pickups (player-side dt)
@@ -1862,6 +1872,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
     puBanner.style.display = "block";
     puBannerT = 1.2;
     sfx.play(pk.type === "slowmo" ? "slowmo" : pk.type === "overdrive" ? "overdrive" : "pickup"); // I93
+    if (onb) { const sP = onb.onEvent("pickup"); if (sP) onbFire(sP); } // I111: first pickup teaches
   }
   const puInst = powerups.takeInstant();
   if (puInst === "bomb") doBomb(combatShip); // I92: forward blast
@@ -1875,6 +1886,11 @@ if (viewMode === "chase") { camera.fov = rig.fov(); camera.updateProjectionMatri
     else if (lv > curLevel && curLevel >= 0) { sfx.play("levelup"); toastText = "LEVEL " + (lv + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; }
     curLevel = lv;
   }
+  if (onb) { // I111: first-run script (time/fallback steps)
+    const sT = onb.tick(runTime); if (sT) onbFire(sT);
+    if (onb.done()) { onb = null; onbSeen = true; try { localStorage.setItem(ONB_KEY, "1"); } catch (e) {} }
+  }
+  onbTelegraph(lvFull); // I111: INCOMING lead before each level boundary
   wardenDownT = Math.max(0, wardenDownT - dt); // I18: down-beat decay (in the sim so __vr.ff substeps drive it)
   if (pendingClear >= 0 && wardenDownT <= 0) { pendingClear = -1; menuGo("level-clear"); } // I57: LEVEL CLEAR interlude (DOM pre-filled at boss death)
   else if (pendingVictory && wardenDownT <= 0) { pendingVictory = false; menuGo("victory"); } // I57: CAMPAIGN COMPLETE

@@ -541,4 +541,13 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       { sector: 4, label: "Mothership", z: 7540, x: -120, y: 25,  scale: 52, spin: 0.012,  yaw: 0.9 },  // L5 mothership
     ],
   },
+  onboarding: {   // I111: first-run script + level telegraph (seen flag persists: one script per browser)
+    telegraphLead: 4.0, // s of travel before the next level boundary: INCOMING line
+    steps: [
+      { id: "fly",    at: 1.5,   text: "STEER - WASD / ARROWS" },
+      { id: "shoot",  at: 7.0,   text: "FIRE - LMB / SPACE" },
+      { id: "dodge",  event: "hurt",   fallback: 60,  text: "DODGE - STEER AROUND ASTEROIDS" },
+      { id: "pickup", event: "pickup", fallback: 120, text: "GRAB ORBS - POWER-UPS" },
+    ],
+  },
 });

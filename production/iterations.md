@@ -2069,3 +2069,12 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
 - SMOKE110 PASS (headless CDP 1280x720): 5/5 GLB exact; zTele(0)->zTele(600) fires toast "BELT GATE" (t 1.68); no re-pop at z 700; ft 16.55 ms; noNaN; console 0-0. Screenshot .evidence/I110/smoke110_flyby.png.
 - Also this iteration: design/roadmap-integration.md (maps the two user roadmaps in E:\Game - more-content + polish - onto Skywake state, ordered I111+ backlog).
 - Residual candidates (carry forward): per-sector chime motif variants; onboarding/first-run pass (roadmap P1); HUD readability audit; per-sector fog/atmo tie-in (I109 residual).
+
+## I111 - Onboarding / first-run pass (2026-12-02)
+
+- Goal (roadmap POLISH P1): first-run script (once per browser) + level telegraph. Two pieces, both reusing the existing toast (skip-if-busy), 0 draw calls, 0 assets.
+- Core: src/core/onboarding.js NEW (createOnboarding: ordered time/event steps, strict order, event-step fallbacks so the script never stalls; telegraphText: boundary within lead*speed). src/core/config.js + onboarding block (telegraphLead 4.0; steps fly@1.5s / shoot@7s / dodge@hurt(fallback 60) / pickup@pickup(fallback 120)). src/main.js: state+helpers next to toastT, onbStart() in resetRun, hurt hook after the I94 chain (bomb-invuln restores hp first), pickup hook in the powerups loop, frame hook after the level-cross block (tick + persist-on-done + onbTelegraph, NG+ disabled), __vr.onb probe.
+- Tests: +9 (tests/onboarding.test.js: time due/not-before, strict order, event-only, fallback un-stall, completion, seen-inert, empty, telegraph 4 cases, config shape). npm test 459 -> 468/468.
+- Build: dist 10,683,267 -> 10,685,084 B / 107 -> 108 files (+1,817 B). Ceiling 15,000,000 B UNCHANGED.
+- SMOKE111 PASS (headless CDP 1280x720, fresh profile): STEER t=2.5, FIRE t=2.88, fired="fly,shoot", zTele(1380) -> "INCOMING · COMET GRAVEYARD" + tele=1440, no re-pop, reload re-arm (seen=false, active=null), ft 16.58 ms, noNaN, console 0-0. Screenshot .evidence/I111/smoke111_telegraph.png.
+- Residual candidates (roadmap backlog): I112 HUD boss-fade + readability audit; I113 per-sector chime motifs; I114 time-attack mode; human device pass.
