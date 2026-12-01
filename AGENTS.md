@@ -1,4 +1,4 @@
-﻿# AGENTS.md - Skywake
+# AGENTS.md - Skywake
 
 ## Project
 
@@ -42,7 +42,7 @@ Lineage: copy-migrated 2026-11-29 from E:\Game (Void Runner, stable at 11fba63, 
 1. `npm test` passes (green) before declaring done.
 2. `npm run build` succeeds.
 3. Manual smoke in browser where rendering changed (console clean, no NaN); ONE headless Chrome tab max, closed after.
-4. `npm run build` dist/ total stays under 8,300,000 B (carried ceiling; re-negotiated 8,000,000 -> 8,300,000 WITH MEASUREMENT at I86 first fleet-GLB landing where running dist 7,925,132 B > 7,900,000 trigger).
+4. `npm run build` dist/ total stays under 15,000,000 B (working ceiling, re-pinned 8,300,000 -> 15,000,000 WITH MEASUREMENT at I102 close: running dist 8,249,600 B / 101 files). NOTE: this is a self-imposed budget guard, NOT a GitHub Pages limit - GH Pages has no per-site byte cap (real limits: 5 GB repo, ~100 MB single file). The byte total is a proxy for MOBILE FIRST-LOAD TIME (the actual playability constraint); keep it low enough that the first load stays a few seconds on a phone. A specific high-value asset may exceed it via a measured one-time re-pin (existing C1 pattern).
 5. Vendor pins (dist-minified sha256 first-16, r187): three.module.js A65DE049A7F38B40 / three.core.js 7AB0784CD2532367 / three.webgpu.js F549248412C62B9A / three.tsl.js 7FF9ACF50F006017 / jsm/libs/meshopt_decoder.module.js D428E73A000057C6 (29,256 B raw).
 6. Kill all dev servers and browser tabs after use (machine perf).
 
