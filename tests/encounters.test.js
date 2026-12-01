@@ -400,3 +400,24 @@ test("I72 sectors: starfield drift is bounded (|drift| <= 2 u/s, runaway streami
     assert.ok(Math.abs(s.atmo.drift) <= 2, s.name + " drift out of band");
   }
 });
+
+
+test("I101 sectors: every atmo has rock + comet tint hex numbers, sector 0 == base (bit-identity)", () => {
+  for (const s of CONFIG.encounters.sectors) {
+    assert.equal(typeof s.atmo.rock, "number");
+    assert.equal(typeof s.atmo.comet, "number");
+    assert.ok((s.atmo.rock >>> 0) !== 0 && (s.atmo.comet >>> 0) !== 0);
+  }
+  const a0 = CONFIG.encounters.sectors[0].atmo;
+  assert.equal(a0.rock, 0x8d8272);
+  assert.equal(a0.comet, 0xcfd8e6);
+});
+
+test("I101 sectors: rock/comet tint luma within +/-8% of base (subtlety guard, A/B-visible not scene-breaking)", () => {
+  const lum = (h) => (0.2126 * ((h >> 16) & 255) + 0.7152 * ((h >> 8) & 255) + 0.0722 * (h & 255)) / 255;
+  const rb = lum(0x8d8272), cb = lum(0xcfd8e6);
+  for (const s of CONFIG.encounters.sectors) {
+    assert.ok(Math.abs(lum(s.atmo.rock) - rb) / rb <= 0.08, s.name + " rock tint out of band");
+    assert.ok(Math.abs(lum(s.atmo.comet) - cb) / cb <= 0.08, s.name + " comet tint out of band");
+  }
+});
