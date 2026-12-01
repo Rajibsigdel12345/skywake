@@ -36,6 +36,8 @@
     #rotate-hint { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none; display: none; font: 700 12px Consolas, monospace; letter-spacing: .18em; color: #ffd9a0; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); white-space: nowrap; }
     body.touch-ui .tbtn.active { background: rgba(207, 224, 255, .34); }
     @media (orientation: portrait) { body.touch-ui #rotate-hint { display: block; top: 46px; background: rgba(4, 6, 15, .72); padding: 5px 12px; border-radius: 9px; } }
+    #vr-hud-tl2, #vr-pu-chips, #vr-hud-tr, #vr-hint { transition: opacity .45s ease; }
+    body.bossfade #vr-hud-tl2, body.bossfade #vr-pu-chips, body.bossfade #vr-hud-tr, body.bossfade #vr-hint { opacity: .22; }
   </style>
 </head>
 <body>
