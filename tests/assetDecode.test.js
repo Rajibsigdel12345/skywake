@@ -193,7 +193,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_bulwark.glb": 200000, // I40 NEW cap (measured 183,852 B)
     "enemy_hunter.glb": 130000, // I41 NEW cap (measured 104,884 B)
     "enemy_sentry.glb": 150000, // I42 cap; I89 v3 store-first remaster (Kenney turret_double CC0) measured 132,772 B,
-    "enemy_gunship.glb": 200000, // I43 NEW cap (measured 171,968 B),
+    "enemy_gunship.glb": 335000, // I43 cap; I106 v2 remaster (Blender from-scratch, store-first recon doc'd) measured 319,060 B,
     "enemy_hauler.glb": 300000, // I44 NEW cap (measured 271,956 B),
     "enemy_wasp.glb": 200000, // I45 NEW cap (measured 131,712 B),
     "enemy_beacon.glb": 200000, // I46 NEW cap (measured 172,276 B),
@@ -385,13 +385,13 @@ test("I89: sentry v3 store-first remaster (Kenney turret_double CC0) - 4 flat id
   assert.equal(p["VR_Sentry_Platform"].color, true);
 });
 
-test("I43: gunship v1 GLB - 3 flat identity nodes + per-prim tris EXACT (4,912 total) + COLOR_0", () => {
+test("I43: gunship v2 remaster GLB - 3 flat identity nodes + per-prim tris EXACT (8,980 total) + COLOR_0", () => {
   const d = all()["enemy_gunship.glb"];
   const p = byName(d);
-  assert.equal(p["VR_Gunship_Hull"].tris, 3280);
-  assert.equal(p["VR_Gunship_Nacelle"].tris, 1140);
-  assert.equal(p["VR_Gunship_Bay"].tris, 492);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 4912);
+  assert.equal(p["VR_Gunship_Hull"].tris, 4648);
+  assert.equal(p["VR_Gunship_Nacelle"].tris, 2288);
+  assert.equal(p["VR_Gunship_Bay"].tris, 2044);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8980);
   assert.equal(p["VR_Gunship_Hull"].color, true);
   assert.equal(p["VR_Gunship_Nacelle"].color, true);
   assert.equal(p["VR_Gunship_Bay"].color, true);

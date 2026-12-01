@@ -1977,3 +1977,25 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
 - Budget: +285,756 B asset (401,952 - 116,196), 0 code. dist 9,240,634 -> 9,526,390 B / 101 files (+285,756 B). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 5,473,610 B.
 - npm test 438/438 (in-process runner scripts/run-tests.mjs).
 - Residual candidates (carry forward): gunship v1 4,912 t = only legacy fleet ship never remastered (natural I106); wasp 4,020 t / beacon 4,830 t remasters; arena/zone variety; human-on-real-GPU device-matrix smoke; WebGPU arm re-check (?fx=webgpu).
+
+﻿## I106 - Gunship v2 enemy remaster (2026-12-01)
+
+- Goal: remaster the last legacy-era gunship (v1 4,912 t, 3 flat nodes) to fleet tier, matching the I105 sweeper-v2 quality bar. 0 src change: node names, material mapping (Nacelle/Bay substrings), Bay telegraph mat-swap, pool, and config all untouched.
+- Store-first recon (documented): .evidence/I106/store/ - vinish.dev starfighters CC BY 4.0: store_gunship.glb 318,856 B / 11,188 t + store_heavy-bomber.glb 407,468 B / 15,220 t. Verdict: no COLOR_0, multi-PBR materials, landing gear, and one ultra-flat B-2 wing that reads as a sliver after unit-sphere normalization -> modeled v2 FROM SCRATCH in Blender 5.2.3 (I105 precedent).
+- v1 orientation archaeology RESOLVED (v2 matches): fuselage axis X, nose at -X (blunt + 12-seg radome at -2.85), tail +X (tapered spike at +3.05); dorsal faces +Z (camera side); wings = stubby deltas along Y (v1 span 1.99, vertical on screen); nacelles = long X-axis pair at mid-fuselage; bay = mid-fuselage dorsal pod. In-game = dorsal-side view of a bomber gliding nose screen-left.
+- Model (8,980 t total, fleet tier):
+  - VR_Gunship_Hull 4,648 t: lofted 8-section angular fuselage X -2.6..+2.8, canopy dome (-1.35,0,0.62), dorsal spine, delta wings (tip |y| 2.3-2.45) + wingtip strakes, rear tailplanes, dorsal vertical fin (z 1.30), 2 intake grilles w/ 3 slats, 4 armor blocks, 2 greebles, 2 wingtip missile rails, bevel 0.035.
+  - SLIVER ARTIFACT + FIX: 64-80 outlier verts at |y|>2.42 (thin vertical "wall" at mid-wing from a solidify/bevel seam) -> bmesh delete faces |y|>2.42 + loose verts -> 52 boundary-edge holes along both wing LEs -> bmesh.ops.holes_fill -> 0 non-manifold, bbox Y +-2.417. Visual-verified 4-angle.
+  - VR_Gunship_Nacelle 2,288 t: 2 X-axis pods staggered (x -0.2/+0.2, y +-0.95, z 0.35): 20-seg body 2.6 long, 14-seg intake lip + 12-seg grille disc, 12-seg nozzle flare, 2 mid collars, pylon to fuselage, belly heat-sink; bevel 0.018.
+  - VR_Gunship_Bay 2,044 t: dorsal weapon cradle on hull top (z 0.719): 1.6x1.5 base plate, 2 side arms, 2 end caps, 4 recessed 16-seg torpedo tubes w/ front lips, 2 support ribs, top ridge beam, 16-seg turret hub; bevel 0.012. Telegragh hero: near-white COLOR_0.
+- COLOR_0 baked (point-domain): hull two-tone 0.30 belly (z<0.15) / 0.45 upper + 0.55 canopy + 0.25 radome; nacelle 0.14; bay 0.92.
+- Export/encode: raw GLB 631,088 B -> I609 encode (INDICES mode, byteStride on all views) 319,060 B (x1.978), sha256-16 BDA559DA87031E56; double-encode determinism PASS (2nd encode of raw byte-identical). Mesh data-blocks renamed clean before export (REF_v1 blocks renamed to free the names - I105 deviation (a) avoided).
+- v1 backup: .evidence/I106/orig/enemy_gunship.glb (171,968 B, hash B9940B21C9E47A9F).
+- Tests re-pinned WITH MEASUREMENT (tests/assetDecode.test.js): byte cap 200,000 -> 335,000 (measured 319,060 B); title (4,912 total) -> (8,980 total); per-prim tris 3,280/1,140/492 -> 4,648/2,288/2,044; COLOR_0 asserts unchanged (still true). 0 src change.
+- SMOKE106 two-arm PASS (headless CDP 1280x720, 14 s god-mode window):
+  - base (v1 swapped in): GLB_SERVED B9940B21C9E47A9F / 171,968 exact; gunships probe ok; ft 17.16 ms; noNaN; console 0-0.
+  - post (v2 in dist): GLB_SERVED BDA559DA87031E56 / 319,060 exact; gunships probe ok; ft 17.02 ms; noNaN; console 0-0.
+  - No live gunship in either arm's window (sector-4+ gated, winIdx 38+; no force-spawn hook - same as I105). Render confirmed by exact-hash serve + zero-console runtime meshopt decode + unit decode test + 4-angle in-Blender visual.
+- Budget: +147,092 B asset (319,060 - 171,968), 0 code. dist 9,526,390 -> 9,673,482 B / 101 files (+147,092 B). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 5,326,518 B.
+- npm test 438/438 (in-process runner scripts/run-tests.mjs).
+- Residual candidates (carry forward): wasp 4,020 t / beacon 4,830 t remasters; arena/zone variety; human-on-real-GPU device pass.
