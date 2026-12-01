@@ -344,7 +344,7 @@ function atmoStep(dt, sec) {
 // Model-space contract (parity with the E:\Game ship v10 GLB): nose = +Z (the
 // flight direction of travel), wings along X. The GLB is fitted so its x-span
 // equals SHIP_SPAN and re-centered on the origin; no rotation is applied.
-const SHIP_SPAN = 3.6;
+const SHIP_SPAN = 4.2;
 
 function ensureWhiteColors(geo) {
   // The ship / rock / comet materials read vertex colors (three GLTFLoader
@@ -1586,6 +1586,7 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   get dress() { return { n: 16, counts: dressAll.map(d => d.im.count), sector: atmo.sector, glb: { chunk: dressChunk.glb, sliver: dressSliver.glb, rock: dressRock.glb }, zs: dressAll.flatMap(d => d.st.map((it) => Number(it.z.toFixed(1)))), xs: dressAll.flatMap(d => d.st.map((it) => Number(it.x.toFixed(1)))) }; }, // I60 debug probe // I59 P2 debug probe (debug-only)
   atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
   view() { toggleView(); return viewMode; }, // I55 debug hook (debug-only): chase <-> cockpit
+  shipScreenSpan() { if (!shipMesh || !shipMesh.visible) return null; const box = new THREE.Box3().setFromObject(shipMesh); if (box.isEmpty()) return null; const el = renderer.domElement; const W = el.clientWidth, H = el.clientHeight; const v = new THREE.Vector3(); let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, nc = 0; const cs = [[box.min.x, box.min.y, box.min.z], [box.max.x, box.min.y, box.min.z], [box.min.x, box.max.y, box.min.z], [box.max.x, box.max.y, box.min.z], [box.min.x, box.min.y, box.max.z], [box.max.x, box.min.y, box.max.z], [box.min.x, box.max.y, box.max.z], [box.max.x, box.max.y, box.max.z]]; for (const q of cs) { v.set(q[0], q[1], q[2]).project(camera); if (v.z > 1 || v.z < -1) continue; const px = (v.x * 0.5 + 0.5) * W, py = (1 - (v.y * 0.5 + 0.5)) * H; if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py; nc++; } if (nc < 2) return null; return { w: +(maxX - minX).toFixed(1), h: +(maxY - minY).toFixed(1), n: nc }; }, // I104 debug probe (debug-only): on-screen ship bbox span in px
   get menu() { return { screen: menu.screen, runAlive: menu.runAlive, over: menu.over, inTitle, view: settings.view, quality: settings.quality, dpr: Number(renderer.getPixelRatio().toFixed(2)) }; }, // I56 debug probe (debug-only): menu state + applied settings
   menuNew() { restart(); return menuGo("start-new"); }, // I56 debug hook (debug-only)
   menuCont() { return menuGo("start-continue"); },

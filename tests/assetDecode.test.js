@@ -97,28 +97,28 @@ function byName(d) {
   return m;
 }
 
-test("I4: ship v10 GLB - 6 flat identity nodes + per-prim tris EXACT (90,321 total)", () => {
+test("I104: ship Mk.III GLB - 6 flat identity nodes + per-prim tris EXACT (96,444 total)", () => {
   const d = all()["ship.glb"];
-  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Ship_Cockpit", "VR_Ship_Engine", "VR_Ship_Fin", "VR_Ship_Hull", "VR_Ship_Nozzle", "VR_Ship_Wings"].sort());
+  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Ship_Cockpit", "VR_Ship_Engine", "VR_Ship_Fin", "VR_Ship_Hull", "VR_Ship_Nozzle", "VR_Ship_Wing"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Ship_Cockpit"].tris, 6714);
-  assert.equal(p["VR_Ship_Engine"].tris, 19345);
-  assert.equal(p["VR_Ship_Fin"].tris, 8627);
-  assert.equal(p["VR_Ship_Hull"].tris, 32715);
-  assert.equal(p["VR_Ship_Nozzle"].tris, 6214);
-  assert.equal(p["VR_Ship_Wings"].tris, 16706);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 90321);
+  assert.equal(p["VR_Ship_Cockpit"].tris, 1960);
+  assert.equal(p["VR_Ship_Engine"].tris, 4720);
+  assert.equal(p["VR_Ship_Fin"].tris, 9016);
+  assert.equal(p["VR_Ship_Hull"].tris, 62504);
+  assert.equal(p["VR_Ship_Nozzle"].tris, 616);
+  assert.equal(p["VR_Ship_Wing"].tris, 17628);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 96444);
 });
 
-test("I4: ship v10 GLB - fit contract (wings x-span 4.0149 +/-2%, maxR 2.1219 +/-2%) + COLOR_0 on Hull/Wings only", () => {
+test("I104: ship Mk.III GLB - fit contract (fin x-span 4.6 +/-2%, maxR 5.1127 +/-2%) + COLOR_0 on none", () => {
   const d = all()["ship.glb"];
   const p = byName(d);
-  assert.ok(Math.abs(p["VR_Ship_Wings"].xspan - 4.0149) / 4.0149 < 0.02, "wings xspan drift");
+  assert.ok(Math.abs(p["VR_Ship_Fin"].xspan - 4.6) / 4.6 < 0.02, "fin xspan drift");
   let maxR = 0;
   for (const q of d.prims) if (q.maxR > maxR) maxR = q.maxR;
-  assert.ok(Math.abs(maxR - 2.1219) / 2.1219 < 0.02, "ship maxR drift");
-  assert.equal(p["VR_Ship_Hull"].color, true);
-  assert.equal(p["VR_Ship_Wings"].color, true);
+  assert.ok(Math.abs(maxR - 5.1127) / 5.1127 < 0.02, "ship maxR drift");
+  assert.equal(p["VR_Ship_Hull"].color, false);
+  assert.equal(p["VR_Ship_Wing"].color, false);
   assert.equal(p["VR_Ship_Cockpit"].color, false);
   assert.equal(p["VR_Ship_Engine"].color, false);
   assert.equal(p["VR_Ship_Fin"].color, false);
@@ -172,7 +172,7 @@ test("I4: comet ion gradient - warm verts 1058 / cool verts 152 EXACT", () => {
 
 test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
   const caps = {
-    "ship.glb": 1890000,
+    "ship.glb": 2700000, // I104 Mk.III measured 2,633,328 B (v10 cap 1,890,000 B / 1,642,960 B)
     "asteroid_L.glb": 250000,
     "asteroid_L_B.glb": 250000,
     "asteroid_M.glb": 90000,
