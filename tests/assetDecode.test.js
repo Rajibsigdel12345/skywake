@@ -197,7 +197,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_hauler.glb": 300000, // I44 NEW cap (measured 271,956 B),
     "enemy_wasp.glb": 200000, // I45 NEW cap (measured 131,712 B),
     "enemy_beacon.glb": 200000, // I46 NEW cap (measured 172,276 B),
-    "enemy_sweeper.glb": 150000, // I47 NEW cap (measured 116,196 B)
+    "enemy_sweeper.glb": 420000, // I47 v2 remaster cap (measured 401,952 B)
     "enemy_aegis.glb": 210000, // I68 v2 (measured 170,880 B; raw 347,512 B; I48 was 60,000 cap / 39,900 B)
     "enemy_batter.glb": 400000 // I67 v2 (measured 367,712 B; raw 668,268 B)
   };
@@ -437,13 +437,13 @@ test("I46: beacon GLB - 3 flat identity nodes + per-prim tris EXACT (4,830 total
   assert.equal(p["VR_Beacon_Lamp"].color, true);
 });
 
-test("I47: sweeper GLB - 3 flat identity nodes + per-prim tris EXACT (4,004 total) + COLOR_0", () => {
+test("I47: sweeper GLB - 3 flat identity nodes + per-prim tris EXACT (8,734 total) + COLOR_0", () => {
   const d = all()["enemy_sweeper.glb"];
   const p = byName(d);
-  assert.equal(p["VR_Sweeper_Hull"].tris, 2170);
-  assert.equal(p["VR_Sweeper_Greeble"].tris, 704);
-  assert.equal(p["VR_Sweeper_Arc"].tris, 1130);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 4004);
+  assert.equal(p["VR_Sweeper_Hull"].tris, 1566);
+  assert.equal(p["VR_Sweeper_Greeble"].tris, 2068);
+  assert.equal(p["VR_Sweeper_Arc"].tris, 5100);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8734);
   assert.equal(p["VR_Sweeper_Hull"].color, true);
   assert.equal(p["VR_Sweeper_Greeble"].color, true);
   assert.equal(p["VR_Sweeper_Arc"].color, true);

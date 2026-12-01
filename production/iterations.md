@@ -1959,3 +1959,21 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
 - Budget: +990,368 B asset (2,633,328 - 1,642,960) + ~667 B code. dist 8,249,599 -> 9,240,634 B / 101 files (+991,035 B). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 5,759,366 B.
 - npm test 438/438 (in-process runner scripts/run-tests.mjs).
 - Residual candidates (carry forward): enemy fleet remaster store-first (beacon 2,152 t = lowest in fleet, per .evidence/I46) then modify; arena/zone variety; human-on-real-GPU device-matrix smoke (5-min + 15-min, only a user device answers); WebGPU arm re-check (?fx=webgpu).
+
+## I105 - Sweeper v2 enemy remaster (2026-12-01)
+
+- Why: standing user ask to remaster the enemy fleet with more detail/realism ("make them more realistic, use the polygons and gpu resource as much as needed"). I105 = the Sweeper remaster (the arc-curtain fan-cannon) v1 4,004 t -> v2 8,734 t, so the moving-curtain weapon reads as a proper hero feature.
+- Store-first recon (doc'd): CGTrader generic fighters (CC-BY/NoAI), Quaternius lowpoly, Sketchfab generic - none fit the arc-curtain weapon role + 3-node COLOR_0 contract + CC0 + ~0.9 footprint -> modeled FROM SCRATCH in Blender 5.2.3 in the Skywake_I105 collection (shared-MCP isolation; the other agent's Skywake_Mk3 ship nodes untouched).
+- Asset: assets/enemy_sweeper.glb -> v2 401,952 B / 8,734 tris (sha16 717991EF295A9B41), 3 flat identity nodes + COLOR_0 (grayscale value fills, Arc kept near-white so its emissive reads): VR_Sweeper_Arc 5,100 (hero: forward-bulging curtain plate + 9 radial emitter barrels + muzzles + hub) / VR_Sweeper_Greeble 2,068 (rear engine block, nozzles, intakes, pods, sensor mast) / VR_Sweeper_Hull 1,566 (broad flat angular delta, 20x12 cockpit dome, chevron strakes, panel blocks). I609 encode (EXT_meshopt_compressed, lossless + double-encode determinism). Supersedes v1 (4,004 t / 116,196 B, backed up .evidence/I105/orig/enemy_sweeper.glb).
+- Code: NONE. Node names preserved so main.js material mapping by substring + the setEnemyGLB unit-sphere normalization are untouched. 0 src, 0 new 3D draw calls.
+- tests/assetDecode.test.js: I47 re-pin WITH MEASUREMENT (measure.cjs) - per-prim tris EXACT (8,734 total) + per-asset byte cap 150,000 -> 420,000 B (measured 401,952; consistent with the 8k-t fleet tier: phantom 320k / hauler 300k / batter 400k). npm test 438/438.
+- Documented deviations:
+  - (a) glTF mesh-name .001 suffix: re-exporting in the same Blender session auto-suffixed the MESH data-block names (VR_Sweeper_*.001); the test maps by MESH name (m.name), not node name, so the .001 would break the byName lookup. Fixed by renaming the data blocks to the clean node names (after freeing the stale clean-named orphan blocks) and re-exporting; NODES and MESH names both verified clean via measure.cjs before the re-pin.
+  - (b) per-asset byte cap raised 150,000 -> 420,000 B WITH MEASUREMENT.
+- SMOKE105 PASS (headless CDP two-arm, both arms serve dist; base = v1 GLB swapped in, post = v2, 1280x720):
+  - BASE (v1): GLB_SERVED hash16=ED11D6201EF0C2B2 size=116196; SWEEPERS_PROBE ok; FRAMETIME 17.31 ms (<25); NAN none; CONSOLE err=0 exc=0. PASS.
+  - POST (v2): GLB_SERVED hash16=717991EF295A9B41 size=401952 (exact); SWEEPERS_PROBE ok; FRAMETIME 16.58 ms; NAN none; CONSOLE err=0 exc=0. PASS.
+  - Neither arm rolled a live sweeper in the 14 s god-mode window (zone weight 0.08, sector-dependent; no force-spawn hook - only addTestRock). Render confirmed by exact-hash serve + zero-console runtime meshopt decode + the unit decode test (full geometry + COLOR_0) + the in-Blender front-view money shot. Matches the fleet enemy-remaster bar (gate "34/34 GLB / console 0-0").
+- Budget: +285,756 B asset (401,952 - 116,196), 0 code. dist 9,240,634 -> 9,526,390 B / 101 files (+285,756 B). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 5,473,610 B.
+- npm test 438/438 (in-process runner scripts/run-tests.mjs).
+- Residual candidates (carry forward): gunship v1 4,912 t = only legacy fleet ship never remastered (natural I106); wasp 4,020 t / beacon 4,830 t remasters; arena/zone variety; human-on-real-GPU device-matrix smoke; WebGPU arm re-check (?fx=webgpu).
