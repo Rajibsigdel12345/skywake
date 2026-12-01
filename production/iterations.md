@@ -1999,3 +1999,25 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
 - Budget: +147,092 B asset (319,060 - 171,968), 0 code. dist 9,526,390 -> 9,673,482 B / 101 files (+147,092 B). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 5,326,518 B.
 - npm test 438/438 (in-process runner scripts/run-tests.mjs).
 - Residual candidates (carry forward): wasp 4,020 t / beacon 4,830 t remasters; arena/zone variety; human-on-real-GPU device pass.
+
+﻿## I107 - Beacon v2 enemy remaster (2026-12-01)
+
+- Goal: remaster the beacon ("slow armored signal island" - biggest hull in fleet, tankiest non-boss hp 8, z-standoff 26-46, 2 drone escorts, 40 s self-destruct, beaconSector 4) from v1 (4,830 t, 3 flat nodes: Base 2,572 / Tower 1,696 / Lamp 562) to fleet tier. 0 src change: node names, material mapping (Lamp/Tower substrings -> lampMat/towerMat/baseMat), Lamp telegraph mat-swap, pool(6), geo.scale(1.8,1.6,1.6), and config all untouched.
+- Store-first recon (per I105/I106 precedent): OGA Spacekit CC0 satellites too low-poly (174-576 t) for the biggest-hull tier; Kenney N/A; vinish.dev N/A -> modeled v2 FROM SCRATCH in Blender 5.2.3. Dish-as-Lamp inspiration drawn from the recon.
+- Model (9,408 t total, fleet tier):
+  - VR_Beacon_Base 5,616 t (3,259 v): core stack (taper skirt 32seg / docking ring r1.62 / main slab r1.50 / upper tier r1.22 28seg / crown r0.85) + 2 band rings + 12 crown arc plates + 8 skirt + 8 armor + 6 upper-tier plates + 4 corner bunkers + 6 deck hatches + 5 craters + 12 deck-grating slats + 32 greeble/micro boxes (random.seed 107/1070) + 16+16 bolts + 4 vents + 4 antenna stumps + 3 pipes + 8 hatch ribs + 4 cardinal masts (r1.35, z 0.275..0.85) + 4 tower root pads.
+  - VR_Beacon_Tower 2,740 t (1,610 v): base collar, 4 tapered legs (+-0.42, beveled), spine 10seg, 3 girder levels + 4 mid rails, 12 X-braces, 2 truss rings (z1.60/2.30), 8 corner diagonal braces, 5 equipment boxes, 2 antenna whips + panels, 4 conduits, top platform 12seg, 4 fins, ladder (2 rails + 8 rungs), 2 collars, 4 leg foot pads.
+  - VR_Beacon_Lamp 1,052 t (630 v): 24x12 uv-sphere hemisphere dish (open bottom) z2.55, icosphere-2 emitter core z2.62, support ring 16seg + 16 rim studs, stem + clamp, 2 side dishes (14x8) + stems, 4 beveled fins, 6 core-cage struts. Telegraph hero: near-white COLOR_0 0.92 (Lamp node burns while charging).
+- BUGS found & fixed during build: (a) bevel-only-on-cube-8-verts bug; (b) 4 corner masts at (+-1.30,+-1.30)=r1.84 floated off the island -> component-walk delete + re-add at cardinal r=1.35.
+- COLOR_0 baked (point-domain "Col"): Base two-tone (z>0.55 -> 0.45 else 0.30), Tower 0.40, Lamp 0.92.
+- MESH-NAME BUG + FIX: first export carried .001 mesh data-block suffixes (hidden REFv1 ref-meshes in Skywake_I107_ref owned the clean names; only the Base object+mesh survived the prior failed cleanup pass, v1 truth = the file backup). Fix = rename the two REFv1 mesh data-blocks to REFv1_* to free the clean names, then claim clean names on the build meshes (rename only, geometry intact, re-verified 5,616/2,740/1,052 t + COLOR_0 + 3,259/1,610/630 v).
+- Export/encode: raw GLB 649,824 B (3 prims) -> I609 encode (INDICES mode 16,848/3,156/8,220, byteStride on all views) 316,940 B (x2.050), sha256-16 9116298D6875CE1D; double-encode determinism PASS (2nd encode byte-identical, same sha256-16).
+- v1 backup: .evidence/I107/orig/enemy_beacon.glb (172,276 B, hash EA5325F3FFC87CA5).
+- Tests re-pinned WITH MEASUREMENT (tests/assetDecode.test.js): byte cap 200,000 -> 335,000 (measured 316,940 B, comment corrected from the pre-rename 316,952); title (4,830 total) -> (9,408 total); per-prim tris 2,572/1,696/562 -> 5,616/2,740/1,052; COLOR_0 asserts unchanged (still true). 0 src change.
+- SMOKE107 two-arm PASS (headless CDP 1280x720, 14 s god-mode window):
+  - base (v1 swapped into dist): GLB_SERVED EA5325F3FFC87CA5 / 172,276 exact; beacons probe ok; ft 16.63 ms; noNaN; console 0-0.
+  - post (v2 in dist): GLB_SERVED 9116298D6875CE1D / 316,940 exact; beacons probe ok; ft 16.65 ms; noNaN; console 0-0.
+  - No live beacon in either arm's window (sector-4+ gated, no force-spawn hook - same as I105/I106). Render confirmed by exact-hash serve + zero-console runtime meshopt decode + unit decode test + in-Blender visual (beacon_check1/2.png).
+- Budget: +144,664 B asset (316,940 - 172,276), 0 code. dist 9,673,482 -> 9,818,146 B / 101 files (+144,664 B). Ceiling 15,000,000 B (I102 re-pin) UNCHANGED, headroom 5,181,854 B.
+- npm test 438/438 (in-process runner scripts/run-tests.mjs).
+- Residual candidates (carry forward): wasp 4,020 t (last fleet candidate) remaster; arena/zone variety; human-on-real-GPU device pass.
