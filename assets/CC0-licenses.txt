@@ -9,4 +9,12 @@ assets/neb_orion.jpg — Orion Nebula (M42), Hubble 2006 mosaic (heic0601a), NAS
   Source: upload.wikimedia.org/wikipedia/commons/0/07/Orion_Nebula_-_Hubble_2006_mosaic.jpg (6000x6000, 2.7 MB).
   Processed: grayscale, cover-cropped 768x768, JPG q80 (4:4:4), 57,653 B.
   Usage: 3 additive nebula sprites as a far parallax layer (z 260-560), white-on-black tinted per sector. I99.
+
+assets/rock_albedo.jpg
+  "Moon Flat Macro 01" diffuse/albedo map, Dario Barresi / Greg Zaal (photo), CC0 1.0
+  (https://polyhaven.com/a/moon_flat_macro_01 - CC0 1.0).
+  Source: dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/moon_flat_macro_01/moon_flat_macro_01_diff_1k.jpg (1024x1024, 508,821 B).
+  Processed: recompressed to JPG q80 (4:4:4), 1024x1024, 31,052 B.
+  Usage: triplanar object-space surface detail on all asteroid rock classes (rockMat), strength+bump tuned I100. Not used for goldenRockMat.
+
 All other assets: Blender-made, CC0 (this project).
