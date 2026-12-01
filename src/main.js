@@ -13,6 +13,7 @@ import { CONFIG } from "./core/config.js";
 import { FlightController } from "./core/flight.js";
 import { createLandmarks } from "./core/landmarks.js"; // I109
 import { createOnboarding, telegraphText } from "./core/onboarding.js"; // I111
+import { bossWindowActive, isNarrow } from "./core/hudFade.js"; // I112: boss-window HUD fade + narrow breakpoint
 import { CameraRig } from "./core/cameraRig.js";
 import { AsteroidField } from "./core/asteroidField.js";
 import { Combat } from "./core/combat.js";
@@ -1175,6 +1176,7 @@ const hudTL1 = document.createElement("div");
 hudTL.appendChild(hudTL1);
 const hudTL2 = document.createElement("div");
 hudTL2.style.cssText = "font-size:12px;line-height:1.3;letter-spacing:.06em;color:rgba(170,205,255,.8);margin-top:2px;";
+hudTL2.id = "vr-hud-tl2"; // I112: boss-fade target
 hudTL.appendChild(hudTL2);
 const PU_LABEL = { rapid: "RAPID FIRE", spread: "SWARM SHOT", shield: "SHIELD", bomb: "BOMB", magnet: "MAGNET", overdrive: "OVERDRIVE", slowmo: "SLOW-MO" }; // I92
 const PU_CHIPS = { rapid: "RAPID", spread: "SWARM", shield: "SHIELD", magnet: "MAGNET", overdrive: "OVRDR", slowmo: "SLOW" }; // I92
@@ -1186,6 +1188,7 @@ hudTL.appendChild(puChips);
 const puBanner = el("position:fixed;top:88px;left:50%;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;font:800 20px Consolas,monospace;letter-spacing:.22em;color:#ffd76a;text-shadow:0 0 12px rgba(255,180,40,.55),0 1px 3px rgba(0,0,0,.8);"); // I92 pickup banner
 puBanner.id = "vr-pu-banner";
 const hudTR = el("position:fixed;top:12px;right:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#8fd0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:right;");
+hudTR.id = "vr-hud-tr"; // I112: boss-fade target
 // I76 P3: altitude gauge - thin vertical meter at the left edge; needle = ship.y over the +/-10.35 hard clamp (halfH 9 * 1.15).
 const ALT_HALF = 9 * 1.15;
 const altTrack = el("position:fixed;left:14px;top:50%;transform:translateY(-50%);width:5px;height:170px;z-index:10;pointer-events:none;display:none;background:rgba(143,208,255,.12);border:1px solid rgba(143,208,255,.35);");
@@ -1206,6 +1209,7 @@ bossHpFill.style.cssText = "height:100%;width:100%;background:#ff8c3a;";
 bossHpBar.appendChild(bossHpFill);
 bossBanner.appendChild(bossHpBar);
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
+hint.id = "vr-hint"; // I112: boss-fade target
 hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V cockpit  -  hold C look back  -  R restart  -  ESC pause"; // I55+I77
 if (TOUCH_UI) hint.textContent = "D-PAD steer  -  BST boost  -  FIRE fire  -  LOCK lock-on  -  VIEW view  -  II pause"; // I51
 // I39: cockpit crosshair (visible only in cockpit view - the FPV aiming reference)
@@ -1452,6 +1456,7 @@ const keys = new Set();
 let paused = false;
 let flashOp = 0;
 let hudWin = -1;
+let lastBwOn = false; // I112: boss-window fade state (render-only)
 // I18: run stats + end-of-run score summary state
 let runTime = 0, bossKilled = false, wardenDownT = 0, goShown = false;
 const LEVELS = levelTable(); // I57
@@ -1741,6 +1746,7 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   rockScreen() { const out = []; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.length < 10) { const v = o.position.clone().project(camera); if (v.z < 1) out.push({ x: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), y: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight), d: +o.position.distanceTo(camera.position).toFixed(1) }); } }); return out; }, // I75 debug probe (debug-only): rock screen positions + camera distance
   get landmarks() { return { n: landmarks.items.length, zs: landmarks.items.map((it) => +it.z.toFixed(1)), glb: [0, 1, 2, 3, 4].map((s) => !!lmBodies[s]) }; }, // I109 smoke probe (debug-only)
   zTele(z) { flight.z = z; return +flight.z.toFixed(1); }, // I109 smoke hook (debug-only)
+  get bossFade() { return { on: lastBwOn, cls: document.body.classList.contains("bossfade"), tl1: hudTL1.textContent, narrow: isNarrow(window.innerWidth) }; }, // I112 debug probe (debug-only)
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
 let mouseFire = false;
@@ -2259,7 +2265,12 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     pendingClear = -1; pendingVictory = false; // I57: death supersedes any queued interlude
     menuGo("over"); // I56: menu -> gameover (RETRY / TITLE button stack)
   }
-  hudTL1.textContent = "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
+  { // I112: boss window -> de-emphasize secondary HUD (render-only; same window as the boss banner)
+    const bwOn = bossWindowActive({ screen: menu.screen, wardenDownT, status: warden.status, bossAlive: !!(warden.warden && !warden.warden.dead) });
+    if (bwOn !== lastBwOn) { lastBwOn = bwOn; document.body.classList.toggle("bossfade", bwOn); }
+    const line = lastBwOn ? "HP " + enemies.hp : "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
+    if (hudTL1.textContent !== line) hudTL1.textContent = line;
+  }
   altNeedle.style.top = (50 - (flight.y / ALT_HALF) * 49).toFixed(1) + "%"; // I76 P3: altitude needle (center = y 0; top = +max; bottom = -max)
   { const altS = "ALT " + (flight.y >= 0 ? "+" : "-") + String(Math.abs(Math.round(flight.y))).padStart(2, "0"); if (altText.textContent !== altS) altText.textContent = altS; } // I78 P3: ALT numeric readout (string write on change only)
   { const aheadShow = rearOn && menu.screen === "play" && !paused; let an = 0; // I78 P5: rear AHEAD threat counter (live field threats z > ship+6, + warden)
@@ -2309,6 +2320,18 @@ function placeApp() { // I51: the legacy CSS comment referenced this (never migr
   if (!vv) return;
   document.body.style.transform = vv.pageLeft === 0 && vv.pageTop === 0 ? "" : "translate(" + vv.pageLeft + "px," + vv.pageTop + "px)";
 }
+function applyNarrowUI() { // I112: narrow-viewport readability pass (render-only; re-applied on resize)
+  const n = isNarrow(window.innerWidth);
+  hudTL1.style.fontSize = n ? "12px" : "15px";
+  hudTL1.style.maxWidth = n ? "54vw" : "";
+  hudTL1.style.whiteSpace = n ? "normal" : "nowrap";
+  hudTR.style.fontSize = n ? "12px" : "15px";
+  hint.style.fontSize = n ? "11px" : "13px";
+  hint.style.whiteSpace = n ? "normal" : "nowrap";
+  hint.style.maxWidth = n ? "94vw" : "";
+  altTrack.style.height = n ? "120px" : "170px";
+  bossHpBar.style.width = n ? "58vw" : "220px";
+}
 function fitViewport() { // I51: size renderer + camera to the VISUAL viewport only when it differs from window (mobile browser chrome); desktop path bit-identical
   const vv = window.visualViewport;
   const useVV = !!(vv && (Math.round(vv.width) !== window.innerWidth || Math.round(vv.height) !== window.innerHeight));
@@ -2319,12 +2342,13 @@ function fitViewport() { // I51: size renderer + camera to the VISUAL viewport o
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(fw, fh);
 }
-window.addEventListener("resize", () => { fitViewport(); placeApp(); });
+window.addEventListener("resize", () => { fitViewport(); placeApp(); applyNarrowUI(); });
 if (window.visualViewport) {
-  window.visualViewport.addEventListener("resize", () => { fitViewport(); placeApp(); });
+  window.visualViewport.addEventListener("resize", () => { fitViewport(); placeApp(); applyNarrowUI(); });
   window.visualViewport.addEventListener("scroll", placeApp);
 }
 fitViewport(); // I51: initial size (also picks up devicePixelRatio on load)
+applyNarrowUI(); // I112: initial narrow check
 
 // Service worker in prod builds only (carried rule from the old main).
 {

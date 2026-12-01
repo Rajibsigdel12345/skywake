@@ -2078,3 +2078,32 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
 - Build: dist 10,683,267 -> 10,685,084 B / 107 -> 108 files (+1,817 B). Ceiling 15,000,000 B UNCHANGED.
 - SMOKE111 PASS (headless CDP 1280x720, fresh profile): STEER t=2.5, FIRE t=2.88, fired="fly,shoot", zTele(1380) -> "INCOMING · COMET GRAVEYARD" + tele=1440, no re-pop, reload re-arm (seen=false, active=null), ft 16.58 ms, noNaN, console 0-0. Screenshot .evidence/I111/smoke111_telegraph.png.
 - Residual candidates (roadmap backlog): I112 HUD boss-fade + readability audit; I113 per-sector chime motifs; I114 time-attack mode; human device pass.
+## I112 - HUD boss-window fade + narrow-viewport readability (2026-12-02)
+
+- Goal (roadmap POLISH P2): during the boss window the secondary HUD competes
+  with the boss banner; at 360px the hint + TL lines overflow. Fade the
+  secondary elements during the window; make narrow viewports wrap/fit.
+- Core: src/core/hudFade.js NEW (pure): bossWindowActive({screen, wardenDownT,
+  status, bossAlive}) - open iff screen==="play" AND (wardenDownT>0 OR
+  status==="ahead" OR (status==="active" && bossAlive)); isNarrow(w) = w<560.
+  tests/hudFade.test.js +8 (window truth table 6 + isNarrow 2).
+- Render (src/main.js, 11 edits): import hudFade; ids vr-hud-tl2/vr-hud-tr/vr-hint
+  (+vr-pu-chips); lastBwOn flag; per-frame body.classList.toggle("bossfade") on
+  change + hudTL1 collapses to "HP n" while on (string-compare guarded);
+  applyNarrowUI() (narrow: hudTL1 12px/maxWidth 54vw/wrap, hudTR 12px, hint
+  11px/wrap 94vw, altTrack 120px, bossHpBar 58vw else 220px) hooked into both
+  resize listeners + initial fit; __vr.bossFade probe {on,cls,tl1,narrow}.
+- index.html: #vr-hud-tl2/#vr-pu-chips/#vr-hud-tr/#vr-hint transition .45s;
+  body.bossfade fades them to .22. Kept bright: boss banner, altitude gauge,
+  AHEAD counter, reticle, crosshair.
+- npm test 476/476. npm run build: dist 10,686,468 B / 109 files
+  (+1,384 B / +1 file = dist/src/core/hudFade.js vs I111 10,685,084 B / 108).
+- SMOKE112 PASS (smoke112.cjs, headless CDP, port 4216): Arm A 1280x720 -
+  zTele(1300) warden ahead -> fade ON, TL1="HP n", 4 secondary elements opacity
+  0.22, banner AHEAD; zTele(1400) active -> SENTINEL WARDEN live, bossDmg(0.5)
+  -> 50% fill, bossKill() -> DESTROYED beat with fade ON, then fade OFF + full
+  TL1 + opacity 1; ft 16.6ms, noNaN, console 0-0. Arm B 360x640 portrait
+  ?debug=1&touch=1: narrow=true, hint 11px wraps (180x46, scrollWidth<=360),
+  hudTL1 12px fits (194/194), boss fade works at 360. Screenshots verified
+  (ahead/active/360 menu/360 boss).
+
