@@ -186,8 +186,8 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "splitter.glb": 130000, // I25 cap, I123 re-pin WITH MEASUREMENT (I87 v3 59,572 B; I123 v4 measured 122,356 B)
     "artillery.glb": 120000, // I27 pre-registered cap (measured 49,552 B; I27.1 rev A 49,504 B; I30 rev B 71,368 B; I86 v3 measured 85,928 B)
     "carrier.glb": 140000, // I29 cap, I123 re-pin WITH MEASUREMENT (I88 v3 65,492 B; I123 v4 measured 131,100 B)
-    "stinger.glb": 90000, // I34 NEW cap (v1 57,100 B; v2 measured 67,752 B; I84 v3 measured 80,564 B)
-    "drone.glb": 90000, // I36 NEW cap (v1 61,272 B; v2 measured 70,024 B; I85 v3 measured 87,360 B)
+    "stinger.glb": 118000, // I34 cap; I141 v4 remaster re-pin WITH MEASUREMENT (I84 v3 80,564 B; I141 v4 measured 111,480 B)
+    "drone.glb": 125000, // I36 cap; I141 v4 remaster re-pin WITH MEASUREMENT (I85 v3 87,360 B; I141 v4 measured 108,112 B)
     "boss.glb": 260000, // I37 NEW cap (v1 79,996 B; v2 measured 202,216 B)
     "enemy_phantom.glb": 360000, // I40 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v7 299,136 B; I133 v2 measured 327,580 B)
     "enemy_bulwark.glb": 250000, // I40 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v3 183,852 B; I133 v2 measured 216,868 B)
@@ -227,14 +227,14 @@ test("I141: seeker v6 GLB - 3 flat identity nodes + per-prim tris EXACT (7,044 t
   assert.equal(p["VR_Seeker_Engine"].color, true);
 });
 
-test("I84: stinger v3 GLB - 3 flat identity nodes + per-prim tris EXACT (5,012 total) + +X-forward contract", () => {
+test("I141: stinger v4 GLB - 3 flat identity nodes + per-prim tris EXACT (7,132 total) + +X-forward contract", () => {
   const d = all()["stinger.glb"];
   assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Stinger_Hull", "VR_Stinger_Tail", "VR_Stinger_Core"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Stinger_Hull"].tris, 3194);
-  assert.equal(p["VR_Stinger_Tail"].tris, 880);
-  assert.equal(p["VR_Stinger_Core"].tris, 938);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 5012);
+  assert.equal(p["VR_Stinger_Hull"].tris, 4562);
+  assert.equal(p["VR_Stinger_Tail"].tris, 1304);
+  assert.equal(p["VR_Stinger_Core"].tris, 1266);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 7132);
   assert.ok(Math.abs(p["VR_Stinger_Hull"].xspan - 2.72) / 2.72 < 0.02, "stinger hull xspan drift (forward contract)");
   assert.ok(Math.abs(p["VR_Stinger_Tail"].xspan - 0.80) / 0.80 < 0.02, "stinger tail xspan drift");
   assert.ok(Math.abs(p["VR_Stinger_Core"].xspan - 0.33) / 0.33 < 0.02, "stinger core xspan drift");
@@ -295,11 +295,11 @@ test("I86: artillery v3 GLB - single node VR_Artillery + 1 prim + tris EXACT 5,6
   assert.equal(d.prims[0].color, true);
 });
 
-test("I85: drone v3 GLB - single node VR_Drone + 1 prim + tris EXACT 5,572 + forward xspan 2.28 (+/-2%) + wingspan zspan 1.74 (+/-2%) + COLOR_0", () => {
+test("I141: drone v4 GLB - single node VR_Drone + 1 prim + tris EXACT 6,898 + forward xspan 2.28 (+/-2%) + wingspan zspan 1.74 (+/-2%) + COLOR_0", () => {
   const d = all()["drone.glb"];
   assert.deepEqual(d.nodeNames, ["VR_Drone"]);
   assert.equal(d.prims.length, 1);
-  assert.equal(d.prims[0].tris, 5572);
+  assert.equal(d.prims[0].tris, 6898);
   assert.ok(Math.abs(d.prims[0].xspan - 2.28) / 2.28 < 0.02, "drone forward xspan drift");
   assert.ok(Math.abs(d.prims[0].zspan - 1.74) / 1.74 < 0.02, "drone wingspan zspan drift");
   assert.equal(d.prims[0].color, true);
