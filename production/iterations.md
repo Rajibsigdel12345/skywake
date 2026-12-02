@@ -2495,4 +2495,4 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   DIST RE-BASELINE WITH MEASUREMENT [B0 10,876,098 B / 116 (I123 close)
   pre, B1 10,882,141 B / 117 post (+6,043 B / +1 file
   dist/src/core/deckAim.js; code-only, ceiling 15,000,000 B unchanged)].
-  LIVEVERIFY124 PENDING (liveVerify124.cjs after the gh-pages push).
+  LIVEVERIFY124 PASS (liveVerify124.cjs after the 745372e gh-pages push): all 8 touched dist files (src/main.js + src/core/deckAim.js [new] + asteroidField / boss / config / enemies / flight / powerups) served sha16 MATCH (all 200); I124 CLOSED.
