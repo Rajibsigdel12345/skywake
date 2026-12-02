@@ -19,6 +19,7 @@ import { CONFIG } from "./config.js";
 import { RNG } from "./rng.js";
 import { segmentSeed } from "./segmentSeed.js";
 import { budgetFor } from "./encounters.js";
+import { classifyGraze } from "./graze.js"; // I118: graze tier (pure)
 
 export class EnemySystem {
   constructor(cfg = CONFIG.enemies, world = CONFIG.world, enc = CONFIG.encounters) {
@@ -503,7 +504,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
    */
   step(dt, ship, field) {
     const c = this.cfg;
-    const ev = { hits: 0, spawns: 0, over: false };
+    const ev = { hits: 0, spawns: 0, over: false, grazes: 0, heavy: false, grazePts: [] }; // I118: + graze/heavy extras (read-only)
     const before = field.items.length;
     this.materialize(ship.z, field, ship); // I48: ship ref for the Aegis escort pick
     ev.spawns = field.items.length - before;
@@ -1163,16 +1164,24 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
     }
     // hit the ship (one hit per frame: readable, one flash per hit)
     if (!this.over) {
+      const gband = ship.graze && ship.graze.band ? ship.graze.band : 0; // I118: graze band (passed on the ship param; <= 0 disables)
       for (let i = b.length - 1; i >= 0; i--) {
         const bl = b[i];
         const rs = ship.radius + (bl.r !== undefined ? bl.r : c.bullet.radius); // I26: per-bolt radius (heavy artillery bolts); unset r = the drone bolt (byte-identical)
         const dx = bl.x - ship.x, dy = bl.y - ship.y, dz = bl.z - ship.z;
-        if (dx * dx + dy * dy + dz * dz <= rs * rs) {
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 <= rs * rs) {
           b.splice(i, 1);
           ev.hits++;
+          if (bl.r !== undefined) ev.heavy = true; // I118: heavy artillery hit (per-bolt radius set)
           this.hp--;
           if (this.hp <= 0) { this.hp = 0; this.over = true; ev.over = true; }
           break;
+        }
+        if (gband > 0 && !bl.grazed && classifyGraze(d2, rs, gband) === "graze") { // I118: graze (once per bolt; bolt keeps flying, never consumed)
+          bl.grazed = true;
+          ev.grazes++;
+          if (ev.grazePts.length < 4) ev.grazePts.push({ x: bl.x, y: bl.y, z: bl.z });
         }
       }
     }

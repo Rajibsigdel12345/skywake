@@ -18,10 +18,10 @@ import { chimeTones } from "../core/chimeScale.js"; // I113: per-sector chime mo
 import { clampIntensity } from "../core/musicStems.js"; // I116: music intensity clamp
 import { CONFIG } from "../core/config.js"; // I113: chime roots
 
-export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup", "chime"]);
+export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup", "chime", "graze", "hurtHeavy"]); // I118: + graze tick + heavy hit
 
 // I94: per-cue minimum replay gaps (ms) for rapid-fire cues (rate limit).
-const MIN_GAPS = { shot: 60, hit: 60, boom: 90, hurt: 250, levelup: 500, chime: 1500 };
+const MIN_GAPS = { shot: 60, hit: 60, boom: 90, hurt: 250, levelup: 500, chime: 1500, graze: 90, hurtHeavy: 250 }; // I118
 
 export function createSfx() {
   let ctx = null;
@@ -108,6 +108,8 @@ export function createSfx() {
         case "hit": tone("sine", 300, 150, 0.06, 0.1); break;
         case "boom": tone("sine", 200, 45, 0.35, 0.3); noiseBurst(0.2, 0.25, 600); break;
         case "hurt": tone("sawtooth", 180, 60, 0.25, 0.3); noiseBurst(0.15, 0.3, 400); break;
+        case "graze": tone("sine", 1400, 900, 0.06, 0.05); break; // I118: quiet high graze tick
+        case "hurtHeavy": tone("sawtooth", 120, 40, 0.3, 0.35); noiseBurst(0.2, 0.35, 250); break; // I118: deep heavy-artillery hit
         case "levelup": tone("sine", 440, 440, 0.09, 0.2, 0); tone("sine", 660, 660, 0.09, 0.2, 0.09); tone("sine", 880, 880, 0.12, 0.2, 0.18); break;
         case "chime": { const ct = chimeTones(sector, CONFIG.chime.roots); tone("sine", ct.f1, ct.f1, 0.7, 0.06, 0); tone("sine", ct.f2, ct.f2, 0.9, 0.05, 0.14); break; } // I110: landmark flyby (distant bell)
       }

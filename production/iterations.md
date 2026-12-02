@@ -2260,3 +2260,27 @@ I117 - Landmark atmosphere accents (roadmap item 7, I109 carry)
   Causality: weight 0 -> guarded applies + snap-to-exact-0 => bit-identical to I116 when
   no landmark in range; menu boot inert (first landmark z=600 > 260).
   LIVEVERIFY117 PASS (liveVerify117.cjs after the fed562c gh-pages push): src/core/landmarkAtmo.js + src/main.js served sha16 MATCH (both 200); I117 CLOSED.
+I118 - Graze + damage feedback hierarchy (graze/hit/heavy distinct cues)
+  Goal: enemy bolts gave only binary hit/nothing feedback; I118 adds the graze tier
+  (a bolt skimming within ship.radius + band 2.0 u without hitting: +25 pts, pale-cyan
+  "GRAZE n" HUD chip, spark at the bolt, graze SFX; bolt keeps flying, once per bolt)
+  + a heavy-hit tier (per-bolt-radius artillery bolts: hurtHeavy SFX + render-only
+  camera kick) so big bolts read heavy. Core graze is pure; no GLB.
+  Design: design/scope-check-I118.md FROZEN. NEW src/core/graze.js (classifyGraze
+  dist2/rs/band -> hit|graze|none, inclusive edges, NaN-safe; grazeRadius) +
+  tests/graze.test.js (10). config.js top-level ship: { radius: 1.4, graze: { band:
+  2.0, score: 25 } }. enemies.js hit loop: gband from the ship param (<= 0 disables),
+  ev.heavy / ev.grazes / ev.grazePts (<= 4), bolt never consumed on graze. audio.js
+  += graze / hurtHeavy cues. main.js: combatShip.graze, graze chip (vr-graze-chip) in
+  hudTL, grazeCount/kickT, simStep graze reward, heavy tier, render-side camera kick
+  (dt*3.2 decay), restart reset, debug hooks grazeFire() + graze getter + boltProbe().
+  En-route root cause: first SMOKE118 run failed at PLAY - the hit loop read c.ship
+  but inside EnemySystem c = CONFIG.enemies (ship block is top-level), so gband was
+  permanently 0; dbg2.cjs instrumented the bolt (x 2.7 lateral, dz crossing t ~= 0.59
+  s, bl.grazed never set) and proved it; fixed by passing the band on the ship param
+  (combatShip.graze) - bit-identical for callers without a graze field (all tests).
+  Tests 535/535. DIST RE-BASELINE WITH MEASUREMENT [B0 10,695,725 B / 114 pre,
+  B1 10,697,569 B / 115 post (+1,844 B; +1 file dist/src/core/graze.js)]. SMOKE118
+  PASS (smoke118.cjs headless CDP 4226/9226: served 4/4 literals, core boundaries
+  exact [grazeRadius(1.4,2.0) === 3.4], grazeFire -> graze.n === 1 + score +25 +
+  chip "GRAZE 1" visible, ft 0 ms, noNaN, console 0-0).

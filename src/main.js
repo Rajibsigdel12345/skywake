@@ -1192,6 +1192,10 @@ const puChips = document.createElement("div"); // I92: active power-up chips (st
 puChips.style.cssText = "font-size:11px;line-height:1.3;letter-spacing:.08em;margin-top:2px;white-space:nowrap;color:rgba(255,215,106,.9);";
 puChips.id = "vr-pu-chips";
 hudTL.appendChild(puChips);
+const grazeChip = document.createElement("div"); // I118: graze counter chip (pale cyan; hidden at 0)
+grazeChip.style.cssText = "font-size:11px;letter-spacing:.08em;white-space:nowrap;color:rgba(159,232,255,.85);display:none;margin-top:2px;";
+grazeChip.id = "vr-graze-chip";
+hudTL.appendChild(grazeChip);
 const puBanner = el("position:fixed;top:88px;left:50%;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;font:800 20px Consolas,monospace;letter-spacing:.22em;color:#ffd76a;text-shadow:0 0 12px rgba(255,180,40,.55),0 1px 3px rgba(0,0,0,.8);"); // I92 pickup banner
 puBanner.id = "vr-pu-banner";
 const hudTR = el("position:fixed;top:12px;right:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#8fd0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:right;");
@@ -1467,6 +1471,7 @@ const flashEl = document.getElementById("flash");
 const keys = new Set();
 let paused = false;
 let flashOp = 0;
+let grazeCount = 0, kickT = 0; // I118: graze run counter (HUD chip) + heavy-hit camera kick (render-only)
 let hudWin = -1;
 let lastBwOn = false; // I112: boss-window fade state (render-only)
 // I18: run stats + end-of-run score summary state
@@ -1703,6 +1708,8 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   shipScreenSpan() { if (!shipMesh || !shipMesh.visible) return null; const box = new THREE.Box3().setFromObject(shipMesh); if (box.isEmpty()) return null; const el = renderer.domElement; const W = el.clientWidth, H = el.clientHeight; const v = new THREE.Vector3(); let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, nc = 0; const cs = [[box.min.x, box.min.y, box.min.z], [box.max.x, box.min.y, box.min.z], [box.min.x, box.max.y, box.min.z], [box.max.x, box.max.y, box.min.z], [box.min.x, box.min.y, box.max.z], [box.max.x, box.min.y, box.max.z], [box.min.x, box.max.y, box.max.z], [box.max.x, box.max.y, box.max.z]]; for (const q of cs) { v.set(q[0], q[1], q[2]).project(camera); if (v.z > 1 || v.z < -1) continue; const px = (v.x * 0.5 + 0.5) * W, py = (1 - (v.y * 0.5 + 0.5)) * H; if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py; nc++; } if (nc < 2) return null; return { w: +(maxX - minX).toFixed(1), h: +(maxY - minY).toFixed(1), n: nc }; }, // I104 debug probe (debug-only): on-screen ship bbox span in px
   get menu() { return { screen: menu.screen, runAlive: menu.runAlive, over: menu.over, inTitle, view: settings.view, quality: settings.quality, dpr: Number(renderer.getPixelRatio().toFixed(2)) }; }, // I56 debug probe (debug-only): menu state + applied settings
   menuNew() { restart(); return menuGo("start-new"); }, // I56 debug hook (debug-only)
+  grazeFire() { const cb = CONFIG.enemies.bullet; const rs = CONFIG.ship.radius + cb.radius; const band = CONFIG.ship.graze.band; if (enemies.bullets.length >= cb.max) return false; enemies.bullets.push({ x: flight.x + rs + band / 2, y: flight.y, z: flight.z + 30, vx: 0, vy: 0, vz: -34, life: cb.life }); return true; }, boltProbe() { return enemies.bullets.map(x => ({ x: +x.x.toFixed(2), y: +x.y.toFixed(2), z: +x.z.toFixed(2), life: +x.life.toFixed(2), g: !!x.grazed })); }, // I118 debug hook (debug-only): enemy bolt state
+  get graze() { return { n: grazeCount }; }, // I118 debug probe (debug-only)
 menuTA() { restart(); timeAttackOn = true; return menuGo("start-new"); }, // I114 debug hook (debug-only)
 get ta() { return { on: timeAttackOn, runTime: +runTime.toFixed(2), remaining: +taRemaining(runTime, CONFIG.timeAttack.duration).toFixed(2), over: taIsOver(runTime, CONFIG.timeAttack.duration) }; }, // I114 debug hook
   menuCont() { return menuGo("start-continue"); },
@@ -1806,6 +1813,7 @@ function restart() {
   runTime = 0; bossKilled = false; wardenDownT = 0; goShown = false; timeAttackOn = false; // I18: per-run summary state (bestScore persists); I114: TA off by default
   onbStart(); // I111: (re)arm first-run script + level telegraph
   powerups.clear(); bombInvulnT = 0; shieldPopT = 0; puBannerT = 0; magnetTrailT = 0; __vrHurt = false; // I92
+  grazeCount = 0; kickT = 0; grazeChip.textContent = ""; grazeChip.style.display = "none"; // I118: graze counter + kick reset
   puBanner.style.display = "none"; puChips.textContent = ""; shieldDome.visible = false; // I92
   flashOp = 0;
   paused = false;
@@ -1877,7 +1885,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   const hits = field.step(wdt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
   if (hits.length) flashOp = 1;
   for (const h of hits) if (h.kind === "enemy") { enemies.ramDamage(); break; } // I14: hostile contact costs 1 hp (one per frame); asteroid rams stay free
-  const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius };
+  const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius, graze: CONFIG.ship.graze };
   const tg = targeting.step(dt, combatShip, field, { lock: lockHeld || touch.lock });
   const pointerActive = !TOUCH_UI && (Math.abs(pointerNdc.x) > 1e-6 || Math.abs(pointerNdc.y) > 1e-6); // I66 P1: a live pointer drives the bounded cone
   pointerAim = pointerActive ? aimCone.step(dt, pointerNdc.x, pointerNdc.y) : (aimCone.reset(), null);
@@ -1895,12 +1903,20 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   }
   const eEv = enemies.step(wdt, combatShip, field);
   if (eEv.hits > 0) flashOp = 1;
+  if (eEv.grazes > 0) { // I118: graze reward (flat survival cue; NO overdrive scaling)
+    combat.score += eEv.grazes * CONFIG.ship.graze.score;
+    grazeCount += eEv.grazes;
+    grazeChip.textContent = "GRAZE " + grazeCount;
+    grazeChip.style.display = "";
+    sfx.play("graze");
+    for (const gp of eEv.grazePts) spawnSpark(gp.x, gp.y, gp.z, 0x9fe8ff);
+  }
   if (!timeAttackOn) warden.step(wdt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17; I114: TA = boss-free score chase
   const __hurtPre = __vrHurt; // I92 trace
   if (DEBUG && __vrHurt) { __vrHurt = false; enemies.ramDamage(); } // I92 debug hook: damage inside the siphon window
   if (bombInvulnT > 0) { enemies.hp = hp0; enemies.over = false; } // I92: bomb invuln siphon
   else if (enemies.hp < hp0 && powerups.consumeShieldHit()) { enemies.hp = hp0; enemies.over = false; shieldPopT = 1; sfx.play("shieldPop"); } // I92: shield absorbs (I93: + cue)
-  else if (enemies.hp < hp0) sfx.play("hurt"); // I94
+  else if (enemies.hp < hp0) { sfx.play("hurt"); if (eEv.heavy) { sfx.play("hurtHeavy"); kickT = 1; } } // I94; I118: heavy-tier deep cue + camera kick
   if (onb && (enemies.hp < hp0 || shieldPopT > 0)) { const sH = onb.onEvent("hurt"); if (sH) onbFire(sH); } // I111: first hit teaches dodge (bomb invuln restored hp above - no false teach)
   if (__vrSip) __vrSip.push({ hp0: hp0, hp: enemies.hp, bomb: +bombInvulnT.toFixed(3), sh: powerups.shieldHits, hurt: __hurtPre }); // I92 trace
   bombInvulnT -= dt; if (bombInvulnT <= 1e-6) bombInvulnT = 0; // I92: snap to zero (fp residue 1.4e-16 must not extend the invuln siphon a frame)
@@ -1965,6 +1981,7 @@ function frame() {
   }
   // render side
   camera.position.set(rig.x, rig.y, rig.z);
+  if (kickT > 0) { camera.position.x += (Math.random() - 0.5) * 0.35 * kickT; camera.position.y += (Math.random() - 0.5) * 0.35 * kickT; kickT = Math.max(0, kickT - dt * 3.2); } // I118: heavy-hit kick (render-only decay)
   deckUp.position.set(flight.x, CD.y, flight.z); deckDn.position.set(flight.x, -CD.y, flight.z); const _dU = CD.y - flight.y, _dD = flight.y + CD.y; deckMat.opacity = CD.opacity * (1 + Math.max(0, 1 - _dU / 14) * 3.4); deckMatDn.opacity = CD.opacity * (1 + Math.max(0, 1 - _dD / 14) * 3.4); // I83: stronger proximity ramp (2.2 -> 3.4) - a clearer near-ceiling/floor altitude cue
   camera.lookAt(rig.lookX, rig.lookY, rig.lookZ);
   if (rig.roll !== 0) { _rollAxis.set(0, 0, 1); _rollQ.setFromAxisAngle(_rollAxis, rig.roll); camera.quaternion.premultiply(_rollQ); } // I39 FIX: bank = world-z roll premultiplied on the lookAt pose (I38 rotation.z write clobbered lookAt Euler z=-pi -> 180-deg view flip in both modes)
