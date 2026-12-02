@@ -2791,3 +2791,25 @@ DIST RE-BASELINE WITH MEASUREMENT [B0 10,888,537 B / 120 (I132 close) pre, B1 10
 Deploy: main 65e8ee0 pushed; gh-pages 5936d31 (3 files: the 3 enemy GLBs).
 LIVEVERIFY133 PASS (liveVerify133.cjs): all 3 GLBs served size+sha EXACT + src/main.js sha16 match
 (200, first attempt). I133 CLOSED.
+I134: point=hit e2e proof + depth-illusion pass (user: "i donot know if the asteroids are above or
+  below the space ship... if i point and hit at one it will get hit, however there should be the
+  illusion of something is far or near like coming towards you and passing you by"); scope FROZEN
+  design/scope-check-I134.md; render/audio-only, 0 core sim / 0 RNG / 0 GLB (611/611 held).
+  P1 tests/pointHit.test.js - 4 deterministic point=hit chain tests (the I133-era "degrees" bug
+  was a TEST-harness bug: camOf fed degrees, deckAim.step needs radians).
+  P2 src/main.js approach streaks - 24-mesh unit-cone pool binds asteroids/comets/enemy-bullets
+  with closing>30 u/s within 55u; opacity (closing-30)/40*0.35; quality!=low gate; __vr.streakCount
+  getter + injectFastRock() debug hook (synthetic vz -40 rock).
+  P3 near-pass whoosh (audio twin of P2) - audio.js "whoosh" cue + whooshSweep() (0.26s
+  noise->bandpass 480->1900->680Hz, gain peak 0.05) + per-item >=20 -> <20u crossing trigger,
+  MIN_GAPS.whoosh 450ms.
+  Smoke deviation: smoke134.cjs first FAILED (__vr.menu / __vr.streakCount are GETTERS, not
+  methods - the probe called them with parens); fixed the probe, not the game.
+Test: npm test 611/611 green.
+SMOKE134 PASS (smoke134.cjs, fresh ports 4399/9399): boot VR / quality high / streakCallable true
+  / maxStreak=7 (injected fast rock + live rocks bind streaks) / noNaN / console 0-0.
+DIST RE-BASELINE WITH MEASUREMENT [B0 10,992,857 B / 120 (I133 close) pre, B1 10,995,698 B / 120 post
+  (+2,841 B code-only, 0 files; ceiling 15,000,000 B unchanged)].
+Deploy: main d7ae341 pushed; gh-pages 64c9f29 (2 files: src/main.js + src/render/audio.js).
+LIVEVERIFY134 PASS (liveVerify134.cjs): src/main.js 115,104 B C3A8F04CC71455D7 + src/render/audio.js
+  6,371 B 6406943247CD8A66 served sha16 == local (200, first attempt). I134 CLOSED.
