@@ -2530,3 +2530,4 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   DIST RE-BASELINE WITH MEASUREMENT [B0 10,882,141 B / 117 (I124 close)
   pre, B1 10,884,450 B / 118 post (+2,309 B / +1 file
   dist/src/core/overflight.js; code-only, ceiling 15,000,000 B unchanged)].
+  LIVEVERIFY125 PASS (liveVerify125.cjs after the 61d3760 gh-pages push): all 4 touched dist files (src/main.js + src/core/overflight.js [new] + src/core/config.js + src/render/audio.js) served sha16 MATCH (all 200, first attempt); I125 CLOSED.
