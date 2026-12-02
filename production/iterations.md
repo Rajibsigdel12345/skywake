@@ -2566,3 +2566,21 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
 
   DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,451 B / 118 (I126 close) pre, B1 10,884,755 B / 118 post (+304 B code-only; ceiling 15,000,000 B unchanged)].
   LIVEVERIFY127 PASS (liveVerify127.cjs after the 5ff01de gh-pages push): all 3 touched dist files (src/main.js + src/core/config.js + src/core/cameraRig.js) served sha16 MATCH (all 200, first attempt); I127 CLOSED.
+## I128 - view-toggle dark-dip fade (softens the V chase<->cockpit cut)
+
+  User thread: carried from I127's frozen out-of-scope note "P3 ~200 ms entry/exit fade on the V view toggle." Goal: soften the chase<->cockpit hard cut with a short dark-dip overlay so the mode change reads as an intentional camera move, not a snap.
+
+  SCOPE (FROZEN in design/scope-check-I128.md):
+  P3 single #vr-view-fade overlay (position:fixed; inset:0; z-index:8; bg #04060c; pointer-events:none; opacity 0). z8 = above the WebGL canvas, below the windshield streaks (z9) and the crosshair (z10).
+  applyView(): capture wasMode=viewMode; set viewMode=v; if wasMode!==v -> viewFadeT=1 (fires ONLY on a real mode change; a re-apply to the same mode is a no-op, and the setRear look-behind is a separate path and NOT faded).
+  frame() loop (body level, runs every frame in all modes): if viewFadeT>0 { viewFadeT = max(0, viewFadeT - dt/0.22); opacity = (viewFadeT*0.4) }. Nominal ~220 ms dip, peak opacity 0.4.
+  __vr.viewFade() probe (debug-only) -> {t, opacity}.
+  Render-only: no sim, no RNG, no asset, 1 DOM node, 0 3D draw calls. No unit test (render-only; I127 streak-ramp precedent) - test count stays 588.
+
+  Unit: 588/588 green, 0 fail.
+
+  MEASURED NOTE (test methodology): the smoke's post-cut settle is headless-rAF-driven, and headless rAF is throttled/bursty, so the nominal 220 ms fade reaches t=0 on variable wall-clock time (probe128 curve reached 0 by ~750-900 ms; a fixed sleep(1100) still measured t=0.292 on one run). smoke128.cjs now POLLS viewFade() until t<0.1 && opacity<0.05 with a ~8 s cap instead of a fixed sleep - the behavior under test is that the fade DECAYS to 0 (product logic is correct), not the exact duration. No source change for this.
+
+  SMOKE128 PASS (fresh single-arm headless CDP, 4361 serve / 9361 CDP, 1280x720 ?debug=1): boot VR / ftms 0 / noNaN / fieldLen 11 / fade cut -> {mode:cockpit, t:1} (synchronous trigger) / vSettle0 {t:0, opacity:0} (fresh chase boot, no prior fade) / vAfter {t:0, opacity:0} (dipped then fully decayed) / I127 regression COCKPIT rest fov 62 + scale 0 -> boost fov peak 68 + scale peak 1.0 -> settle fov 62 + scale 0 / CHASE rest fov 66 -> boost fov peak 80 -> settle 66 / console 0-0.
+
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,755 B / 118 (I127 close) pre, B1 10,885,051 B / 118 post (+296 B code-only; ceiling 15,000,000 B unchanged)].

@@ -1266,6 +1266,8 @@ vignette.id = "vr-vignette";
 const streakA = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:linear-gradient(115deg, rgba(0,0,0,0) 30%, rgba(190,230,255,0.055) 46%, rgba(240,250,255,0.09) 50%, rgba(190,230,255,0.055) 54%, rgba(0,0,0,0) 70%);"); streakA.id = "vr-streak-a"; // I78 P4: cockpit windshield glare streak A
 const streakB = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:linear-gradient(245deg, rgba(0,0,0,0) 55%, rgba(160,220,255,0.05) 68%, rgba(210,240,255,0.08) 72%, rgba(160,220,255,0.05) 76%, rgba(0,0,0,0) 90%);"); streakB.id = "vr-streak-b"; // I78 P4: cockpit windshield glare streak B
 let streakScaleT = 0; // I127: damped boost streak width ramp (1 = rest, 1.05 = full boost; render-only)
+const viewFadeEl = el("position:fixed;inset:0;z-index:8;pointer-events:none;background:#04060c;opacity:0;"); viewFadeEl.id = "vr-view-fade"; // I128 P3: view-toggle dark-dip overlay (render-only; masks the chase<->cockpit cut)
+let viewFadeT = 0; // I128 P3: 1 at the mode cut, decays to 0 over ~220 ms (render-only)
 const aheadEl = el("position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:10;pointer-events:none;display:none;font:700 14px Consolas,monospace;color:#ffd28f;letter-spacing:.2em;text-shadow:0 1px 3px rgba(0,0,0,.8);"); aheadEl.id = "vr-ahead"; // I78 P5: rear AHEAD threat counter
 // I124 P6c: vertical HUD altitude gauge - DECK marker (bottom, bright) + ceiling tick (top); symbol-only (no i18n).
 const altGauge = el("position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:10;pointer-events:none;display:none;width:20px;height:140px;"); altGauge.id = "vr-alt-gauge";
@@ -1542,8 +1544,10 @@ let pointerNdc = { x: 0, y: 0 }; // pointer NDC in [-1,1], y flipped to world-up
 let pointerAim = null; // smoothed aim from the deck cone (null = no pointer this frame)
 let curAim = null; // the combined aim fed to combat + the reticle/crosshair (lock wins, else pointer, else null)
 function applyView(v) { // I56: set a specific view mode (chase|cockpit); toggleView + settings share this
+  const wasMode = viewMode; // I128 P3: capture the mode before the switch (fade fires only on a real change)
   if (rearOn && v !== "chase") { rearOn = false; } // I77 P6: leaving chase drops the rear look-behind
   viewMode = v;
+  if (wasMode !== v) viewFadeT = 1; // I128 P3: trigger the dark-dip on a real chase<->cockpit cut (not a re-apply)
   rig.setMode(viewMode);
   camera.fov = rig.fov(); // I70: the rig owns the fov per mode (chase = damped boost value; cockpit = fixed)
   camera.updateProjectionMatrix();
@@ -1695,7 +1699,7 @@ window.addEventListener("keydown", (e) => {
   keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => { keys.delete(e.code); if (e.code === "KeyC") setRear(false); }); // I77 P6: release C = face forward
-if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, // I70: boost-state probe (debug-only)
+if (DEBUG) window.__vr = { get viewMode() { return viewMode; }, get fov() { return camera.fov; }, viewFade() { return { t: +viewFadeT.toFixed(3), opacity: parseFloat(viewFadeEl.style.opacity) || 0 }; }, // I128 P3 view-toggle fade probe (debug-only)
 get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.visible; }, get frameVisible() { return cockpitFrame.visible; }, get crosshairDisplay() { return crosshair.style.display; },
   get sky() { const b = scene.background; if (b && b.isTexture) return { tex: true, w: (b.image && b.image.width) || 0, h: (b.image && b.image.height) || 0, map: b.mapping }; if (b && b.isColor) return { color: b.getHexString() }; return "none"; }, // I96 skybox probe (debug-only)
     get skyRot() { return scene.backgroundRotation ? { x: Number(scene.backgroundRotation.x.toFixed(3)), y: Number(scene.backgroundRotation.y.toFixed(3)), z: Number(scene.backgroundRotation.z.toFixed(3)) } : null; }, skyRotSet(x, y, z) { if (scene.backgroundRotation) scene.backgroundRotation.set(x || 0, y || 0, z || 0); return __vr.skyRot; }, // I97 skybox orientation probe/tuner (debug-only)
@@ -2131,6 +2135,7 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
   { const vigShow = cockpitFrame.visible && (menu.screen === "play" || menu.screen === "pause"); // I77 P4: windshield vignette (cockpit + live run only)
     const vdisp = vigShow ? "block" : "none";
     if (vignette.style.display !== vdisp) vignette.style.display = vdisp; }
+  if (viewFadeT > 0) { viewFadeT = Math.max(0, viewFadeT - dt / 0.22); viewFadeEl.style.opacity = (viewFadeT * 0.4).toFixed(3); } // I128 P3: dark-dip decay (render-only, ~220 ms)
   // bind hazards to pools by stable id (per-class geometry -> no 1:1 index map)
   const seen = new Set();
   for (const o of field.items) {
