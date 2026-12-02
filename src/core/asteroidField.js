@@ -180,7 +180,7 @@ export class AsteroidField {
     if (o.kind === "enemy" && o.type === "splitter" && this.enemies) this.enemies.spawnSplitterChildren(o, ship, this); // I24: release the swarm
     const s = CONFIG.combat.score;
     ev.destroyed.push({
-      id: o.id, kind: o.kind, size: o.size,
+      id: o.id, kind: o.kind, size: o.size, type: o.kind === "enemy" ? o.type : undefined, radius: o.radius, // I136: destruction tiering (additive)
       x: o.x, y: o.y, z: o.z,
       score: o.kind === "comet" ? s.comet : o.kind === "enemy" ? s[o.type] : o.kind === "boss" ? s.boss : (o.golden ? CONFIG.world.golden.scoreMult * s[o.size] : s[o.size]), // I10 + I17 + I22 (5x golden)
       golden: o.kind === "asteroid" ? !!o.golden : false, // I22: render tints the spark

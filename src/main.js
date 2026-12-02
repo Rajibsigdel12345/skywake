@@ -40,6 +40,7 @@ import { intensityFor } from "./core/musicStems.js"; // I116: music stem tier
 import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
+import { tierFor, TIER_SPECS, sizeMulFor, DestructionBudget } from "./core/destruction.js"; // I136: archetype-tiered destruction feedback (pure core)
 
 // ---------- renderer + scene ----------
 const app = document.getElementById("app");
@@ -917,6 +918,103 @@ const aegisShieldTeleMat = aegisShieldMat.clone(); aegisShieldTeleMat.emissiveIn
 const batterBodyMat = new THREE.MeshStandardMaterial({ color: 0xe280a8, roughness: 0.6, metalness: 0.4, flatShading: true, vertexColors: true, emissive: 0x1c0b10, emissiveIntensity: 0.3 }); // I49: rose hull
 const batterBarrelMat = new THREE.MeshStandardMaterial({ color: 0x5c3346, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x200b12, emissiveIntensity: 0.3 }); // I49: gun barrel (idle, low emissive)
 const batterTeleMat = batterBarrelMat.clone(); batterTeleMat.emissive = new THREE.Color(0xff3b30); batterTeleMat.emissiveIntensity = 2.4; // I49: charge tele (burns red-hot while charging, the RM-safe cue)
+// I136: archetype-tiered destruction FX - 3 instanced pools (flash / shard / ring) = 3 draw calls total.
+const ENEMY_FX = {}; // I136: per-archetype destruction tint from the signature emissive (single source of truth)
+ENEMY_FX.drone = droneMat.emissive.getHex();
+ENEMY_FX.stinger = stingerCoreMat.emissive.getHex();
+ENEMY_FX.seeker = seekerMat.emissive.getHex();
+ENEMY_FX.flyer = flyerMat.emissive.getHex();
+ENEMY_FX.splitter = splitterMat.emissive.getHex();
+ENEMY_FX.artillery = artilleryMat.emissive.getHex();
+ENEMY_FX.carrier = carrierMat.emissive.getHex();
+ENEMY_FX.phantom = phantomMat.emissive.getHex();
+ENEMY_FX.bulwark = bulwarkTeleMat.emissive.getHex();
+ENEMY_FX.hunter = hunterMat.emissive.getHex();
+ENEMY_FX.sentry = sentryMat.emissive.getHex();
+ENEMY_FX.gunship = gunshipBayMat.emissive.getHex();
+ENEMY_FX.hauler = haulerHatchMat.emissive.getHex();
+ENEMY_FX.wasp = waspNoseMat.emissive.getHex();
+ENEMY_FX.beacon = beaconLampMat.emissive.getHex();
+ENEMY_FX.sweeper = sweeperArcMat.emissive.getHex();
+ENEMY_FX.aegis = aegisShieldMat.emissive.getHex();
+ENEMY_FX.batter = batterTeleMat.emissive.getHex();
+const DFLASH_MAX = 10, DSHARD_MAX = 96, DRING_MAX = 12; // I136: pool caps (the 64-shard per-frame budget keeps occupancy safe)
+const dflashIM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), DFLASH_MAX); // I136: flash pool
+const dshardIM = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.5, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), DSHARD_MAX); // I136: shard pool
+const dringIM = new THREE.InstancedMesh(new THREE.RingGeometry(0.72, 1.0, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), DRING_MAX); // I136: ring pool (billboarded)
+const dflashSlots = [], dshardSlots = [], dringSlots = []; // I136: slot state
+for (let i = 0; i < DFLASH_MAX; i++) dflashSlots.push({ t: -1, life: 1, max: 1, x: 0, y: 0, z: 0, col: new THREE.Color(0, 0, 0) });
+for (let i = 0; i < DSHARD_MAX; i++) dshardSlots.push({ t: -1, life: 1, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, size: 1, col: new THREE.Color(0, 0, 0) });
+for (let i = 0; i < DRING_MAX; i++) dringSlots.push({ t: -1, life: 1, max: 1, x: 0, y: 0, z: 0, col: new THREE.Color(0, 0, 0) });
+let dflashCur = 0, dshardCur = 0, dringCur = 0; // I136: ring-buffer cursors
+const _dMat4 = new THREE.Matrix4(), _dPos = new THREE.Vector3(), _dQuat = new THREE.Quaternion(), _dScl = new THREE.Vector3(), _dCol = new THREE.Color(), _dBlack = new THREE.Color(0, 0, 0); // I136: temp state (no per-frame alloc)
+const _dRng = (() => { let s = 0xc0ffee; return () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })(); // I136: seeded shard directions (render-only, deterministic)
+const destructionBudget = new DestructionBudget(64); // I136: per-sim-frame shard cap
+function _dHide(im, i) { im.setMatrixAt(i, _dMat4.makeScale(0, 0, 0)); im.setColorAt(i, _dBlack); } // I136: hide an instance (additive black + zero scale)
+for (let i = 0; i < DFLASH_MAX; i++) _dHide(dflashIM, i);
+for (let i = 0; i < DSHARD_MAX; i++) _dHide(dshardIM, i);
+for (let i = 0; i < DRING_MAX; i++) _dHide(dringIM, i);
+for (const im of [dflashIM, dshardIM, dringIM]) { im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; scene.add(im); }
+function spawnDestruction(x, y, z, d, quality) { // I136: archetype-tiered destruction (d = the destroyed event)
+  const spec = TIER_SPECS[tierFor(d.kind, d.type, d.size)];
+  const mul = sizeMulFor(d.kind, d.size);
+  const qmul = quality === "low" ? 0.4 : quality === "med" ? 0.75 : 1.0;
+  _dCol.setHex(d.kind === "enemy" ? (ENEMY_FX[d.type] != null ? ENEMY_FX[d.type] : 0xffc46b) : d.kind === "boss" ? 0xffe08a : d.kind === "comet" ? 0x8fd8ff : d.golden ? 0xffe08a : 0xffc46b);
+  const fl = dflashSlots[dflashCur]; dflashCur = (dflashCur + 1) % DFLASH_MAX; // I136: one flash per destruction
+  fl.t = spec.flash.life; fl.life = spec.flash.life; fl.max = spec.flash.size * mul * qmul; fl.x = x; fl.y = y; fl.z = z; fl.col.copy(_dCol);
+  let want = Math.round(spec.shards.count * qmul); if (quality === "low") want = Math.min(want, 3); // I136: quality gate
+  const got = destructionBudget.take(want);
+  for (let i = 0; i < got; i++) {
+    const s = dshardSlots[dshardCur]; dshardCur = (dshardCur + 1) % DSHARD_MAX;
+    const u = _dRng() * 2 - 1, a = _dRng() * Math.PI * 2, r = Math.sqrt(Math.max(0, 1 - u * u)); // uniform sphere direction
+    s.t = spec.shards.life; s.life = spec.shards.life; s.x = x; s.y = y; s.z = z;
+    const sp = spec.shards.speed * (0.6 + 0.8 * _dRng()) * qmul;
+    s.dx = r * Math.cos(a) * sp; s.dy = u * sp; s.dz = r * Math.sin(a) * sp; s.size = spec.shards.size * mul; s.col.copy(_dCol);
+  }
+  if (spec.ring && quality !== "low") { // I136: rings are med/high only
+    const s = dringSlots[dringCur]; dringCur = (dringCur + 1) % DRING_MAX;
+    s.t = spec.ring.life; s.life = spec.ring.life; s.max = spec.ring.max * mul; s.x = x; s.y = y; s.z = z; s.col.copy(_dCol);
+  }
+}
+function destructionFxStep(dt) { // I136: advance the 3 pools (once per frame; render-only)
+  for (let i = 0; i < DFLASH_MAX; i++) {
+    const s = dflashSlots[i];
+    if (s.t < 0) continue;
+    s.t -= dt;
+    if (s.t <= 0) { s.t = -1; _dHide(dflashIM, i); continue; }
+    const k = 1 - s.t / s.life;
+    const rad = s.max * (k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65); // quick bloom, slow fade
+    _dPos.set(s.x, s.y, s.z); _dScl.setScalar(Math.max(0.0001, rad)); _dQuat.identity();
+    dflashIM.setMatrixAt(i, _dMat4.compose(_dPos, _dQuat, _dScl));
+    dflashIM.setColorAt(i, _dCol.copy(s.col).multiplyScalar(1 - k));
+  }
+  for (let i = 0; i < DSHARD_MAX; i++) {
+    const s = dshardSlots[i];
+    if (s.t < 0) continue;
+    s.t -= dt;
+    if (s.t <= 0) { s.t = -1; _dHide(dshardIM, i); continue; }
+    const k = 1 - s.t / s.life;
+    const age = s.life * k;
+    _dPos.set(s.x + s.dx * age, s.y + s.dy * age, s.z + s.dz * age); _dScl.setScalar(s.size); _dQuat.identity();
+    dshardIM.setMatrixAt(i, _dMat4.compose(_dPos, _dQuat, _dScl));
+    dshardIM.setColorAt(i, _dCol.copy(s.col).multiplyScalar(1 - k));
+  }
+  for (let i = 0; i < DRING_MAX; i++) {
+    const s = dringSlots[i];
+    if (s.t < 0) continue;
+    s.t -= dt;
+    if (s.t <= 0) { s.t = -1; _dHide(dringIM, i); continue; }
+    const k = 1 - s.t / s.life;
+    _dPos.set(s.x, s.y, s.z); _dScl.setScalar(Math.max(0.0001, s.max * (0.25 + 0.75 * k)));
+    _dQuat.copy(camera.quaternion); // billboard: the ring +Z faces the camera
+    dringIM.setMatrixAt(i, _dMat4.compose(_dPos, _dQuat, _dScl));
+    dringIM.setColorAt(i, _dCol.copy(s.col).multiplyScalar(1 - k));
+  }
+  dflashIM.instanceMatrix.needsUpdate = true; dshardIM.instanceMatrix.needsUpdate = true; dringIM.instanceMatrix.needsUpdate = true;
+  if (dflashIM.instanceColor) dflashIM.instanceColor.needsUpdate = true;
+  if (dshardIM.instanceColor) dshardIM.instanceColor.needsUpdate = true;
+  if (dringIM.instanceColor) dringIM.instanceColor.needsUpdate = true;
+}
 
 function enemyProtoGeo(kind) {
   // E:\Game procedural dart shapes, normalized to a unit bounding sphere so
@@ -1957,6 +2055,8 @@ taSet(t) { runTime = Math.max(0, Number(t) || 0); return +runTime.toFixed(2); },
   scoreAdd(n) { combat.score += Math.max(0, Math.round(Number(n) || 0)); return combat.score; }, // I114 smoke hook (debug-only)
   get bossFade() { return { on: lastBwOn, cls: document.body.classList.contains("bossfade"), tl1: hudTL1.textContent, narrow: isNarrow(window.innerWidth) }; }, // I112 debug probe (debug-only)
   get streakCount() { return streakCount; }, // I134 P2 debug probe (debug-only): live approach-streak count
+  get destruction() { let f = 0, s = 0, r = 0; for (const x of dflashSlots) if (x.t >= 0) f++; for (const x of dshardSlots) if (x.t >= 0) s++; for (const x of dringSlots) if (x.t >= 0) r++; return { flash: f, shard: s, ring: r, budgetMax: 64 }; }, // I136 debug probe (debug-only): live destruction FX counts
+  testDestruction(kind, type) { spawnDestruction(flight.x, flight.y, flight.z + 8, { kind: kind || "enemy", type: type || "gunship", size: "M", golden: false }, settings.quality); return this.destruction; }, // I136 debug probe (debug-only): synthetic tiered destruction at the ship
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
 let mouseFire = false;
@@ -2044,6 +2144,7 @@ const tmpDir = new THREE.Vector3();
 let last = performance.now() / 1000;
 function simStep(dt) { // I57: the sim body (frame() calls it once per play frame; __vr.ff drives real 0.1s substeps)
   runTime += dt; // I18: run clock (frozen while paused or over)
+  destructionBudget.beginFrame(); // I136: per-sim-frame shard budget
   flight.step(dt, {
     left: keys.has("KeyA") || keys.has("ArrowLeft") || touch.left,
     right: keys.has("KeyD") || keys.has("ArrowRight") || touch.right,
@@ -2081,7 +2182,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   if (ev.hits > 0) sfx.play("hit"); // I94
   if (ev.destroyed.length > 0) sfx.play("boom"); // I94
   for (const d of ev.destroyed) {
-    spawnSpark(d.x, d.y, d.z, d.golden ? 0xffe08a : undefined); // I22
+    spawnDestruction(d.x, d.y, d.z, d, settings.quality); // I136: archetype-tiered destruction (golden keeps gold; boss keeps its kill ring)
     if (d.kind === "boss") onBossDestroyed(d); // I17+I57: kill ring + down beat + interlude
     if (d.kind !== "enemy" && d.kind !== "boss") powerups.maybeDrop(d); // I92: rock/comet kills drop
   }
@@ -2168,7 +2269,7 @@ function doBomb(ship) { // I92: forward blast - live field items within radius (
   for (const d of evB.destroyed) {
     combat.score += d.score * (powerups.active("overdrive") ? CONFIG.powerup.types.overdrive.mult : 1);
     combat.kills++;
-    spawnSpark(d.x, d.y, d.z, 0xffa84a);
+    spawnDestruction(d.x, d.y, d.z, d, settings.quality); // I136: bomb kill -> tiered destruction (replaces the orange spark)
   }
   bombInvulnT = CONFIG.powerup.types.bomb.invuln;
   sfx.play("bomb"); // I93
@@ -2451,6 +2552,7 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
     s.m.scale.setScalar(0.5 + k * 2.5);
     s.m.material.opacity = 1 - k;
   }
+  destructionFxStep(dt); // I136: archetype-tiered destruction FX (3 draw calls)
   for (const s of muzzles) {
     if (s.t < 0) continue;
     s.t -= dt;
