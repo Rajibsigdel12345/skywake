@@ -15,6 +15,7 @@
 
 import { sfxGainFor, musicGainFor } from "../core/menuState.js"; // I95: + music bus
 import { chimeTones } from "../core/chimeScale.js"; // I113: per-sector chime motif
+import { clampIntensity } from "../core/musicStems.js"; // I116: music intensity clamp
 import { CONFIG } from "../core/config.js"; // I113: chime roots
 
 export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup", "chime"]);
@@ -148,6 +149,7 @@ export function createMusic() {
   let timer = null;
   let barIndex = 0;
   let notesScheduled = 0;
+  let intensity = 0; // I116: stem tier (0 = pad-only, bit-identical)
 
   function ensure() {
     if (ctx) return ctx;
@@ -183,6 +185,25 @@ export function createMusic() {
     } catch (e) { /* music must never break the sim */ }
   }
 
+  function stem(type, f0, f1, t0, dur, g0) { // I116: short decayed stem voice (tier-gated)
+    const c = ensure();
+    if (!c) return;
+    try {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, t0);
+      if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dur);
+      g.gain.setValueAtTime(g0, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g);
+      g.connect(master);
+      o.start(t0);
+      o.stop(t0 + dur + 0.02);
+      notesScheduled++;
+    } catch (e) { /* music must never break the sim */ }
+  }
+
   function bar() {
     const c = ensure();
     if (!c) return false;
@@ -193,6 +214,20 @@ export function createMusic() {
       pad(chord[1], t0, MUSIC_BAR_SEC, 0.04);
       pad(chord[2], t0, MUSIC_BAR_SEC, 0.035);
       pad(chord[0] / 2, t0, MUSIC_BAR_SEC, 0.06);
+      const k = intensity; // I116: stem tier gate (0 = pad-only, bit-identical)
+      if (k >= 1) { // pulse stem: 2 soft low thumps per bar
+        stem("sine", 110, 55, t0, 0.22, 0.07);
+        stem("sine", 110, 55, t0 + MUSIC_BAR_SEC / 2, 0.22, 0.07);
+      }
+      if (k >= 2) { // arpeggio stem: 4 plucked chord tones on the off-beats
+        const off = [0.6, 1.2, 1.8, 2.1];
+        const seq = [chord[2], chord[1], chord[2], chord[0] * 2];
+        for (let i = 0; i < seq.length; i++) stem("sine", seq[i], seq[i], t0 + off[i], 0.3, 0.03);
+      }
+      if (k >= 3) { // lead stem: triangle counter-melody (root + fifth up)
+        stem("triangle", chord[0] * 4, chord[0] * 4, t0 + 0.3, 1.1, 0.035);
+        stem("triangle", chord[0] * 6, chord[0] * 6, t0 + 1.5, 0.8, 0.03);
+      }
       barIndex++;
       return true;
     } catch (e) { return false; }
@@ -219,6 +254,7 @@ export function createMusic() {
     },
     stop() {
       playing = false;
+      intensity = 0; // I116: bed restarts pad-only; simStep re-asserts the tier within a frame
       if (timer !== null) { clearInterval(timer); timer = null; }
       return level;
     },
@@ -228,8 +264,9 @@ export function createMusic() {
       if (master) { try { master.gain.value = musicGainFor(level); } catch (e) {} }
       return level;
     },
+    setIntensity(n) { intensity = clampIntensity(n); return intensity; }, // I116: stem tier (simStep-driven)
     suspend() { const c = ensure(); if (!c) return; try { if (c.state === "running") c.suspend().catch(() => {}); } catch (e) {} },
     resume() { const c = ensure(); if (!c) return; try { if (c.state === "suspended") c.resume().catch(() => {}); } catch (e) {} },
-    state() { return { ctx: !!ctx, running: ctx ? ctx.state : null, level: level, playing: playing, barIndex: barIndex, notesScheduled: notesScheduled }; },
+    state() { return { ctx: !!ctx, running: ctx ? ctx.state : null, level: level, playing: playing, intensity: intensity, barIndex: barIndex, notesScheduled: notesScheduled }; },
   };
 }

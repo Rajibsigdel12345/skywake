@@ -31,6 +31,7 @@ import { PowerUpField } from "./core/powerups.js"; // I92: power-up field (drops
 import { parseLoadout, weaponDef, fireMulFor, dmgMulFor, boltOffsets } from "./core/loadout.js"; // I115: weapon loadout
 import { createPowerupRenderer } from "./render/powerupMesh.js"; // I92: pooled emblems + letter badges
 import { createSfx, createMusic } from "./render/audio.js"; // I93: power-up SFX, I95: music bed
+import { intensityFor } from "./core/musicStems.js"; // I116: music stem tier
 import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
 import { RNG } from "./core/rng.js";
 import { createAssetLoader } from "./render/assetLoader.js";
@@ -1513,6 +1514,7 @@ function saveLoadout() { try { localStorage.setItem(LOADOUT_KEY, loadoutId); } c
 const sfx = createSfx(); // I93: SFX bus (off/half/full via settings.sfx)
 sfx.setLevel(settings.sfx); // I93: boot - apply saved level
 const music = createMusic(); // I95: music bus (off/half/full via settings.music)
+let lastMusicInt = -1; // I116: stem-tier latch (simStep re-asserts on change)
 music.setLevel(settings.music); // I95: boot - apply saved level
 let campaignCleared = (() => { try { return parseCampaign(localStorage.getItem(CAMPAIGN_KEY)).cleared; } catch (e) { return 0; } })(); // I58: highest cleared level (checkpoint)
 function saveCampaign() { try { localStorage.setItem(CAMPAIGN_KEY, campaignToRaw({ cleared: campaignCleared })); } catch (e) {} } // I58
@@ -1729,6 +1731,8 @@ get ta() { return { on: timeAttackOn, runTime: +runTime.toFixed(2), remaining: +
   musicStart() { return music.start(); }, // I95 debug hook
   musicStop() { return music.stop(); }, // I95 debug hook
   musicBar() { return music.bar(); }, // I95 debug hook: schedule one bar now
+  get musicIntensity() { return lastMusicInt; }, // I116 debug probe (debug-only)
+  musicSetIntensity(n) { const r = music.setIntensity(n); lastMusicInt = r; return r; }, // I116 debug hook (debug-only)
   forceOver() { enemies.hp = 0; enemies.over = true; return true; },
   get aim() { return curAim ? { x: +curAim.x.toFixed(3), y: +curAim.y.toFixed(3), z: +curAim.z.toFixed(3) } : null; }, // I66 debug probe (debug-only): the combined aim
   get ndc() { return { x: +pointerNdc.x.toFixed(3), y: +pointerNdc.y.toFixed(3) }; }, // I66 debug probe (debug-only): pointer NDC
@@ -1804,6 +1808,7 @@ function restart() {
   pauseOv.style.display = "none";
   goOv.style.display = "none";
   curLevel = -1; levelBase = { score: 0, kills: 0, time: 0 }; for (let i = 0; i < bossDown.length; i++) bossDown[i] = false; // I57
+  lastMusicInt = -1; // I116: re-derive the tier on the first simStep of a fresh run
   pendingClear = -1; pendingVictory = false; toastT = 0; toastText = ""; bossPaletteIdx = -1; // I57
   ngPlusOn = false; endlessEnc = null; field.enc = CONFIG.encounters; enemies.enc = CONFIG.encounters; warden.endless = null; warden.rebase(); // I63: NG+ off on a fresh run
   clearOv.style.display = "none"; victOv.style.display = "none"; toastEl.style.display = "none"; // I57
@@ -1915,6 +1920,8 @@ if (viewMode === "chase") { camera.fov = rig.fov(); camera.updateProjectionMatri
     else if (lv > curLevel && curLevel >= 0) { sfx.play("levelup"); toastText = "LEVEL " + (lv + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; }
     curLevel = lv;
   }
+  const mInt = intensityFor({ levelIdx: lv, bossAhead: warden.status === "ahead", bossActive: warden.status === "active", taOn: timeAttackOn }); // I116: music stem tier
+  if (mInt !== lastMusicInt) { lastMusicInt = mInt; music.setIntensity(mInt); } // I116: set only on change
   if (onb) { // I111: first-run script (time/fallback steps)
     const sT = onb.tick(runTime); if (sT) onbFire(sT);
     if (onb.done()) { onb = null; onbSeen = true; try { localStorage.setItem(ONB_KEY, "1"); } catch (e) {} }

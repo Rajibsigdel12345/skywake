@@ -2105,7 +2105,7 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
   TL1 + opacity 1; ft 16.6ms, noNaN, console 0-0. Arm B 360x640 portrait
   ?debug=1&touch=1: narrow=true, hint 11px wraps (180x46, scrollWidth<=360),
   hudTL1 12px fits (194/194), boss fade works at 360. Screenshots verified
-  (ahead/active/360 menu/360 boss).
+  (ahead/active/360 menu/360 boss).
 
 ## I113 - Per-sector chime motifs (2026-12-02)
 
@@ -2202,3 +2202,26 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
   loadout helpers - module default cfg = CONFIG, boltOffsets takes the
   weapon object - and a missing await on an async helper whose Promise
   serialized to {} in JSON.)
+I116 - Dynamic music stems (POLISH P2, roadmap-integration.md sec 3 item 6)
+  Goal: the I95 pad bed (Am/F/G/E, 2.4 s bars) played identically at all times;
+  I116 layers intensity by level band / boss state / time-attack.
+  Design: design/scope-check-I116.md FROZEN. NEW src/core/musicStems.js (pure:
+  intensityFor + clampIntensity; bands [0,1,2,2,3] per L1..L5, warden ahead/active
+  -> max(base,3), TA +1 clamped to max 3) + tests/musicStems.test.js (11).
+  config.js + musicStems block. audio.js createMusic: stem() decayed voice
+  builder + tier-gated scheduling in bar() (k>=1 pulse 2x thump; k>=2 arpeggio
+  4 off-beat plucks; k>=3 triangle lead root*4+root*6) - tier 0 schedules exactly
+  the pre-I116 4 pads (bit-identical audio graph); setIntensity via
+  clampIntensity; intensity in state(); stop() resets to 0. main.js: per-simStep
+  clamp after the level-crossing block (lastMusicInt latch, set on change),
+  fresh-run latch reset, __vr.musicIntensity + __vr.musicSetIntensity(n).
+  npm test 514/514 (503 + 11). Build clean.
+  SMOKE116 PASS (headless CDP 4222/9222): served exports + main.js musicStems
+  literal; in-page core tier math (bands, boss 3, TA clamp, clampIntensity
+  9->3/-4->0/1.9->1); __vr.music.state has intensity (0 at boot); setIntensity
+  clamps; in-game L1 latch 0 on the play screen; simStep re-asserts 0 after a
+  debug nudge to 2; ft 0 ms, noNaN, console 0-0, 0 exceptions. Music is a
+  silent no-op headless (no AudioContext) - the tier math + schedule gating
+  stand in for ears. (One smoke-script bug fixed en route: the template rebuild
+  dropped the ws.onmessage handler line, so CDP responses were never processed
+  - Page.enable CDP_TIMEOUT; re-inserted the exact template line.)
