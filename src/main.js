@@ -43,7 +43,30 @@ import { createAssetLoader } from "./render/assetLoader.js";
 
 // ---------- renderer + scene ----------
 const app = document.getElementById("app");
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+// I135: dual renderer arm. Default = classic WebGLRenderer (bit-identical behavior; the
+// webgpu bundle is never fetched). ?fx=webgpu = experimental opt-in: WebGPURenderer with a
+// graceful fallback - ANY failure (no navigator.gpu, init failure) falls back to the standard
+// WebGLRenderer so the page can never fail to boot. Visuals on the webgpu arm are a later iter.
+const FX_ARM = (new URLSearchParams(location.search).get("fx")) || "webgl";
+let renderer;
+let rendererArm;
+if (FX_ARM === "webgpu") {
+  rendererArm = "webgl-fallback";
+  try {
+    if (!navigator.gpu) throw new Error("navigator.gpu missing");
+    const { WebGPURenderer } = await import("three/webgpu"); // dynamic: default arm never parses the 1.35 MB webgpu bundle
+    renderer = new WebGPURenderer({ antialias: true });
+    await renderer.init();
+    rendererArm = "webgpu";
+  } catch (err) {
+    console.warn("[I135] webgpu arm unavailable, falling back to WebGL:", err && err.message || err);
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+  }
+} else {
+  if (FX_ARM !== "webgl") console.warn("[I135] unrecognized ?fx=" + FX_ARM + "; using default WebGL arm");
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  rendererArm = "webgl";
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 app.appendChild(renderer.domElement);
@@ -93,6 +116,7 @@ function starLayer(n, span, behind, halfX, halfY, size, opacity, base, seed) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  ensureUV(geo); // I135 P4: webgpu point-sprite uv compat
   const mat = new THREE.PointsMaterial({ size, transparent: true, opacity, vertexColors: true, color: base, depthWrite: false, fog: false, sizeAttenuation: true, map: _starSprite }); // I97: round sprite
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
@@ -116,6 +140,7 @@ const dustPos = new Float32Array(DUST_N * 3);
 }
 const dustGeo = new THREE.BufferGeometry();
 dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+ensureUV(dustGeo); // I135 P4: webgpu point-sprite uv compat
 const dustMat = new THREE.PointsMaterial({ size: 0.3, color: 0x9db4ff, transparent: true, opacity: 0.28, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, map: _starSprite }); // I97: round sprite
 const dust = new THREE.Points(dustGeo, dustMat);
 dust.frustumCulled = false;
@@ -124,7 +149,7 @@ scene.add(dust);
 // height, NOT a floor) and soft L/M rock ground shadows (depth cue). Render-only, +3 draw calls.
 const DECK_HW = CONFIG.flight.bounds.halfW;
 const deckGroup = new THREE.Group();
-const deckRails = (() => { const rp = new Float32Array([ -DECK_HW, 0.05, -40, -DECK_HW, 0.05, 140,  DECK_HW, 0.05, -40,  DECK_HW, 0.05, 140 ]); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(rp, 3)); const m = new THREE.LineBasicMaterial({ color: 0x35c8ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); const rs = new THREE.LineSegments(g, m); rs.frustumCulled = false; return rs; })();
+const deckRails = (() => { const rp = new Float32Array([ -DECK_HW, 0.05, -40, -DECK_HW, 0.05, 140,  DECK_HW, 0.05, -40,  DECK_HW, 0.05, 140 ]); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(rp, 3)); ensureUV(g); const m = new THREE.LineBasicMaterial({ color: 0x35c8ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); const rs = new THREE.LineSegments(g, m); rs.frustumCulled = false; return rs; })();
 deckGroup.add(deckRails);
 const deckTicks = (() => { const g = new THREE.PlaneGeometry(3.2, 0.28); g.rotateX(-Math.PI / 2); const m = new THREE.MeshBasicMaterial({ color: 0x35c8ff, transparent: true, opacity: 0.20, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); const N = 14; const tk = new THREE.InstancedMesh(g, m, N); tk.frustumCulled = false; const mm = new THREE.Matrix4(); for (let i = 0; i < N; i++) { mm.setPosition(0, 0.04, 12 + i * 12); tk.setMatrixAt(i, mm); } tk.instanceMatrix.needsUpdate = true; return tk; })();
 deckGroup.add(deckTicks);
@@ -146,6 +171,7 @@ function dustBelt(n, yFix, size, opacity, color, seed) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  ensureUV(geo); // I135 P4: webgpu point-sprite uv compat
   const mat = new THREE.PointsMaterial({ size, color, transparent: true, opacity, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
@@ -373,6 +399,20 @@ function atmoStep(dt, sec, shipZ) { // I117: shipZ for landmark accent range
 // flight direction of travel), wings along X. The GLB is fitted so its x-span
 // equals SHIP_SPAN and re-centered on the origin; no rotation is applied.
 const SHIP_SPAN = 4.2;
+
+function ensureUV(geo) { // I135 P4 compat: the webgpu arm samples point-sprite maps through the
+  // geometry uv (WebGL uses gl_PointCoord in-fragment). Position-only custom geoms
+  // (star/dust layers, deck rails) have no uv -> TSL AttributeNode warns + falls back
+  // to const 0 = the sprite transparent corner = invisible points. Fill (0.5,0.5)
+  // = sprite center (opaque white); the WebGL path never reads the attribute.
+  if (!geo.getAttribute("uv")) {
+    const n = geo.getAttribute("position").count;
+    const uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { uv[i * 2] = 0.5; uv[i * 2 + 1] = 0.5; }
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  }
+  return geo;
+}
 
 function ensureWhiteColors(geo) {
   // The ship / rock / comet materials read vertex colors (three GLTFLoader
@@ -1810,6 +1850,7 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   get deckCues() { return { rails: deckGroup.visible, ticks: deckTicks.visible, shadows: rockShadows.count, gauge: altGauge.style.display === "block" }; }, // I124 P6 debug probe (debug-only): deck cue visibility
   get pips() { return pipsState; }, // I55 debug probe (debug-only): off-screen hazard pips state
   get radar() { return { count: radarState.count, nearest: radarState.nearest, shown: radarState.shown }; }, // I132 debug probe (debug-only): threat radar state
+  get arm() { return { arm: rendererArm, fx: FX_ARM, webgpu: !!(navigator.gpu) }; }, // I135 debug probe (debug-only): renderer arm state
   touchBtn(name) { const b = touchBtns[name]; if (!b) return null; const rc = b.getBoundingClientRect(); return { x: rc.left + rc.width / 2, y: rc.top + rc.height / 2, w: rc.width, h: rc.height }; }, // I51 debug hook (debug-only): button center for CDP touch dispatch
 camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.keys(patch)) { if (typeof c[k] === "number" && Number.isFinite(patch[k])) { c[k] = patch[k]; out[k] = patch[k]; } } return out; }, // I81 debug hook (debug-only): live chase-camera config override for feel sweeps
   get ship() { return { hp: enemies.hp, over: enemies.over, maxHp: enemies.cfg.playerHp }; }, // I46 debug probe (debug-only): ship survival state (root-cause of the smoke freeze)
@@ -2634,7 +2675,8 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     boost = "E " + ec + " Eb " + enemies.bullets.length + " B " + combat.bullets.length + " Ml " + combat.missiles.length + "   " + boost;
   }
   hudTR.textContent = boost;
-  renderer.render(scene, camera);
+  if (rendererArm === "webgpu") { const _rr = renderer.render(scene, camera); if (_rr && _rr.catch) _rr.catch((e) => console.warn("[I135] webgpu render:", e && e.message || e)); } // I135: r187 webgpu render is sync (undefined) - guard so older/newer promise shapes stay safe
+  else renderer.render(scene, camera);
 }
 frame();
 
