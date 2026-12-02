@@ -285,11 +285,11 @@ test("I141: artillery v4 GLB - single node VR_Artillery + 1 prim + tris EXACT 7,
   assert.ok(Math.abs(d.prims[0].xspan - 3.55) / 3.55 < 0.02, "artillery forward xspan drift");
   assert.ok(Math.abs(d.prims[0].zspan - 1.86) / 1.86 < 0.02, "artillery sponson-to-sponson zspan drift");
   assert.equal(d.prims[0].color, true);
-});test("I123: carrier v4 GLB - single node VR_Carrier + 1 prim + tris EXACT 6,044 + forward xspan 1.701 (+/-2%) + side-armor zspan 1.330 (+/-2%) + COLOR_0", () => {
+});test("I143: carrier v5 GLB - single node VR_Carrier + 1 prim + tris EXACT 7,192 + forward xspan 1.701 (+/-2%) + side-armor zspan 1.330 (+/-2%) + COLOR_0", () => {
   const d = all()["carrier.glb"];
   assert.deepEqual(d.nodeNames, ["VR_Carrier"]);
   assert.equal(d.prims.length, 1);
-  assert.equal(d.prims[0].tris, 6044);
+  assert.equal(d.prims[0].tris, 7192);
   assert.ok(Math.abs(d.prims[0].xspan - 1.701) / 1.701 < 0.02, "carrier forward xspan drift");
   assert.ok(Math.abs(d.prims[0].zspan - 1.330) / 1.330 < 0.02, "carrier side-armor zspan drift");
   assert.equal(d.prims[0].color, true);
