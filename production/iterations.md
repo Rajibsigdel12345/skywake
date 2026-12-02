@@ -2634,4 +2634,4 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   I127 regression cRestFov 62 / qRestFov 66 / I128 vSettle0 {t:0, opacity:0} +
   cut {mode:'cockpit', t:1} + vAfter {t:0, opacity:0} / console 0-0.
 
-  DIST RE-BASELINE WITH MEASUREMENT [B0 10,885,051 B / 118 (I128 close) pre, B1 10,884,792 B / 118 post (-259 B code-only; ceiling 15,000,000 B unchanged)].
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,885,051 B / 118 (I128 close) pre, B1 10,884,792 B / 118 post (-259 B code-only; ceiling 15,000,000 B unchanged)].  LIVEVERIFY129 PASS (liveVerify129.cjs after the 5162419 gh-pages push): the 3 touched dist files (src/core/config.js 4FB9D2CDE817171F, src/core/flight.js ED875068BC647B84, src/main.js C7A685A92F4B80C0) served sha16 MATCH (200, first attempt); I129 CLOSED.
