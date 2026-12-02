@@ -2393,3 +2393,4 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   DIST RE-BASELINE WITH MEASUREMENT [B0 10,699,810 B / 116 (I120 close) pre,
   B1 10,700,532 B / 116 post (+722 B), B1' 10,700,562 B / 116 post screen
   probe (+30 B); ceiling 15,000,000 B self-imposed mobile guard].
+  LIVEVERIFY121 PASS (liveVerify121.cjs after the 2477570 gh-pages push): the 2 touched dist files (src/core/config.js + src/main.js) served sha16 MATCH (all 200); I121 CLOSED.
