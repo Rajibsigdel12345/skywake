@@ -58,7 +58,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
   world: {
     segmentLen: 60,     // z length of one generation segment
     horizon: 140,       // how far ahead the next segment end must be to materialize
-    cullBehind: 24,     // remove once safely behind the ship (doc 8.2 pooling)
+    cullBehind: 115,    // I132: radar.range 100 + 15 margin so dial-edge blips still exist in the field (was 24, doc 8.2 pooling; behind-items are frustum-culled in the forward view, +0 draw calls)
     enemyCullBehind: 60, // I14: enemies linger further behind so a drone keeps its doc-6 fire arc (range 95 / fireEvery 2.0 -> a second shot ~56 u behind, ~2 shots per pass); other items keep cullBehind
     segPad: 8,          // z padding inside a segment (hazards never at the seam)
     lateral: { halfW: 13, halfH: 8 }, // spawning flight volume
@@ -557,6 +557,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     },
   },
   pips: { maxCount: 8, rearColor: "#ff7a5a", sideColor: "#8fd0ff" }, // I55: off-screen hazard pips
+  radar: { range: 100, maxBlips: 24, size: 88 }, // I132: 360-deg threat radar (u horizon / blip cap / HUD dial px, render-only)
   ship: { radius: 1.4, graze: { band: 2.0, score: 25 } }, // I118: collision radius (lateral plane) + graze band/score
   landmarks: {   // I109: one signature per-sector megastructure scrolled PAST (world-space, fog-reveal, non-interactive)
     spawnAhead: 500,    // u: materialize window ahead of the ship (fog far ~300 -> reveal on approach)

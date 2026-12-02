@@ -28,6 +28,7 @@ import { telegraphFor } from "./core/telegraph.js"; // I119: encounter telegraph
 import { levelTable, levelAt, levelAtWrap, bossQueue, bossQueueFrom } from "./core/levels.js"; // I57: campaign level table + I58 bossQueueFrom + I63: levelAtWrap
 import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.js"; // I58: checkpoint save
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
+import { radarBlips } from "./core/radar.js"; // I132: 360-deg threat radar (pure core)
 import { aimDir, AimCone } from "./core/aimCone.js"; // I66 P1: bounded-cone pointer aim
 import { createDeckAim } from "./core/deckAim.js"; // I124 P3: 2.5D combat-deck pointer pipeline
 import { overflightCheck } from "./core/overflight.js"; // I125: close-above pass bonus (pure geometry, no RNG)
@@ -1329,6 +1330,59 @@ function updateHazardPips(tg) {
   pipsState.count = pips.length;
   pipsState.rear = rear;
 }
+// I132: 360-degree threat radar - small persistent dial below hudTR (right-50% zone is free:
+// altGauge is I129-retired, showAlt=false). Ship center, forward (+z) UP. Render-only: reads the
+// same set as the pips (field.items + enemies.bullets), zero 3D draw calls, no assets.
+const RADAR = CONFIG.radar;
+const radarCanvas = document.createElement("canvas");
+radarCanvas.id = "vr-radar";
+radarCanvas.style.cssText = "position:fixed;top:60px;right:14px;z-index:10;pointer-events:none;display:none;";
+document.body.appendChild(radarCanvas);
+radarCanvas.width = RADAR.size * 2; // 2x for crispness
+radarCanvas.height = RADAR.size * 2;
+radarCanvas.style.width = RADAR.size + "px";
+radarCanvas.style.height = RADAR.size + "px";
+const radarCtx = radarCanvas.getContext("2d");
+const radarState = { count: 0, nearest: -1, shown: false };
+const RADAR_STYLE = {
+  asteroid: { r: 3, c: "#9fb4cc" }, fragment: { r: 2, c: "#8494ab" }, golden: { r: 3, c: "#ffd76a" },
+  comet: { r: 4, c: "#5fe0ff" }, bullet: { r: 2, c: "#ff8f8f" }, enemy: { r: 5, c: "#ff5d5d" }, boss: { r: 7, c: "#ff3b3b" },
+};
+function updateRadar(tg) {
+  if (!tg) {
+    if (radarState.shown) { radarCanvas.style.display = "none"; radarState.shown = false; }
+    radarState.count = 0; radarState.nearest = -1;
+    return;
+  }
+  if (!radarState.shown) { radarCanvas.style.display = "block"; radarState.shown = true; }
+  const S = RADAR.size * 2; // canvas px
+  const cx = S / 2, cy = S / 2, R = cx - 6; // dial radius
+  radarCtx.clearRect(0, 0, S, S);
+  radarCtx.fillStyle = "rgba(6,14,26,.55)";
+  radarCtx.beginPath(); radarCtx.arc(cx, cy, R + 2, 0, Math.PI * 2); radarCtx.fill();
+  radarCtx.strokeStyle = "rgba(143,208,255,.45)"; radarCtx.lineWidth = 2;
+  radarCtx.beginPath(); radarCtx.arc(cx, cy, R, 0, Math.PI * 2); radarCtx.stroke();
+  radarCtx.strokeStyle = "rgba(143,208,255,.16)"; radarCtx.lineWidth = 1;
+  radarCtx.beginPath(); radarCtx.arc(cx, cy, R * 0.5, 0, Math.PI * 2); radarCtx.stroke();
+  radarCtx.strokeStyle = "rgba(143,208,255,.7)"; radarCtx.lineWidth = 2; // forward tick (top)
+  radarCtx.beginPath(); radarCtx.moveTo(cx, cy - R + 2); radarCtx.lineTo(cx, cy - R + 10); radarCtx.stroke();
+  radarCtx.strokeStyle = "rgba(255,122,90,.35)"; radarCtx.lineWidth = 3; // rear arc (bottom = behind)
+  radarCtx.beginPath(); radarCtx.arc(cx, cy, R - 2, Math.PI * 0.72, Math.PI * 0.28, false); radarCtx.stroke();
+  radarCtx.fillStyle = "#dff4ff"; // ship marker (up = forward)
+  radarCtx.beginPath(); radarCtx.moveTo(cx, cy - 5); radarCtx.lineTo(cx - 4, cy + 4); radarCtx.lineTo(cx + 4, cy + 4); radarCtx.closePath(); radarCtx.fill();
+  const blips = radarBlips({ ship: flight, items: field.items, bullets: enemies.bullets, range: RADAR.range, maxBlips: RADAR.maxBlips });
+  let nearest = -1;
+  for (const b of blips) {
+    if (nearest < 0 || b.dist < nearest) nearest = b.dist;
+    const st = RADAR_STYLE[b.kind] || RADAR_STYLE.asteroid;
+    const bx = cx + b.nx * R, by = cy + b.ny * R;
+    radarCtx.fillStyle = st.c;
+    if (b.kind === "enemy" || b.kind === "boss") radarCtx.fillRect(bx - st.r, by - st.r, st.r * 2, st.r * 2);
+    else { radarCtx.beginPath(); radarCtx.arc(bx, by, st.r, 0, Math.PI * 2); radarCtx.fill(); }
+  }
+  radarState.count = blips.length;
+  radarState.nearest = nearest;
+}
 const _retV = new THREE.Vector3();
 const _retW = new THREE.Vector3();
 const _retCamDir = new THREE.Vector3();
@@ -1668,6 +1722,7 @@ function applyMenu() {
     if (reticleEl.style.display !== "none") reticleEl.style.display = "none";
     reticleState.on = false;
     for (const p of pipEls) if (p.style.display !== "none") p.style.display = "none";
+    if (radarState.shown) { radarCanvas.style.display = "none"; radarState.shown = false; } // I132: radar hidden on ALL menu screens
   }
   syncSettingsUI();
 }
@@ -1742,6 +1797,7 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   deckMaxY() { let m = 0; for (const o of field.items) if (!o.dead && !(o.kind === "enemy" && o.type === "hunter")) m = Math.max(m, Math.abs(o.y)); return +m.toFixed(4); }, // I124 P1 debug probe (debug-only): max |y| over deck-anchored field items (smoke asserts <= 0.26)
   get deckCues() { return { rails: deckGroup.visible, ticks: deckTicks.visible, shadows: rockShadows.count, gauge: altGauge.style.display === "block" }; }, // I124 P6 debug probe (debug-only): deck cue visibility
   get pips() { return pipsState; }, // I55 debug probe (debug-only): off-screen hazard pips state
+  get radar() { return { count: radarState.count, nearest: radarState.nearest, shown: radarState.shown }; }, // I132 debug probe (debug-only): threat radar state
   touchBtn(name) { const b = touchBtns[name]; if (!b) return null; const rc = b.getBoundingClientRect(); return { x: rc.left + rc.width / 2, y: rc.top + rc.height / 2, w: rc.width, h: rc.height }; }, // I51 debug hook (debug-only): button center for CDP touch dispatch
 camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.keys(patch)) { if (typeof c[k] === "number" && Number.isFinite(patch[k])) { c[k] = patch[k]; out[k] = patch[k]; } } return out; }, // I81 debug hook (debug-only): live chase-camera config override for feel sweeps
   get ship() { return { hp: enemies.hp, over: enemies.over, maxHp: enemies.cfg.playerHp }; }, // I46 debug probe (debug-only): ship survival state (root-cause of the smoke freeze)
@@ -2314,6 +2370,7 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
   updateAimReticle(tg, curAim, deckAimPoint, deckAimRange); // I52+I66+I124: chase reticle / cockpit crosshair project the constrained deck-aim point
   { const showAlt = false; if (showAlt) { if (altGauge.style.display !== "block") altGauge.style.display = "block"; const ay = Math.max(0, Math.min(9, flight.y)); altMark.style.top = (137 - (ay / 9) * 137).toFixed(1) + "px"; } else if (altGauge.style.display !== "none") altGauge.style.display = "none"; } // I129: single-lane - deck gauge retired (no altitude axis); I124 P6c altitude gauge (deck marker at bottom)
   updateHazardPips(tg); // I55: off-screen hazard pips (DOM, render-only)
+  updateRadar(tg); // I132: 360-deg threat radar dial (canvas, render-only)
   const cz = camera.position.z;
   for (const L of [STAR_FAR, STAR_MID, STAR_NEAR]) {
     let d2 = false;
