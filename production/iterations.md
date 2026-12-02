@@ -2435,3 +2435,4 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   -> SMOKE122 PASS. DIST RE-BASELINE WITH MEASUREMENT [B0 10,700,562 B / 116
   (I121 close) pre, B1 10,747,706 B / 116 post (+47,144 B = exactly the two
   GLB deltas 34,416 + 12,728; ceiling 15,000,000 B unchanged)].
+  LIVEVERIFY122 PASS (liveVerify122.cjs after the 2b5723e gh-pages push): the 4 touched dist files (src/core/config.js + src/main.js + assets/flyer.glb [pin 71120C295D0D4052] + assets/seeker.glb [pin A0AD2463D3EDA544]) served sha16 MATCH (all 200); I122 CLOSED.
