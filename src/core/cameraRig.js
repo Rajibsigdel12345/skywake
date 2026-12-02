@@ -21,6 +21,7 @@ export class CameraRig {
   constructor(cfg = CONFIG) {
     this.cfg = cfg;
     this.mode = "chase";
+    this.fovCurCockpit = cfg.camera.cockpit.fov; // I127: cockpit boost FOV state (rest = base cockpit fov)
     this.reset();
   }
   /** Reset to the rest pose of the CURRENT mode. Chase: behind + above the
@@ -37,6 +38,7 @@ export class CameraRig {
       this.lookY = 0;
       this.lookZ = k.lookAhead;
       this.roll = 0;
+      this.fovCurCockpit = k.fov; // I127: manual reset = fresh cockpit rest pose (base fov)
     } else if (this.mode === "rear") { // I77 P6: rear rest = mirrored chase (camera in FRONT, looking back)
       this.x = 0;
       this.y = c.height;
@@ -62,10 +64,10 @@ this.fovCur = c.fov; // I70: damped chase FOV state (rest = base fov)
    *  first-person cut must be instant); 'chase' leaves the pose so the
    *  recurrence below pulls the camera back smoothly. */
   /** The FOV the rig wants right now. Chase: the damped base/boost value (I70).
- *  Cockpit: its own fixed fov - the boost punch deliberately does not apply to
- *  the first-person frame. */
+ *  Cockpit: the damped cockpit boost state (I127: rest = base fov, damps to fovBoost
+ *  while boosting - the punch once deliberately off the FPV frame, now on). */
 fov() {
-  return this.mode === "cockpit" ? this.cfg.camera.cockpit.fov : this.fovCur;
+  return this.mode === "cockpit" ? this.fovCurCockpit : this.fovCur; // I127: cockpit = damped boost state (I70 fixed-fov decision superseded)
 }
 setMode(mode) {
     if (mode !== "chase" && mode !== "cockpit" && mode !== "rear") throw new Error("CameraRig.setMode: " + mode);
@@ -96,6 +98,7 @@ setMode(mode) {
       this.lookY = ship.y;
       this.lookZ = ship.z + k.lookAhead;
       this.roll = ship.bank;
+      this.fovCurCockpit += ((boost ? k.fovBoost : k.fov) - this.fovCurCockpit) * (1 - Math.exp(-c.smoothing * dt)); // I127: damped cockpit boost FOV punch (projection only - the frame stays rigid)
       return this;
     }
     if (this.mode === "rear") { // I77 P6: mirrored chase - camera IN FRONT of the ship, looking back

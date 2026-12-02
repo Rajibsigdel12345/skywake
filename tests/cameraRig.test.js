@@ -236,14 +236,25 @@ test("I70: the altitude/pitch-gap relation holds under boost (projection-only pu
   }
 });
 
-test("I70: cockpit fov() is the fixed cockpit fov, boost or not", () => {
+test("I127: cockpit fov at rest = base, damps to fovBoost while boosting, back on release", () => {
   const c = CONFIG_CAMERA;
   const r = new CameraRig();
   r.setMode("cockpit");
   const s = ship();
   assert.equal(r.fov(), c.cockpit.fov);
-  for (let i = 0; i < 120; i++) { s.z += 14 * DT; r.step(DT, s, true); }
-  assert.equal(r.fov(), c.cockpit.fov);
+  for (let i = 0; i < 600; i++) { s.z += 14 * DT; r.step(DT, s, true); }
+  assert.ok(Math.abs(r.fov() - c.cockpit.fovBoost) < 1e-9, "boost fov " + r.fov() + " -> " + c.cockpit.fovBoost);
+  for (let i = 0; i < 600; i++) { s.z += 14 * DT; r.step(DT, s, false); }
+  assert.ok(Math.abs(r.fov() - c.cockpit.fov) < 1e-9, "release fov " + r.fov() + " -> " + c.cockpit.fov);
+});
+
+test("I127: the cockpit punch moves nothing - position/look identical with vs without boost", () => {
+  const a = new CameraRig(), b = new CameraRig();
+  a.setMode("cockpit"); b.setMode("cockpit");
+  const sa = ship(), sb = ship();
+  for (let i = 0; i < 300; i++) { sa.z += 14 * DT; sb.z += 14 * DT; a.step(DT, sa, true); b.step(DT, sb, false); }
+  for (const k of ["x", "y", "z", "lookX", "lookY", "lookZ", "roll"]) assert.equal(a[k], b[k], k + " unchanged by boost");
+  assert.ok(Math.abs(a.fov() - b.fov()) > 1, "but the fov differs (62 -> 68 punch)");
 });
 // I76: look-target full altitude follow + chase bank roll
 test("I76 look target follows ship altitude fully (framing invariant)", () => {

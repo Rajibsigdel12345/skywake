@@ -1265,6 +1265,7 @@ const vignette = el("position:fixed;inset:0;z-index:9;pointer-events:none;displa
 vignette.id = "vr-vignette";
 const streakA = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:linear-gradient(115deg, rgba(0,0,0,0) 30%, rgba(190,230,255,0.055) 46%, rgba(240,250,255,0.09) 50%, rgba(190,230,255,0.055) 54%, rgba(0,0,0,0) 70%);"); streakA.id = "vr-streak-a"; // I78 P4: cockpit windshield glare streak A
 const streakB = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:linear-gradient(245deg, rgba(0,0,0,0) 55%, rgba(160,220,255,0.05) 68%, rgba(210,240,255,0.08) 72%, rgba(160,220,255,0.05) 76%, rgba(0,0,0,0) 90%);"); streakB.id = "vr-streak-b"; // I78 P4: cockpit windshield glare streak B
+let streakScaleT = 0; // I127: damped boost streak width ramp (1 = rest, 1.05 = full boost; render-only)
 const aheadEl = el("position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:10;pointer-events:none;display:none;font:700 14px Consolas,monospace;color:#ffd28f;letter-spacing:.2em;text-shadow:0 1px 3px rgba(0,0,0,.8);"); aheadEl.id = "vr-ahead"; // I78 P5: rear AHEAD threat counter
 // I124 P6c: vertical HUD altitude gauge - DECK marker (bottom, bright) + ceiling tick (top); symbol-only (no i18n).
 const altGauge = el("position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:10;pointer-events:none;display:none;width:20px;height:140px;"); altGauge.id = "vr-alt-gauge";
@@ -1825,7 +1826,7 @@ get ga() { return { on: gauntletOn, runTime: +runTime.toFixed(2), remaining: +ta
   altGauge() { return { shown: altTrack.style.display !== "none", needleTop: altNeedle.style.top }; }, // I76 debug probe (debug-only): altitude gauge state
   deckState() { return [deckUp, deckDn].map((d) => ({ y: +d.position.y.toFixed(1), opacity: d.material.opacity, size: d.geometry.parameters.width, inScene: !!d.parent })); }, // I76 debug probe (debug-only): cloud deck state
   shipScreen() { _shipScreenV.set(flight.x, flight.y, flight.z).project(camera); return { x: +_shipScreenV.x.toFixed(2), y: +_shipScreenV.y.toFixed(2) }; }, // I78 debug probe (debug-only): ship world pos in NDC (lower-third framing check)
-  streaks() { return { shown: streakA.style.display !== "none", n: 2 }; }, // I78 P4 debug probe (debug-only)
+  streaks() { return { shown: streakA.style.display !== "none", n: 2, scale: streakScaleT }; }, // I78 P4 debug probe + I127 streak scale (debug-only)
   ahead() { return { shown: aheadEl.style.display !== "none", n: aheadN, text: aheadEl.textContent }; }, // I78 P5 debug probe (debug-only)
   crosshairState() { return { shown: crosshair.style.display !== "none", glow: /drop-shadow/.test(crosshair.style.filter) }; }, // I78 K12 debug probe (debug-only)
   fieldApproach() { const a = [], c = []; for (const o of field.items) { if (o.dead) continue; if (o.kind === "asteroid") a.push(-o.vz); else if (o.kind === "comet") c.push(-o.vz); } const st = (v) => v.length ? { n: v.length, min: +Math.min.apply(null, v).toFixed(2), max: +Math.max.apply(null, v).toFixed(2) } : { n: 0, min: null, max: null }; return { asteroids: st(a), comets: st(c) }; }, // I74 debug probe (debug-only): live approach-speed bands
@@ -2022,7 +2023,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   const puInst = powerups.takeInstant();
   if (puInst === "bomb") doBomb(combatShip); // I92: forward blast
   rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank }, flight.boosting); // I70: boost drives the FOV punch
-if (viewMode === "chase") { camera.fov = rig.fov(); camera.updateProjectionMatrix(); } // I70: chase fov tracks the damped punch (cockpit keeps its fixed fov)
+camera.fov = rig.fov(); camera.updateProjectionMatrix(); // I127: the rig owns the fov per mode every frame (chase/rear damped boost value; cockpit damped punch)
   const lvFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); // I63: NG+ wraps the level table
   const lv = lvFull.idx; // I57: level crossing (continuous flight; the boundary is a marker, not a wall)
   if (lv !== curLevel) {
@@ -2120,6 +2121,10 @@ b.rotation.y = THREE.MathUtils.clamp(yaw, -0.12, 0.12);
 b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
 } else { b.rotation.set(0, 0, 0); }
 }
+    streakScaleT += ((flight.boosting ? 1 : 0) - streakScaleT) * (1 - Math.exp(-6 * dt)); // I127: damped boost streak width ramp (render-only; 1 at rest)
+    const _s1 = (1 + 0.05 * streakScaleT).toFixed(4); // I127: streaks widen up to 5% while boosting
+    streakA.style.transform = "scale(" + _s1 + ")";
+    streakB.style.transform = "scale(" + _s1 + ")";
   } else if (cockpitFrame.visible) {
     cockpitFrame.visible = false;
   }

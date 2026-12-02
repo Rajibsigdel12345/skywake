@@ -2548,3 +2548,20 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,450 B / 118 (I125 close) pre, B1 10,884,451 B / 118 post (+1 B: esbuild minifies the config comment, ships the [6,9.5] value; code-only, ceiling 15,000,000 B unchanged)].
 
   LIVEVERIFY126 PASS (liveVerify126.cjs after the dd067c8 gh-pages push): dist/src/core/config.js served sha16 91BB3EEF73A6BFFD MATCH (200, first attempt); I126 CLOSED.
+
+## I127 - cockpit boost feel pass (damped boost FOV punch + streak width ramp)
+
+  User thread: "i like the cockpit view also, and some improvement can be done there as well." Gap: chase has the I70 damped boost FOV punch (66->80, base per I81) but the cockpit FOV was deliberately FIXED (I70 decision) - zero boost response in the FPV frame.
+
+  SCOPE (FROZEN in design/scope-check-I127.md):
+  P1 damped cockpit boost FOV punch. config.camera.cockpit.fovBoost = 68 (NEW; gentler +6 vs chase +14-from-base). CameraRig.fovCurCockpit state (init base in constructor + cockpit reset), fov() returns it in cockpit, cockpit step() damps with the SAME frame-rate-independent k = 1-exp(-c.smoothing*dt) (smoothing 7.0). main.js per-frame camera.fov = rig.fov() now UNCONDITIONAL (was chase-only; chase/rear bit-identical - separate fovCur state, so no crosstalk).
+  P1b streak width ramp: cockpit windshield streaks (#vr-streak-a/b) transform:scale(1->1.05) while boosting, damped exp(-6dt), rest = scale 1 (current look unchanged). 0 DOM structure change, 0 3D draw calls.
+  P1c __vr.streaks() debug probe gains scale.
+
+  DOCUMENTED RE-PIN: tests/cameraRig.test.js "I70: cockpit fov() is the fixed cockpit fov, boost or not" REPLACED by two I127 tests (rest/boost/release 600-step steady states at 1e-9 + a punch-is-projection-only 300-step twin: fov moves but the rigid cockpit pose is unchanged). Test count 587 -> 588.
+
+  Unit: 588/588 green, 0 fail.
+
+  SMOKE127 PASS (single-arm headless CDP, 4359 serve / 9359 CDP, 1280x720 ?debug=1; __vr.holdKey('ShiftLeft') drives the one-shot 1.6 s boost): boot VR / p95 frame 0.1 ms < 25 / noNaN / fieldLen 17 / COCKPIT rest fov 62 + streak scale 0 -> boost fov peak 68 (damps 62->68) + streak scale peak 1.0 -> settle fov 62 + scale 0 / CHASE regression rest fov 66 (chase base, I81) -> boost fov peak 80 -> settle 66 / console 0-0.
+
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,451 B / 118 (I126 close) pre, B1 10,884,755 B / 118 post (+304 B code-only; ceiling 15,000,000 B unchanged)].
