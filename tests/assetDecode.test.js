@@ -375,15 +375,15 @@ test("I141: hunter v4 GLB - 3 flat identity nodes + per-prim tris EXACT (8,376 t
   assert.equal(p["VR_Hunter_Hull"].color, true);
 });
 
-test("I89: sentry v3 store-first remaster (Kenney turret_double CC0) - 4 flat identity nodes + per-prim tris EXACT (5,428 total) + COLOR_0", () => {
+test("I142: sentry v4 dart-tier remaster - 4 flat identity nodes + per-prim tris EXACT (7,054 total) + COLOR_0", () => {
   const d = all()["enemy_sentry.glb"];
   assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Sentry_Barrel", "VR_Sentry_Base", "VR_Sentry_Charge", "VR_Sentry_Platform"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Sentry_Barrel"].tris, 1488);
-  assert.equal(p["VR_Sentry_Base"].tris, 1528);
-  assert.equal(p["VR_Sentry_Charge"].tris, 360);
-  assert.equal(p["VR_Sentry_Platform"].tris, 2052);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 5428);
+  assert.equal(p["VR_Sentry_Barrel"].tris, 1680);
+  assert.equal(p["VR_Sentry_Base"].tris, 1668);
+  assert.equal(p["VR_Sentry_Charge"].tris, 502);
+  assert.equal(p["VR_Sentry_Platform"].tris, 3204);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 7054);
   assert.equal(p["VR_Sentry_Barrel"].color, true);
   assert.equal(p["VR_Sentry_Base"].color, true);
   assert.equal(p["VR_Sentry_Charge"].color, true);
@@ -454,12 +454,12 @@ test("I47: sweeper GLB - 3 flat identity nodes + per-prim tris EXACT (8,734 tota
   assert.equal(p["VR_Sweeper_Arc"].color, true);
 });
 
-test("I68: aegis v2 GLB - 2 flat identity nodes + per-prim tris EXACT (5,306 total) + COLOR_0", () => {
+test("I142: aegis v3 GLB - 2 flat identity nodes + per-prim tris EXACT (7,192 total) + COLOR_0", () => {
   const d = all()["enemy_aegis.glb"];
   const p = byName(d);
-  assert.equal(p["VR_Aegis_Body"].tris, 4066);
-  assert.equal(p["VR_Aegis_Shield"].tris, 1240);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 5306);
+  assert.equal(p["VR_Aegis_Body"].tris, 5648);
+  assert.equal(p["VR_Aegis_Shield"].tris, 1544);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 7192);
   assert.equal(p["VR_Aegis_Body"].color, true);
   assert.equal(p["VR_Aegis_Shield"].color, true);
 });
