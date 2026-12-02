@@ -87,6 +87,12 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       sizes: ["S", "M"], // eligible sizes (L is too big/slow to be a dart)
       scoreMult: 5,      // score multiplier on the size base (S 10->50, M 25->125)
     },
+    overflight: { // I125 (P7, scope-check-I124): a small score for flying close above a large rock - the altitude climb gets a positive payoff
+      sizes: ["L"],    // L only (M too common, S too small to be an 'over' flight)
+      clear: 0.5,       // min gap above the rock's crown (u); L crowns are >= 2.34 u so the ship must be well off the deck
+      lateral: 1.2,     // max |ship.x - rock.x| beyond the rock radius (u) - a pass OVER, not a wide fly-by
+      score: 40,        // flat at the crossing (below an L kill 50, above graze 25; NO overdrive scaling - I118 graze precedent)
+    },
   },
   // Phase 4 encounter director (doc 5 + 9, I12): windows of segments,
   // per-sector weighted encounter tables, data-driven per-segment budgets.

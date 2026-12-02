@@ -2496,3 +2496,37 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   pre, B1 10,882,141 B / 117 post (+6,043 B / +1 file
   dist/src/core/deckAim.js; code-only, ceiling 15,000,000 B unchanged)].
   LIVEVERIFY124 PASS (liveVerify124.cjs after the 745372e gh-pages push): all 8 touched dist files (src/main.js + src/core/deckAim.js [new] + asteroidField / boss / config / enemies / flight / powerups) served sha16 MATCH (all 200); I124 CLOSED.
+## I125 - overflight bonus (P7, scope-check-I124)
+  Passing close ABOVE a large asteroid's crown now awards a small score:
+  the I124 altitude climb gets a positive payoff, not only defensive
+  avoidance. Pure geometry, deterministic, ZERO new RNG (world stream
+  byte-identical to pre-I125): on the frame the rock's relative z
+  (rock.z - ship.z) crosses ahead(>0) -> at/behind(<=0), the ship must be
+  ship.y - rock.y >= rock.radius + 0.5 (above the L crown, deck-level
+  passes never pay) AND |ship.x - rock.x| <= rock.radius + 1.2 (a pass
+  OVER, not a wide fly-by) -> flat +40, once per rock (below an L kill
+  50, above graze 25; NO overdrive scaling - I118 graze precedent).
+  Files: src/core/overflight.js (NEW, pure, overflightCheck)
+  { triggered, reason: size|done|nan|no-cross|below|lateral|ok[, score] },
+  config.world.overflight { sizes: ["L"], clear: 0.5, lateral: 1.2,
+  score: 40 }, main.js (import + #vr-overflight-chip pale-gold 1 s flash
+  + simStep block after the graze reward [per-rock st map pruned each
+  frame; flat combat.score] + restart reset + __vr.overflight getter +
+  debug hooks ofInject/ofClimb[ofClearL]), audio.js case "overflight"
+  (soft rising chirp 660->1180). ofClimb clamps to CONFIG.flight.bounds
+  (NOT CONFIG.world - the recon fact in the I125 handoff was wrong:
+  halfH/yFloor live under flight.bounds); ofClearL removes natural L
+  rocks for a deterministic smoke window. NEW tests/overflight.test.js
+  (14 tests: trigger / first-frame no-trigger / never-ahead / deck-level
+  below / ram-height below / lateral fly-by / M exclusion / once-per-rock
+  / >= clear edge / just-under / <= lateral edge / dz=0 crossing / NaN
+  safety prevDz preserved / NaN cfg / deterministic twin-run).
+  npm test 573 -> 587 (14 new), all green.
+  SMOKE125 PASS (single-arm headless CDP, 4355 serve / 9355 CDP,
+  1280x720 ?debug=1, 14 s god-mode coast): boot VR / p95 frame 0.1 ms
+  < 25 / noNaN / console 0-0 / ofClimb(5) -> 5 / ofClearL 2 / ofInject
+  id 28 -> overflight getter n=1 score=40 last.id=28 / score delta
+  0 -> 40.
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,882,141 B / 117 (I124 close)
+  pre, B1 10,884,450 B / 118 post (+2,309 B / +1 file
+  dist/src/core/overflight.js; code-only, ceiling 15,000,000 B unchanged)].

@@ -30,6 +30,7 @@ import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
 import { aimDir, AimCone } from "./core/aimCone.js"; // I66 P1: bounded-cone pointer aim
 import { createDeckAim } from "./core/deckAim.js"; // I124 P3: 2.5D combat-deck pointer pipeline
+import { overflightCheck } from "./core/overflight.js"; // I125: close-above pass bonus (pure geometry, no RNG)
 import { PowerUpField } from "./core/powerups.js"; // I92: power-up field (drops + timed effects)
 import { parseLoadout, weaponDef, fireMulFor, dmgMulFor, boltOffsets } from "./core/loadout.js"; // I115: weapon loadout
 import { createPowerupRenderer } from "./render/powerupMesh.js"; // I92: pooled emblems + letter badges
@@ -1212,6 +1213,10 @@ const grazeChip = document.createElement("div"); // I118: graze counter chip (pa
 grazeChip.style.cssText = "font-size:11px;letter-spacing:.08em;white-space:nowrap;color:rgba(159,232,255,.85);display:none;margin-top:2px;";
 grazeChip.id = "vr-graze-chip";
 hudTL.appendChild(grazeChip);
+const ofChip = document.createElement("div"); // I125: overflight bonus chip (pale gold; 1 s flash)
+ofChip.style.cssText = "font-size:11px;letter-spacing:.08em;white-space:nowrap;color:rgba(255,224,138,.9);display:none;margin-top:2px;"
+ofChip.id = "vr-overflight-chip";
+hudTL.appendChild(ofChip);
 const telegraphChip = el("position:fixed;top:124px;left:50%;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;font:700 13px Consolas,monospace;letter-spacing:.18em;white-space:nowrap;text-shadow:0 0 10px rgba(0,0,0,.6),0 1px 3px rgba(0,0,0,.8);"); // I119: encounter telegraph chip (top-center, below bossBanner 44 / puBanner 88)
 telegraphChip.id = "vr-telegraph";
 const TELEGRAPH_LABEL = { corridor: "OPEN CORRIDOR", rockfield: "ROCK FIELD", cometstorm: "COMET STORM", formation: "ENEMY FORMATION", ambush: "AMBUSH" }; // I119
@@ -1506,6 +1511,7 @@ const keys = new Set();
 let paused = false;
 let flashOp = 0;
 let grazeCount = 0, kickT = 0; // I118: graze run counter (HUD chip) + heavy-hit camera kick (render-only)
+let ofCount = 0, ofScore = 0, ofT = 0, ofLast = null; const ofState = new Map(); // I125: overflight tally + per-rock crossing state + chip flash
 let hudWin = -1;
 let lastBwOn = false; // I112: boss-window fade state (render-only)
 // I18: run stats + end-of-run score summary state
@@ -1755,6 +1761,10 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   grazeFire() { const cb = CONFIG.enemies.bullet; const rs = CONFIG.ship.radius + cb.radius; const band = CONFIG.ship.graze.band; if (enemies.bullets.length >= cb.max) return false; enemies.bullets.push({ x: flight.x + rs + band / 2, y: flight.y, z: flight.z + 30, vx: 0, vy: 0, vz: -34, life: cb.life }); return true; }, boltProbe() { return enemies.bullets.map(x => ({ x: +x.x.toFixed(2), y: +x.y.toFixed(2), z: +x.z.toFixed(2), life: +x.life.toFixed(2), g: !!x.grazed })); }, // I118 debug hook (debug-only): enemy bolt state
   winProbe() { const segLen = CONFIG.world.segmentLen; const k = Math.floor(flight.z / segLen); const winIdx = Math.floor(k / CONFIG.encounters.winSegs); return { z: +flight.z.toFixed(2), speed: +flight.speed.toFixed(2), k, winIdx, winSeg: k - winIdx * CONFIG.encounters.winSegs, next: telegraphFor(field.seed, field.enc, flight.z, flight.speed, CONFIG.encounters.telegraph.lead, segLen) }; }, // I119 debug probe (debug-only): window/telegraph state
   get graze() { return { n: grazeCount }; }, // I118 debug probe (debug-only)
+  get overflight() { return { n: ofCount, score: ofScore, live: ofState.size, last: ofLast }; }, // I125 debug probe (debug-only)
+ofInject() { const r = field.makeAsteroid("L", flight.x, 0, flight.z + 12, 0, 0, -8, new RNG(1250)); r.radius = 2.6; r.hp = 1e6; field.items.push(r); return { id: r.id, x: r.x, y: r.y, z: r.z, radius: r.radius }; }, // I125 debug hook: synthetic deck-anchored L rock ahead (own RNG; shielded hp)
+ofClimb(y) { const bd = CONFIG.flight.bounds; flight.y = Math.max(bd.yFloor, Math.min(bd.halfH, +y || 0)); return flight.y; }, // I125 debug hook: set the altitude directly (deck band; bounds live on CONFIG.flight.bounds)
+ofClearL() { const before = field.items.length; field.items = field.items.filter(o => !(o.kind === "asteroid" && o.size === "L")); return before - field.items.length; }, // I125 debug hook: remove natural L rocks (deterministic smoke window)
 menuTA() { restart(); timeAttackOn = true; return menuGo("start-new"); }, // I114 debug hook (debug-only)
 menuGA() { restart(); gauntletOn = true; return menuGo("start-new"); }, // I121 debug hook (debug-only)
 get ta() { return { on: timeAttackOn, runTime: +runTime.toFixed(2), remaining: +taRemaining(runTime, CONFIG.timeAttack.duration).toFixed(2), over: taIsOver(runTime, CONFIG.timeAttack.duration) }; }, // I114 debug hook
@@ -1862,6 +1872,7 @@ function restart() {
   onbStart(); // I111: (re)arm first-run script + level telegraph
   powerups.clear(); bombInvulnT = 0; shieldPopT = 0; puBannerT = 0; magnetTrailT = 0; __vrHurt = false; // I92
   grazeCount = 0; kickT = 0; grazeChip.textContent = ""; grazeChip.style.display = "none"; // I118: graze counter + kick reset telegraphChip.style.display = "none"; // I119: hide the coming-up chip on a fresh run
+ofCount = 0; ofScore = 0; ofT = 0; ofLast = null; ofState.clear(); ofChip.textContent = ""; ofChip.style.display = "none"; // I125: overflight state reset
   puBanner.style.display = "none"; puChips.textContent = ""; shieldDome.visible = false; // I92
   flashOp = 0;
   paused = false;
@@ -1970,6 +1981,27 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
     sfx.play("graze");
     for (const gp of eEv.grazePts) spawnSpark(gp.x, gp.y, gp.z, 0x9fe8ff);
   }
+  { // I125: overflight bonus - a close pass above a large rock's crown (pure geometry, NO RNG, once per rock)
+    const OFC = CONFIG.world.overflight;
+    const live = new Set();
+    for (const o of field.items) {
+      if (o.kind !== "asteroid" || OFC.sizes.indexOf(o.size) === -1) continue;
+      live.add(o.id);
+      let st = ofState.get(o.id);
+      if (!st) { st = { prevDz: null, done: false }; ofState.set(o.id, st); }
+      const r = overflightCheck(combatShip, o, st, OFC);
+      if (r.triggered) {
+        combat.score += r.score; // flat; NO overdrive scaling (I118 graze precedent)
+        ofCount++; ofScore += r.score; ofT = 1.0;
+        ofLast = { id: o.id, x: +o.x.toFixed(1), y: +o.y.toFixed(1), z: +o.z.toFixed(1) };
+        ofChip.textContent = "OVER +" + r.score;
+        ofChip.style.display = "";
+        sfx.play("overflight");
+      }
+    }
+    if (ofState.size > 0) for (const k of ofState.keys()) if (!live.has(k)) ofState.delete(k); // prune culled rocks
+  }
+  if (ofT > 0) { ofT -= dt; if (ofT <= 0) ofChip.style.display = "none"; } // I125: chip flash decay
   if (!timeAttackOn && !gauntletOn) warden.step(wdt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17; I114: TA = boss-free score chase; I121: GAUNTLET boss-free
   const __hurtPre = __vrHurt; // I92 trace
   if (DEBUG && __vrHurt) { __vrHurt = false; enemies.ramDamage(); } // I92 debug hook: damage inside the siphon window
