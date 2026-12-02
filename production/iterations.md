@@ -2730,3 +2730,31 @@ DIST RE-BASELINE WITH MEASUREMENT [B0 10,885,581 B / 119 (I130 close) pre, B1 10
 Deploy: main 5e0aa9b pushed; gh-pages d01e954 (1 file changed: dist/src/core/config.js).
 LIVEVERIFY131 PASS (liveVerify131.cjs, FILES=[src/core/config.js]): served sha16
 71EE37C47E0BB744 == local (200, first attempt). I131 CLOSED.
+I132: 360-deg threat radar + behind-cull 24 -> 115 (user: "no sense of whether asteroids are above or below /
+  can't see all the way back"; PROBE132: rigs position-invariant by construction + cursor already hidden
+  (verified no-op) -> real gap = threat awareness behind the ship; ChatGPT consult: "the camera is not the
+  problem, threat awareness is" -> B 360-deg radar + A selective cull 24->115 + D pips unchanged + C stays manual rear):
+  src/core/radar.js NEW: radarBlips({ship, items, bullets, range, maxBlips}) pure core - ship center, forward
+  +z UP, right +x; kind map asteroid/fragment/golden/comet/enemy/boss/bullet; priority boss > enemy > bullet >
+  comet > golden > fragment > asteroid, then dist, then stable input order; tests/radar.test.js 9/9.
+  src/core/config.js: world.cullBehind 24 -> 115 (radar.range 100 + 15 margin); new radar block {range 100,
+  maxBlips 24, size 88}. enemyCullBehind 60 + landmarks.cullBehind 24 untouched.
+  src/core/asteroidField.js: enemy cull DECOUPLED - old max(cullBehind, enemyCullBehind) coupling dragged the
+  enemy cull line 60 -> 115 at cullBehind 115 (broke artillery I26 "culled behind the ship"); now
+  (enemyCullBehind || cullBehind) = exactly 60 (bit-identical enemy fire arcs), non-enemies 115.
+  src/main.js: 88px dial top:60/right:14 (176px canvas 2x crisp; dial plate + outer/mid rings + forward tick +
+  rear arc + ship triangle + blips by kind, reads field.items + enemies.bullets, 0 draw calls); hidden on all
+  menu screens; __vr.radar probe {count, nearest, shown}. BUG found at SMOKE132 first run: the canvas was made
+  with el() (a div) -> "getContext is not a function" at boot; fixed with document.createElement("canvas").
+Test: npm test 607/607 green.
+SMOKE132 PASS (smoke132.cjs = smoke131 assertions + radar asserts, fresh ports 4369/9369): boot VR / ftms 0.1
+  / noNaN / y0=yW=yS=0 (deck lock) / xA 13.24 / reticle track / cues gauge=false / aimRest null / aimHardR x=-0.479
+  / cRestFov 62 qRestFov 66 / fade settled / radarEl true / radarShown0 {count 11, shown true} / fieldSamples
+  [13,14,11,10] all < 48 (maxConcurrent) / radarPlay {count 9, shown true} / pips present / rearPre chase,
+  rearOn true -> rearOff false / console 0-0. (first run FAIL = radar-canvas div bug above; second run = PASS.)
+DIST RE-BASELINE WITH MEASUREMENT [B0 10,885,583 B / 119 (I131 close) pre, B1 10,888,537 B / 120 post
+(+2,954 B / +1 file dist/src/core/radar.js; ceiling 15,000,000 B unchanged)].
+Deploy: main 8285f0e pushed; gh-pages 20e888c (4 files: src/main.js bundle, src/core/config.js,
+src/core/asteroidField.js, + src/core/radar.js new).
+LIVEVERIFY132 PASS (liveVerify132.cjs, FILES=[config.js, asteroidField.js, main.js, radar.js]): all 4 served
+sha16 == local (200, first attempt). I132 CLOSED.
