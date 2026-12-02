@@ -28,6 +28,7 @@ import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
 import { aimDir, AimCone } from "./core/aimCone.js"; // I66 P1: bounded-cone pointer aim
 import { PowerUpField } from "./core/powerups.js"; // I92: power-up field (drops + timed effects)
+import { parseLoadout, weaponDef, fireMulFor, dmgMulFor, boltOffsets } from "./core/loadout.js"; // I115: weapon loadout
 import { createPowerupRenderer } from "./render/powerupMesh.js"; // I92: pooled emblems + letter badges
 import { createSfx, createMusic } from "./render/audio.js"; // I93: power-up SFX, I95: music bed
 import { createMenuState, menuEvent, canContinue, parseSettings, settingsToRaw, dprCapFor } from "./core/menuState.js"; // I56: title menu state machine + settings
@@ -1506,6 +1507,9 @@ function setRear(on) { on = !!on && viewMode === "chase"; if (on === rearOn) ret
 const SETTINGS_KEY = "voidrunner-flight.settings";
 let settings = parseSettings((() => { try { return localStorage.getItem(SETTINGS_KEY); } catch (e) { return null; } })());
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, settingsToRaw(settings)); } catch (e) {} }
+const LOADOUT_KEY = "skywake.loadout"; // I115: menu-chosen starting weapon (separate key; persists across runs, not reset on restart)
+let loadoutId = parseLoadout((() => { try { return localStorage.getItem(LOADOUT_KEY); } catch (e) { return null; } })());
+function saveLoadout() { try { localStorage.setItem(LOADOUT_KEY, loadoutId); } catch (e) {} }
 const sfx = createSfx(); // I93: SFX bus (off/half/full via settings.sfx)
 sfx.setLevel(settings.sfx); // I93: boot - apply saved level
 const music = createMusic(); // I95: music bus (off/half/full via settings.music)
@@ -1548,7 +1552,7 @@ const setHead = document.createElement("div");
 setHead.style.cssText = "font:700 26px Consolas,monospace;color:#8fd0ff;letter-spacing:.3em;margin-bottom:20px;text-shadow:0 0 12px rgba(53,200,255,.4);";
 setHead.textContent = "SETTINGS";
 settingsEl.appendChild(setHead);
-const viewSegs = {}, qSegs = {}, sfxSegs = {}, musicSegs = {}; // I93: + sfx, I95: + music
+const viewSegs = {}, qSegs = {}, sfxSegs = {}, musicSegs = {}, loadoutSegs = {}; // I93: + sfx, I95: + music, I115: + loadout
 function makeSeg(label, vals, onPick, store) {
   const row = document.createElement("div");
   row.style.cssText = "display:flex;align-items:center;gap:10px;margin:12px 0;";
@@ -1570,12 +1574,14 @@ makeSeg("VIEW", ["chase", "cockpit"], (v) => { settings.view = v; applyView(v); 
 makeSeg("QUALITY", ["high", "med", "low"], (v) => { settings.quality = v; applyQuality(); }, qSegs);
 makeSeg("SFX", ["off", "half", "full"], (v) => { settings.sfx = v; sfx.setLevel(v); }, sfxSegs); // I93: SFX bus volume
   makeSeg("MUSIC", ["off", "half", "full"], (v) => { settings.music = v; music.setLevel(v); }, musicSegs); // I95: music bus volume
+  makeSeg("LOADOUT", ["standard", "heavy", "rail"], (v) => { loadoutId = parseLoadout(v); saveLoadout(); }, loadoutSegs); // I115: starting weapon
 settingsEl.appendChild(makeMenuBtn("BACK", () => menuGo("back")));
 function syncSettingsUI() {
   for (const v in viewSegs) viewSegs[v].style.background = (settings.view === v) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)";
   for (const q in qSegs) qSegs[q].style.background = (settings.quality === q) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)";
   for (const v in sfxSegs) sfxSegs[v].style.background = (settings.sfx === v) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)"; // I93
   for (const v in musicSegs) musicSegs[v].style.background = (settings.music === v) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)"; // I95
+  for (const v in loadoutSegs) loadoutSegs[v].style.background = (loadoutId === v) ? "rgba(53,200,255,.35)" : "rgba(207,224,255,.08)"; // I115
 }
 function applyMenu() {
   const s = menu.screen;
@@ -1718,6 +1724,8 @@ get ta() { return { on: timeAttackOn, runTime: +runTime.toFixed(2), remaining: +
   setSfx(v) { settings.sfx = sfx.setLevel(v); saveSettings(); syncSettingsUI(); return settings.sfx; }, // I93 debug hook (debug-only): clamps through the bus
   get music() { return music.state(); }, // I95 debug probe (debug-only): music bus state
   setMusic(v) { settings.music = music.setLevel(v); saveSettings(); syncSettingsUI(); return settings.music; }, // I95 debug hook (debug-only): clamps through the bus
+  get loadout() { const w = weaponDef(loadoutId); return { id: loadoutId, name: w.name, fireMul: fireMulFor(w), dmgMul: dmgMulFor(w), bolts: boltOffsets(w) }; }, // I115 debug probe
+  setLoadout(id) { loadoutId = parseLoadout(id); saveLoadout(); syncSettingsUI(); return loadoutId; }, // I115 debug hook
   musicStart() { return music.start(); }, // I95 debug hook
   musicStop() { return music.stop(); }, // I95 debug hook
   musicBar() { return music.bar(); }, // I95 debug hook: schedule one bar now
@@ -1865,7 +1873,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   const pointerActive = !TOUCH_UI && (Math.abs(pointerNdc.x) > 1e-6 || Math.abs(pointerNdc.y) > 1e-6); // I66 P1: a live pointer drives the bounded cone
   pointerAim = pointerActive ? aimCone.step(dt, pointerNdc.x, pointerNdc.y) : (aimCone.reset(), null);
   curAim = tg.aim || pointerAim; // I66 P1: lock-on wins; else the bounded pointer cone; else null (free +Z)
-  const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: curAim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null), rateMul: powerups.active("rapid") ? CONFIG.powerup.types.rapid.rate : 1, spreadArc: powerups.active("spread") ? CONFIG.powerup.types.spread.arc : 0, scoreMul: powerups.active("overdrive") ? CONFIG.powerup.types.overdrive.mult : 1 }); // I92 seams (bit-identical when inactive)
+  const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: curAim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null), rateMul: (powerups.active("rapid") ? CONFIG.powerup.types.rapid.rate : 1) * fireMulFor(weaponDef(loadoutId)), spreadArc: powerups.active("spread") ? CONFIG.powerup.types.spread.arc : 0, scoreMul: powerups.active("overdrive") ? CONFIG.powerup.types.overdrive.mult : 1, dmgMul: dmgMulFor(weaponDef(loadoutId)), bolts: boltOffsets(weaponDef(loadoutId)) }); // I92 seams (bit-identical when inactive) + I115 loadout
   if (ev.shots > 0) spawnMuzzle();
   if (ev.shots > 0) sfx.play("shot"); // I94
   if (ev.shots > 0 && viewMode === "cockpit") recoil = 1; // I77 P2: fire recoil (capped, not additive; render-only)

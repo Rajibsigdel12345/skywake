@@ -158,3 +158,38 @@ test("I6: mixed input (steer + burst fire) is deterministic and scores", () => {
   assert.ok(a.combat.score > 0, "burst fire kills something");
   assert.notDeepEqual(snapshot(a), snapshot(live(778)));
 });
+test("I115 combat: default fire is bit-identical (2 twin bolts, dmg 1, offset pair)", () => {
+  const c = new Combat();
+  const field = { items: [], damage() {} };
+  const sh = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 20 };
+  c.step(DT, sh, field, { fire: true });
+  assert.equal(c.bullets.length, 2);
+  assert.equal(c.bullets[0].dmg, 1);
+  assert.equal(c.bullets[1].dmg, 1);
+  const mx = CONFIG.combat.cannon.muzzle.x;
+  assert.ok(Math.abs(c.bullets[0].x - (-mx)) < 1e-9);
+  assert.ok(Math.abs(c.bullets[1].x - (mx)) < 1e-9);
+  assert.ok(Math.abs(c.fireCd - CONFIG.combat.cannon.fireEvery) < 1e-9);
+});
+
+test("I115 combat: heavy weapon - single center bolt, dmg x2, slower interval", () => {
+  const c = new Combat();
+  const field = { items: [], damage() {} };
+  const sh = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 20 };
+  c.step(DT, sh, field, { fire: true, bolts: [0], dmgMul: 2, rateMul: 0.55 });
+  assert.equal(c.bullets.length, 1);
+  assert.equal(c.bullets[0].dmg, 2);
+  assert.ok(Math.abs(c.bullets[0].x - 0) < 1e-9);
+  assert.ok(Math.abs(c.fireCd - (CONFIG.combat.cannon.fireEvery / 0.55)) < 1e-9);
+});
+
+test("I115 combat: rail weapon - 2 bolts dmg x1.5, interval /0.40", () => {
+  const c = new Combat();
+  const field = { items: [], damage() {} };
+  const sh = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 20 };
+  c.step(DT, sh, field, { fire: true, bolts: [-1, 1], dmgMul: 1.5, rateMul: 0.4 });
+  assert.equal(c.bullets.length, 2);
+  assert.equal(c.bullets[0].dmg, 1.5);
+  assert.equal(c.bullets[1].dmg, 1.5);
+  assert.ok(Math.abs(c.fireCd - (CONFIG.combat.cannon.fireEvery / 0.4)) < 1e-9);
+});

@@ -54,8 +54,10 @@ export class Combat {
     const ev = { shots: 0, hits: 0, missiles: 0, negated: 0, destroyed: [] }; // I48: negated = Aegis shield-eaten bullets
     this.fireCd -= dt;
     if (input.fire && this.fireCd <= 0 && this.bullets.length < c.bullets.max) {
+      const bolts = (Array.isArray(input.bolts) && input.bolts.length > 0) ? input.bolts : [-1, 1]; // I115: weapon bolt offsets (default twin, bit-identical)
+      const dmgMul = (isFinite(input.dmgMul) && input.dmgMul > 0) ? input.dmgMul : 1; // I115: weapon damage multiplier (default 1)
       this.fireCd = c.cannon.fireEvery / (input.rateMul > 0 ? input.rateMul : 1); // I92: rapid
-      for (const sx of [-1, 1]) {
+      for (const sx of bolts) {
         if (this.bullets.length >= c.bullets.max) break;
         this.bullets.push({
           x: ship.x + sx * c.cannon.muzzle.x,
@@ -64,7 +66,7 @@ export class Combat {
           vx: ship.vx + (input.aim ? input.aim.x * c.cannon.speed : 0),
           vy: ship.vy + (input.aim ? input.aim.y * c.cannon.speed : 0),
           vz: ship.vz + c.cannon.speed * (input.aim ? input.aim.z : 1),
-          dmg: c.cannon.dmg,
+          dmg: c.cannon.dmg * dmgMul,
           life: c.bullets.life,
         });
         this.shots++;

@@ -29,6 +29,7 @@ export class PowerUpField {
     this.cfg = cfg;
     this.drops = [];
     this.timeLeft = { rapid: 0, spread: 0, shield: 0, magnet: 0, overdrive: 0, slowmo: 0 };
+    this.slotQueue = []; // I115: FIFO of active slot powerups (weapon/tempo/utility)
     this.shieldHits = 0; // hits absorbed by the current shield pickup
     this.pendingInstant = null; // 'bomb' queued for main
     this.nextId = 1;
@@ -100,6 +101,22 @@ export class PowerUpField {
     const t = this.cfg.powerup.types[type];
     if (!t) return;
     if (t.dur > 0) {
+      if (t.slot) { // I115: slot powerup - newest wins its slot, FIFO cap on total active slots
+        const maxSlots = this.cfg.powerup.maxActiveSlots || 2;
+        for (const entry of this.slotQueue) {
+          const et = this.cfg.powerup.types[entry];
+          if (et && et.slot === t.slot) this.timeLeft[entry] = 0; // newest wins same slot
+        }
+        this.slotQueue = this.slotQueue.filter((entry) => {
+          const et = this.cfg.powerup.types[entry];
+          return !(et && et.slot === t.slot);
+        });
+        while (this.slotQueue.length >= maxSlots) { // FIFO eviction of the oldest slot
+          const oldest = this.slotQueue.shift();
+          this.timeLeft[oldest] = 0;
+        }
+        this.slotQueue.push(type);
+      }
       this.timeLeft[type] = t.dur; // refresh, never stack
       if (type === "shield") this.shieldHits = 1;
     } else {
@@ -151,6 +168,7 @@ export class PowerUpField {
       if (this.timeLeft[t] > 0) {
         const tl = this.timeLeft[t] - dt; this.timeLeft[t] = tl <= 1e-6 ? 0 : tl; // I92: snap to zero (fp residue must not hold the shield past its expiry)
         if (this.timeLeft[t] === 0 && t === "shield") this.shieldHits = 0;
+        if (this.timeLeft[t] === 0) { const qi = this.slotQueue.indexOf(t); if (qi !== -1) this.slotQueue.splice(qi, 1); } // I115: drop expired slot from the FIFO
       }
     }
     if (this.drops.some((d) => d.dead)) this.compactDrops();
@@ -171,6 +189,7 @@ export class PowerUpField {
     this.drops.length = 0;
     this.nextId = 1; // fresh ID space per run
     this.timeLeft = { rapid: 0, spread: 0, shield: 0, magnet: 0, overdrive: 0, slowmo: 0 };
+    this.slotQueue = []; // I115
     this.shieldHits = 0;
     this.pendingInstant = null;
   }

@@ -152,19 +152,27 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     fadeTime: 2.5,       // s shrink-out before expiry (render)
     pickupRadius: 2.0,   // u
     maxActiveDrops: 2,   // live drop cap
+    maxActiveSlots: 2,   // I115: cap on concurrent slot powerups (weapon/tempo/utility)
     weights: { rapid: 20, spread: 20, shield: 15, magnet: 15, bomb: 10, overdrive: 10, slowmo: 10 },
     magnetRadius: 8,     // u
     magnetAccel: 45,     // u/s^2
     drift: 1.2,          // u/s drop drift
     types: {
-      rapid: { dur: 8, rate: 2 },       // fire rate x2
-      spread: { dur: 8, arc: 0.24 },    // +2 bolts fanned +/-arc/2 (twin stays 2)
-      shield: { dur: 12 },              // absorbs exactly 1 hit
-      bomb: { dur: 0, invuln: 1.0, radius: 26 },
-      magnet: { dur: 6 },
-      overdrive: { dur: 6, mult: 2 },   // 2x SCORE (ST-057 semantics, not speed)
-      slowmo: { dur: 5, scale: 0.45 },  // world dt scale (rocks/enemies/boss)
+      rapid: { dur: 8, rate: 2, slot: "weapon" },       // fire rate x2
+      spread: { dur: 8, arc: 0.24, slot: "weapon" },    // +2 bolts fanned +/-arc/2 (twin stays 2)
+      shield: { dur: 12, slot: null },  // absorbs exactly 1 hit (not a slot member)
+      bomb: { dur: 0, invuln: 1.0, radius: 26, slot: null },
+      magnet: { dur: 6, slot: "utility" },
+      overdrive: { dur: 6, mult: 2, slot: "tempo" },   // 2x SCORE (ST-057 semantics, not speed)
+      slowmo: { dur: 5, scale: 0.45, slot: "tempo" },  // world dt scale (rocks/enemies/boss)
     },
+  },
+  loadout: { // I115: menu-chosen starting weapon (localStorage "skywake.loadout"; persists across runs)
+    weapons: [
+      { id: "standard", name: "STANDARD", fireMul: 1.0,  dmgMul: 1.0, bolts: [-1, 1] }, // bit-identical twin cannon
+      { id: "heavy",    name: "HEAVY",    fireMul: 0.55, dmgMul: 2.0, bolts: [0] },      // slow single center bolt, 2x dmg
+      { id: "rail",     name: "RAIL",     fireMul: 0.40, dmgMul: 1.5, bolts: [-1, 1] }, // punchy rail twin, 1.5x dmg
+    ],
   },
   // Phase 3 targeting / lock-on (doc 4.2, I8): a forward cone independent
   // of the camera, RMB charge to lock, grace + hysteresis to maintain, and an

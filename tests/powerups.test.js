@@ -130,3 +130,49 @@ test("expiry, in-place compact (identity), clear, forceDrop explicit type", () =
   assert.ok(f2.forceDrop({ x: 0, y: 0, z: 0 }, "rapid"));
   assert.equal(f2.forceDrop({ x: 0, y: 0, z: 0 }, "rapid"), null);
 });
+
+test("I115 slot: same-slot newest-wins (rapid then spread -> rapid 0, spread active)", () => {
+  const f = make();
+  f.apply("rapid");
+  assert.deepEqual(f.slotQueue, ["rapid"]);
+  f.apply("spread");
+  assert.equal(f.timeLeft.rapid, 0);
+  assert.ok(f.active("spread"));
+  assert.deepEqual(f.slotQueue, ["spread"]);
+});
+
+test("I115 slot: cap-2 FIFO eviction (rapid, slowmo, magnet -> rapid evicted)", () => {
+  const f = make();
+  f.apply("rapid");
+  f.apply("slowmo");
+  assert.deepEqual(f.slotQueue, ["rapid", "slowmo"]);
+  f.apply("magnet");
+  assert.equal(f.timeLeft.rapid, 0);
+  assert.ok(f.active("slowmo"));
+  assert.ok(f.active("magnet"));
+  assert.deepEqual(f.slotQueue, ["slowmo", "magnet"]);
+});
+
+test("I115 slot: shield+bomb are not slot members (no eviction, no queue entry)", () => {
+  const f = make();
+  f.apply("rapid");
+  f.apply("slowmo");
+  f.apply("shield");
+  assert.equal(f.shieldHits, 1);
+  assert.deepEqual(f.slotQueue, ["rapid", "slowmo"]);
+  f.apply("bomb");
+  assert.equal(f.pendingInstant, "bomb");
+  assert.deepEqual(f.slotQueue, ["rapid", "slowmo"]);
+});
+
+test("I115 slot: natural expiry removes the queue entry, then a fresh apply lands", () => {
+  const f = make();
+  f.apply("rapid");
+  assert.deepEqual(f.slotQueue, ["rapid"]);
+  f.step(CONFIG.powerup.types.rapid.dur + 0.1, FAR_SHIP);
+  assert.equal(f.timeLeft.rapid, 0);
+  assert.deepEqual(f.slotQueue, []);
+  f.apply("spread");
+  assert.deepEqual(f.slotQueue, ["spread"]);
+  assert.ok(f.active("spread"));
+});

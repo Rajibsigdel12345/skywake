@@ -2161,3 +2161,44 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
   (Smoke fixes in the same pass: ft2 Promise eval needed awaitPromise=true; best-
   persistence check now scores via the debug scoreAdd hook - a 0-point run correctly
   records no best.)
+## I115 - weapon slot model (power-up slots + 3-weapon loadout)
+- Weapon loadout from the settings screen: new LOADOUT row (after MUSIC)
+  with STANDARD / HEAVY / RAIL; persists to localStorage 'skywake.loadout'
+  (separate key, NOT in the settings object, NOT reset on restart). standard
+  = base twin (fireMul 1, dmgMul 1, bolts [-1,1]) -> bit-identical default
+  path (1 * 1.0 === 1, dmg * 1 === dmg). heavy = single center bolt, 2x dmg,
+  0.55x rate. rail = twin, 1.5x dmg, 0.4x rate (new archetype).
+- fireMul folds into rateMul at the main.js combat call site (rateMul =
+  rapidRate * fireMul); combat.js gains only bolts + dmgMul inputs with
+  bit-identical defaults ([-1,1] / 1) - existing call sites unchanged.
+- Power-up SLOTS (roadmap MORE-CONTENT P1): CONFIG.powerup.maxActiveSlots =
+  2 + per-type slot (rapid/spread=weapon, overdrive/slowmo=tempo,
+  magnet=utility, shield/bomb=null). FIFO slotQueue in PowerUpField:
+  same-slot newest wins, cap-2 eviction of the oldest, natural expiry
+  splice. Intentional documented re-pin: <= 2 timed slot power-ups
+  coexist (was up to 5); no prior test asserted rapid+spread coexistence.
+- Core: NEW src/core/loadout.js (pure, LF): parseLoadout (case-sensitive,
+  garbage -> standard) / weaponDef / fireMulFor / dmgMulFor / boltOffsets.
+- Files: loadout.js NEW + config.js (+loadout, +maxActiveSlots, +slot
+  fields) + powerups.js (slotQueue) + combat.js (bolts + dmgMul) + main.js
+  (import, LOADOUT_KEY, settings seg, call site, __vr.loadout/setLoadout)
+  + tests/loadout.test.js NEW (8) + tests/powerups.test.js (+4 slot) +
+  tests/combat.test.js (+3 weapon) + design/scope-check-I115.md.
+- npm test 503/503 (was 488). npm run build dist 10,692,313 B / 112 files
+  (+2,424 B, +1 file dist/src/core/loadout.js); ceiling 15,000,000 B, no
+  renegotiation.
+- SMOKE115 PASS (smoke115.cjs, headless CDP, port 4220, 1280x720 ?debug=1):
+  served loadout.js exports + main.js string markers ok; in-page REAL
+  config+loadout import ok (weapon table standard 1/1, heavy 0.55/2, rail
+  0.4/1.5; boltOffsets [-1,1]/[0]/[-1,1]; parse fallbacks; slots 2); settings
+  shows the LOADOUT row, RAIL click -> localStorage skywake.loadout=rail +
+  __vr.loadout {rail 0.4/1.5 [-1,1]}, back to title; in-page REAL Combat on
+  a stub: standard twin bit-identical (2 bolts x+-0.9, dmg 1, fireCd =
+  fireEvery), heavy single x0 dmg 2 fireCd 0.16/0.55, rail twin dmg 1.5
+  fireCd 0.16/0.4; slot model in-game: rapid -> spread (same slot, newest
+  wins), magnet fills cap 2, slowmo evicts the oldest (spread) ->
+  {magnet,slowmo}; ft 0 ms, noNaN, console 0-0, 0 exceptions.
+  (Two smoke-script-only bugs fixed en route: wrong arg shapes for the
+  loadout helpers - module default cfg = CONFIG, boltOffsets takes the
+  weapon object - and a missing await on an async helper whose Promise
+  serialized to {} in JSON.)
