@@ -1756,6 +1756,7 @@ let viewMode = "chase";
 const deckAim = createDeckAim(); // I124 P3: camera-ray deck aim (supersedes the AimCone pointer cone)
 let deckAimPoint = null; // I124 P6d: constrained reticle point (null = no live pointer)
 let deckAimRange = 0;
+let deckAimHitId = null; // I139 debug (debug-only): unsmeared camera-ray collider id under the aim
 let pointerNdc = { x: 0, y: 0 }; // pointer NDC in [-1,1], y flipped to world-up
 let pointerAim = null; // smoothed aim from the deck cone (null = no pointer this frame)
 let curAim = null; // the combined aim fed to combat + the reticle/crosshair (lock wins, else pointer, else null)
@@ -2032,7 +2033,11 @@ get ga() { return { on: gauntletOn, runTime: +runTime.toFixed(2), remaining: +ta
   get aim() { return curAim ? { x: +curAim.x.toFixed(3), y: +curAim.y.toFixed(3), z: +curAim.z.toFixed(3) } : null; }, // I66 debug probe (debug-only): the combined aim
   get ndc() { return { x: +pointerNdc.x.toFixed(3), y: +pointerNdc.y.toFixed(3) }; }, // I66 debug probe (debug-only): pointer NDC
   setNdc(x, y) { pointerNdc.x = x; pointerNdc.y = y; return { x: pointerNdc.x, y: pointerNdc.y }; }, // I66 debug hook (debug-only): drive the pointer cone
-  get cam() { return { x: +rig.x.toFixed(2), y: +rig.y.toFixed(2), z: +rig.z.toFixed(2), lookX: +rig.lookX.toFixed(2), lookY: +rig.lookY.toFixed(2), lookZ: +rig.lookZ.toFixed(2) }; }, // I66 debug probe (debug-only): camera pose
+  get cam() { return { x: +rig.x.toFixed(2), y: +rig.y.toFixed(2), z: +rig.z.toFixed(2), lookX: +rig.lookX.toFixed(2), lookY: +rig.lookY.toFixed(2), lookZ: +rig.lookZ.toFixed(2), roll: +rig.roll.toFixed(4), bank: +flight.bank.toFixed(4) }; },
+  setVx(v) { flight.vx = v; return +flight.vx.toFixed(3); }, // I139 smoke hook (debug-only): drive lateral velocity for the bank/lateral-follow gates
+  projectWorld(x, y, z) { const _pv = new THREE.Vector3(x, y, z).project(camera); return { x: +_pv.x.toFixed(4), y: +_pv.y.toFixed(4), z: +_pv.z.toFixed(4) }; }, // I139 smoke hook (debug-only): ACTUAL rendered camera matrix ground truth
+  get aimPt() { return deckAimPoint ? { x: +deckAimPoint.x.toFixed(3), y: +deckAimPoint.y.toFixed(3), z: +deckAimPoint.z.toFixed(3) } : null; }, // I139 smoke hook (debug-only): the constrained reticle point // I66 debug probe (debug-only): camera pose
+  get aimHit() { return deckAimHitId; }, // I139 smoke hook (debug-only): the unsmeared ray collider id (P3 liveness)
   get starPar() { return [STAR_FAR, STAR_MID, STAR_NEAR].map((L) => +L.pts.position.y.toFixed(3)); }, // I81 debug hook (debug-only): altitude parallax offsets
   frameInfo() { const g = cockpitFrame; let trim = null; g.traverse((n) => { if (n.isMesh && n.material && n.material.emissiveIntensity === 0.85) trim = n; }); return { children: g.children.length, trim: trim ? { w: trim.geometry.parameters.width, d: trim.geometry.parameters.depth, ei: trim.material.emissiveIntensity } : null, shipVisible: shipMesh.visible, frameVisible: g.visible }; }, // I81 debug hook (debug-only): cockpit trim + ship visibility
   get dustY() { return +dust.position.y.toFixed(3); }, // I66 debug probe (debug-only): dust parallax anchor
@@ -2184,10 +2189,11 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   if (pointerActive) { // I124 P3: camera-ray aim against the live field (nearest collider wins, else the deck)
     const aimTg = [];
     for (const o of field.items) if (!o.dead) aimTg.push({ x: o.x, y: o.y, z: o.z, r: o.radius, id: o.id, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0 }); // I130 P3: velocities feed the lead aim
-    const ra = deckAim.step(dt, { x: rig.x, y: rig.y, z: rig.z, lookX: rig.lookX, lookY: rig.lookY, lookZ: rig.lookZ, fov: rig.fov() * (Math.PI / 180), aspect: camera.aspect }, { x: pointerNdc.x, y: pointerNdc.y }, { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed }, aimTg); // I130 P3: ship velocity for the lead aim
+    const ra = deckAim.step(dt, { x: rig.x, y: rig.y, z: rig.z, lookX: rig.lookX, lookY: rig.lookY, lookZ: rig.lookZ, fov: rig.fov() * (Math.PI / 180), aspect: camera.aspect, roll: rig.roll }, { x: pointerNdc.x, y: pointerNdc.y }, { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed }, aimTg); // I130 P3: ship velocity for the lead aim
     pointerAim = ra.lead || ra.dir; // I130 P3: lead aim wins on a locked collider; deck free-aim keeps the sight direction
     deckAimPoint = ra.point;
     deckAimRange = ra.range;
+    deckAimHitId = ra.hitId; // I139: the ray-locked collider id
   } else {
     deckAim.reset();
     pointerAim = null;

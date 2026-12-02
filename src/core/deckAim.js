@@ -65,6 +65,16 @@ export function createDeckAim() {
       let ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx; // upv = cross(right, fwd)
       const ul = Math.hypot(ux, uy, uz) || 1;
       ux /= ul; uy /= ul; uz /= ul;
+      // I139 P3: roll the camera frame by the rendered camera's world-z roll so the pointer ray
+      // matches the ACTUAL rendered (banked) camera. 0/undefined roll = untouched (bit-identical).
+      const th = cam.roll || 0;
+      if (th !== 0) {
+        const cth = Math.cos(th), sth = Math.sin(th);
+        const f0 = fx, r0 = rx, u0 = ux;
+        fx = f0 * cth - fy * sth; fy = f0 * sth + fy * cth;
+        rx = r0 * cth - ry * sth; ry = r0 * sth + ry * cth;
+        ux = u0 * cth - uy * sth; uy = u0 * sth + uy * cth;
+      }
       const tf = Math.tan((cam.fov || 1) * 0.5);
       const px = (ndc.x || 0) * (cam.aspect || 1) * tf, py = (ndc.y || 0) * tf;
       let dx = fx + px * rx + py * ux;

@@ -114,11 +114,13 @@ setMode(mode) {
         return this;
       }
       const kR = 1 - Math.exp(-c.smoothing * dt);
+      const xSR = (c.xSmoothing == null ? c.smoothing : c.xSmoothing);
+      const kxR = 1 - Math.exp(-xSR * dt); // I139 P1: mirrored lateral kx (rear)
       const bankShiftR = Math.sin(ship.bank) * c.bankResponse * c.followDist;
-      this.x += (ship.x + bankShiftR * 0.5 - this.x) * kR;
+      this.x += (ship.x + bankShiftR * 0.5 - this.x) * kxR; // I139 P1: lateral kxR
       this.y += (ship.y * c.yFollow + c.height - this.y) * kR;
       this.z += (ship.z + c.followDist - this.z) * kR;
-      this.lookX += (ship.x + bankShiftR - this.lookX) * kR;
+      this.lookX += (ship.x + bankShiftR - this.lookX) * kxR; // I139 P1: lateral kxR
       this.lookY += (ship.y * c.yLookFollow - c.aimUp - this.lookY) * kR; // I77 P6: mirrored aimUp bias (framing invariant in rear too)
       this.lookZ += (ship.z - c.lookAhead - this.lookZ) * kR;
       this.roll += (ship.bank * c.chaseBank - this.roll) * kR; // I77 P6: same subtle roll as chase
@@ -138,11 +140,13 @@ setMode(mode) {
     }
     const bankShift = Math.sin(ship.bank) * c.bankResponse * c.followDist;
     const k = 1 - Math.exp(-c.smoothing * dt);
+    const xS = (c.xSmoothing == null ? c.smoothing : c.xSmoothing);
+    const kx = 1 - Math.exp(-xS * dt); // I139 P1: dedicated lateral (x/lookX) follow; bit-identical when xSmoothing absent
     const F = c.yFollow; // I69: partial altitude follow (camera resists ship altitude -> world parallaxes, ship reads as an altitude meter)
-    this.x += (ship.x + bankShift * 0.5 - this.x) * k;
+    this.x += (ship.x + bankShift * 0.5 - this.x) * kx; // I139 P1: lateral kx
     this.y += (ship.y * F + c.height - this.y) * k;
     this.z += (ship.z - c.followDist - this.z) * k;
-    this.lookX += (ship.x + bankShift - this.lookX) * k;
+    this.lookX += (ship.x + bankShift - this.lookX) * kx; // I139 P1: lateral kx
     this.lookY += (ship.y * c.yLookFollow + c.aimUp - this.lookY) * k; // I76: look target fully follows altitude (framing invariant)
     this.lookZ += (ship.z + c.lookAhead - this.lookZ) * k;
     this.roll += (ship.bank * c.chaseBank - this.roll) * k; // I76: subtle chase bank roll (third-person presence; unwinds cockpit roll on return)

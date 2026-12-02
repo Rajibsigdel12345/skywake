@@ -28,6 +28,7 @@ export const CONFIG = Object.freeze({
     height: 8.5,         // I81: lower overhead (C1 sweep winner: ship prominent, horizon/anchors stay in frame)
     lookAhead: 12,      // I81: tighter look-ahead with the closer rig (doc 3.2: threats visible early)
     smoothing: 7.0,     // damper lambda (frame-rate independent exponential)
+    xSmoothing: 9.0,    // I139 P1: dedicated lateral (x/lookX) lambda; tighter than smoothing -> ship stays centred on strafes, still damped (not 1:1)
     yFollow: 1.0,       // I124: full altitude follow -> ship fixed in frame, deck reads below when climbing (I83 0.32 superseded)
     yLookFollow: 1.0,   // I76: look target follows ship altitude at this rate (1.0 = ship framing invariant at every altitude)
     chaseBank: 0.35,    // I76: chase camera roll = this fraction of ship bank (third-person presence; 0 = flat)

@@ -183,3 +183,74 @@ test("I130 P1: lockCone configured but the ray misses every target -> deck point
   assert.equal(r.lead, null, "no target -> no lead");
 });
 
+
+// I139 P3: the rendered camera rolls by rig.roll (world-z premult, main.js);
+// deckAim must build the pointer ray in the SAME rolled frame. ndcAtRoll
+// inverts the rolled ray construction so a test can aim exactly at a point.
+function ndcAtRoll(cam, px, py, pz) {
+  let fx = cam.lookX - cam.x, fy = cam.lookY - cam.y, fz = cam.lookZ - cam.z;
+  const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+  let rx = -fz, ry = 0, rz = fx;
+  const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; rz /= rl;
+  let ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+  const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+  const th = cam.roll || 0, cs = Math.cos(th), sn = Math.sin(th);
+  const f2 = [fx * cs - fy * sn, fx * sn + fy * cs, fz];
+  const r2 = [rx * cs - ry * sn, rx * sn + ry * cs, rz];
+  const u2 = [ux * cs - uy * sn, ux * sn + uy * cs, uz];
+  const tf = Math.tan((cam.fov || 1) * 0.5);
+  const wx = px - cam.x, wy = py - cam.y, wz = pz - cam.z;
+  const fwdDot = wx * f2[0] + wy * f2[1] + wz * f2[2];
+  return { x: (wx * r2[0] + wy * r2[1] + wz * r2[2]) / (fwdDot * tf * (cam.aspect || 1)), y: (wx * u2[0] + wy * u2[1] + wz * u2[2]) / (fwdDot * tf) };
+}
+const ROLLCAM = Object.assign({}, CHASE, { roll: 0.15 }); // I139: a banked chase pose
+const SIDE_ROCK = [{ x: 8, y: 0, z: 10, r: 1.5, id: "rock" }]; // the I130 on-deck side rock
+const SHIP14 = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 14 };
+
+test("I139 P3: rolled camera + rolled ndc -> reticle lands on the rock (the fix)", () => {
+  const ndc = ndcAtRoll(ROLLCAM, 8, 0, 10);
+  const r = SET(createDeckAim(), ROLLCAM, ndc, SHIP14, SIDE_ROCK, LOCKCFG);
+  assert.equal(r.hitId, "rock");
+  assert.ok(r.clamped === false, "inside the lock cone");
+  assert.ok(Math.abs(Math.hypot(r.point.x - 8, r.point.y - 0, r.point.z - 10) - 1.5) < 0.2, "reticle on the collider surface");
+});
+
+test("I139 P3 NEGATIVE CONTROL: the unrolled ndc no longer lands on the rock under a rolled camera", () => {
+  const ndc = ndcAt(ROLLCAM, 8, 0, 10); // unrolled construction against a rolled camera
+  const r = SET(createDeckAim(), ROLLCAM, ndc, SHIP14, SIDE_ROCK, LOCKCFG);
+  assert.equal(r.hitId, null, "the rolled ray now misses the rock (closest approach ~1.75u > 1.5u)");
+  const hit = SET(createDeckAim(), ROLLCAM, ndcAtRoll(ROLLCAM, 8, 0, 10), SHIP14, SIDE_ROCK, LOCKCFG);
+  assert.ok(Math.hypot(r.point.x - hit.point.x, r.point.y - hit.point.y, r.point.z - hit.point.z) > 1.0, "the two reticle points diverge (the fix is load-bearing)");
+});
+
+test("I139 P3: roll 0 / no roll field are bit-identical (backward compatible)", () => {
+  const ndc = ndcAt(CHASE, 8, 0, 10);
+  const a = SET(createDeckAim(), Object.assign({}, CHASE, { roll: 0 }), ndc, SHIP14, SIDE_ROCK, LOCKCFG);
+  const b = SET(createDeckAim(), CHASE, ndc, SHIP14, SIDE_ROCK, LOCKCFG);
+  assert.deepEqual({ p: a.point, d: a.dir, h: a.hitId, y: a.yaw, pi: a.pitch }, { p: b.point, d: b.dir, h: b.hitId, y: b.yaw, pi: b.pitch });
+});
+
+test("I139 P3: z-invariance under roll (the view is the same wherever the ship is)", () => {
+  const Z = 12345.7;
+  const camA = Object.assign({}, CHASE, { roll: 0.15 });
+  const camB = { x: 0, y: 8.5, z: -13.5 + Z, lookX: 0, lookY: 1.8, lookZ: 12 + Z, fov: F, aspect: A, roll: 0.15 };
+  const shipA = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 14 };
+  const shipB = { x: 0, y: 0, z: Z, vx: 0, vy: 0, vz: 14 };
+  const rockA = [{ x: 8, y: 0, z: 10, r: 1.5, id: "rock" }];
+  const rockB = [{ x: 8, y: 0, z: 10 + Z, r: 1.5, id: "rock" }];
+  const a = SET(createDeckAim(), camA, ndcAtRoll(camA, 8, 0, 10), shipA, rockA, LOCKCFG);
+  const b = SET(createDeckAim(), camB, ndcAtRoll(camB, 8, 0, 10 + Z), shipB, rockB, LOCKCFG);
+  assert.equal(a.hitId, b.hitId);
+  assert.ok(Math.abs(a.point.x - b.point.x) < 1e-6 && Math.abs(a.point.y - b.point.y) < 1e-6, "x/y identical");
+  assert.ok(Math.abs(a.point.z - (b.point.z - Z)) < 1e-6, "z offset by exactly the ship z-basis");
+});
+
+test("I139 P3: cockpit-style camera under roll aims true", () => {
+  const cam = Object.assign({}, CAM(0, 0.55, 0.2, 0, 0, 16), { fov: (62 * Math.PI) / 180, roll: 0.3 });
+  const ship = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 14 };
+  const rock = [{ x: 2, y: 0, z: 20, r: 1.5, id: "rock" }];
+  const r = SET(createDeckAim(), cam, ndcAtRoll(cam, 2, 0, 20), ship, rock, LOCKCFG);
+  assert.equal(r.hitId, "rock");
+  assert.ok(r.clamped === false, "inside the cone");
+  assert.ok(Math.abs(Math.hypot(r.point.x - 2, r.point.y - 0, r.point.z - 20) - 1.5) < 0.2, "reticle on the collider surface");
+});

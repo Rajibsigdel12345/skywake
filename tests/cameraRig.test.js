@@ -362,3 +362,47 @@ test("I77 rear fov continuity (entry snap does not touch fovCur)", () => {
   for (let i = 0; i < 60; i++) { r.step(DT, s, true); } // boost
   assert.ok(r.fov() > CONFIG_CAMERA.fov && r.fov() < CONFIG_CAMERA.fovBoost, "boost damps toward fovBoost");
 });
+
+// I139 P1: dedicated lateral (x/lookX) lambda (config.camera.xSmoothing) + P2: chase banking pin
+// (the I76 roll behavior, test-only pin - no code change).
+test("I139 P1: lateral follow uses xSmoothing - steady-state lag matches the exact discrete solution", () => {
+  const V = 10, lam = CONFIG_CAMERA.xSmoothing, k = 1 - Math.exp(-lam * DT);
+  const r = new CameraRig();
+  const s = ship();
+  for (let i = 0; i < 120; i++) { s.x += V * DT; r.step(DT, s); }
+  const lag = s.x - r.x;
+  const exact = V * DT * (1 - k) / k; // exact steady state of x_{n+1} = x_n + (s_n - x_n) k with s stepping V*dt
+  assert.ok(Math.abs(lag - exact) < 1e-3, "x lag matches the exact discrete solution (lag " + lag.toFixed(4) + " vs " + exact.toFixed(4) + ")");
+  assert.ok(Math.abs(lag - V / lam) < 0.15 * (V / lam), "close to continuous-time v/lambda_x");
+  const lagLook = s.x - r.lookX;
+  assert.ok(Math.abs(lagLook - lag) < 1e-3, "lookX carries the same lateral follow (same kx)");
+});
+
+test("I139 P1: control - without xSmoothing the lateral lag falls back to base smoothing (looser)", () => {
+  const V = 10, lam = CONFIG_CAMERA.smoothing, k = 1 - Math.exp(-lam * DT);
+  const cfg2 = Object.assign({}, CONFIG, { camera: Object.assign({}, CONFIG.camera) });
+  delete cfg2.camera.xSmoothing;
+  const r = new CameraRig(cfg2);
+  const s = ship();
+  for (let i = 0; i < 120; i++) { s.x += V * DT; r.step(DT, s); }
+  const lag = s.x - r.x;
+  const exact = V * DT * (1 - k) / k;
+  assert.ok(Math.abs(lag - exact) < 1e-3, "fallback lag matches the base lambda (lag " + lag.toFixed(4) + ")");
+  const r0 = new CameraRig();
+  const s0 = ship();
+  for (let i = 0; i < 120; i++) { s0.x += V * DT; r0.step(DT, s0); }
+  assert.ok(s0.x - r0.x < lag - 0.2, "xSmoothing tightens the lateral follow (lag " + (s0.x - r0.x).toFixed(4) + " < " + lag.toFixed(4) + ")");
+});
+
+test("I139 P2 (pin of I76): chase roll = bank * chaseBank, damped, smooth recovery", () => {
+  const r = new CameraRig();
+  const s = ship();
+  for (let i = 0; i < 120; i++) { s.bank = 0.4; r.step(DT, s); }
+  assert.ok(Math.abs(r.roll - 0.4 * CONFIG_CAMERA.chaseBank) < 1e-3, "roll settles at bank*chaseBank");
+  for (let i = 0; i < 120; i++) { s.bank = 0; r.step(DT, s); }
+  assert.ok(Math.abs(r.roll) < 1e-3, "roll recovers smoothly to 0");
+  const r2 = new CameraRig();
+  const s2 = ship();
+  for (let i = 0; i < 120; i++) { s2.bank = 0.25; r2.step(DT, s2); }
+  assert.ok(Math.abs(r2.roll - 0.25 * CONFIG_CAMERA.chaseBank) < 1e-3, "roll is proportional to bank");
+});
