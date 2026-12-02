@@ -127,14 +127,14 @@ export class EnemySystem {
     // flyer/splitter/artillery/carrier RNG stream is untouched; below the gate
     // (sector < phantomSector) the draw is skipped entirely (byte-identical,
     // the I19/I20/I24/I26/I28 pins stand).
-    if (b.phantom > 0 && b.sector >= c.phantomSector && r.chance(b.phantom)) {
+    if (b.phantom > 0 && b.sector >= c.phantomSector && b.winIdx >= c.phantomFirstWin && r.chance(b.phantom)) {
       this.spawnEnemy(field, "phantom",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     // I40: the Bulwark (enforcer/heavy tank; drawn AFTER the phantom draw).
-    if (b.bulwark > 0 && b.sector >= c.bulwarkSector && r.chance(b.bulwark)) {
+    if (b.bulwark > 0 && b.sector >= c.bulwarkSector && b.winIdx >= c.bulwarkFirstWin && r.chance(b.bulwark)) {
       this.spawnEnemy(field, "bulwark",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
@@ -143,7 +143,7 @@ export class EnemySystem {
     // I41: the Hunter (recon stalker; drawn AFTER the bulwark draw - last in
     // spawnSegment; below the gate the draw is skipped entirely, so the
     // I19/I20/I24/I26/I28/I40 RNG streams are untouched, byte-identical).
-    if (b.hunter > 0 && b.sector >= c.hunterSector && r.chance(b.hunter)) {
+    if (b.hunter > 0 && b.sector >= c.hunterSector && b.winIdx >= c.hunterFirstWin && r.chance(b.hunter)) {
       this.spawnEnemy(field, "hunter",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
@@ -152,7 +152,7 @@ export class EnemySystem {
     // I42: the Sentry (deliberate squad shooter; drawn AFTER the hunter draw - last in
     // spawnSegment; below the gate the draw is skipped entirely, so the
     // I19/I20/I24/I26/I28/I40/I41 RNG streams are untouched, byte-identical).
-    if (b.sentry > 0 && b.sector >= c.sentrySector && r.chance(b.sentry)) {
+    if (b.sentry > 0 && b.sector >= c.sentrySector && b.winIdx >= c.sentryFirstWin && r.chance(b.sentry)) {
       this.spawnEnemy(field, "sentry",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
@@ -164,31 +164,31 @@ export class EnemySystem {
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
-    if (b.hauler > 0 && b.sector >= c.haulerSector && r.chance(b.hauler)) { // I44: slow armored ore truck (sector 3+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+    if (b.hauler > 0 && b.sector >= c.haulerSector && b.winIdx >= c.haulerFirstWin && r.chance(b.hauler)) { // I44: slow armored ore truck (sector 3+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnEnemy(field, "hauler",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
-    if (b.wasp > 0 && b.sector >= c.waspSector && r.chance(b.wasp)) { // I45: popcorn swarm darter (sector 3+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+    if (b.wasp > 0 && b.sector >= c.waspSector && b.winIdx >= c.waspFirstWin && r.chance(b.wasp)) { // I45: popcorn swarm darter (sector 3+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnWaspPack(field, r, zAt(), sc);
     }
-    if (b.beacon > 0 && b.sector >= c.beaconSector && r.chance(b.beacon)) { // I46: the Beacon - the signal island (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+    if (b.beacon > 0 && b.sector >= c.beaconSector && b.winIdx >= c.beaconFirstWin && r.chance(b.beacon)) { // I46: the Beacon - the signal island (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnEnemy(field, "beacon",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
-    if (b.sweeper > 0 && b.sector >= c.sweeperSector && r.chance(b.sweeper)) { // I47: the Sweeper - the arc triangle (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+    if (b.sweeper > 0 && b.sector >= c.sweeperSector && b.winIdx >= c.sweeperFirstWin && r.chance(b.sweeper)) { // I47: the Sweeper - the arc triangle (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnEnemy(field, "sweeper",
         r.range(-w.lateral.halfW, w.lateral.halfW),
         r.range(-w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
-    if (b.aegis > 0 && b.sector >= c.aegisSector && r.chance(b.aegis)) { // I48: the Aegis - shield escort (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+    if (b.aegis > 0 && b.sector >= c.aegisSector && b.winIdx >= c.aegisFirstWin && r.chance(b.aegis)) { // I48: the Aegis - shield escort (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnAegis(field, r, sc);
     }
-    if (b.batter > 0 && b.sector >= c.batterSector && r.chance(b.batter)) { // I49: the Batter - sustained-fire artillery kiter (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
+    if (b.batter > 0 && b.sector >= c.batterSector && b.winIdx >= c.batterFirstWin && r.chance(b.batter)) { // I49: the Batter - sustained-fire artillery kiter (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnBatter(field, r, zAt(), sc);
     }
   }

@@ -338,6 +338,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       },
     },
     phantomSector: 3,   // I40 content ramp: phantom debuts in sector 3 (winIdx 28+ = z 5040+); sectors 0-2 byte-identical
+    phantomFirstWin: 29, // I120 debut stagger: debuts 1 win into sector 3 (winIdx 29); below the gate the draw is skipped, so the RNG streams are untouched
     bulwark: { // I40 (design/i40-enemy-art-research.md): the Bulwark - enforcer. Job: "a slow armored wall
       speed: [7, 10],     //   that comes straight at you and does not die fast." Straight cruise (drone-entry
       radius: 2.0,        //   idiom, vx=vy=0) + one SLOW HEAVY led bolt per tele (artillery heavy-bolt idiom).
@@ -349,6 +350,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       boltRadius: 0.5,    //   per-bolt hit radius (the I26 heavy-bolt idiom)
     },
     bulwarkSector: 4,   // I40 content ramp: bulwark debuts in sector 4 (winIdx 38+ = z 6840+); sectors 0-3 byte-identical
+    bulwarkFirstWin: 40, // I120 debut stagger: debuts 2 wins into sector 4 (winIdx 40); below the gate the draw is skipped, so the RNG streams are untouched
     hunter: { // I41 (E:\Game ST-418 legacy, forward-flight adaptation): the Hunter - recon stalker.
       speed: [16, 20],     //   Job: "closes to your bearing, circles, then dashes through your path."
       radius: 1.0,         //   Fast approach to a fixed anchor ahead, a wide readable orbit around it,
@@ -369,6 +371,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       maxCharges: 3,       //   dashes before the stalker fizzles (legacy 5; short corridor)
     },
     hunterSector: 3,   // I41 content ramp: hunter debuts in sector 3 (winIdx 28+ = z 5040+); sectors 0-2 byte-identical
+    hunterFirstWin: 31, // I120 debut stagger: debuts 3 wins into sector 3 (winIdx 31); below the gate the draw is skipped, so the RNG streams are untouched
     sentry: { // I42 (E:\Game ST-448/E63 legacy, forward-flight adaptation): the Sentry - deliberate squad shooter.
       speed: [12, 15],     //   approach speed (artillery band; a moving ship drifts out of the band)
       radius: 1.1,
@@ -428,6 +431,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       maxAge: 34,
     },
     haulerSector: 3,   // I44 content ramp: hauler debuts in sector 3 (winIdx 28+ = z 5040+); sectors 0-2 byte-identical
+    haulerFirstWin: 30, // I120 debut stagger: debuts 2 wins into sector 3 (winIdx 30); below the gate the draw is skipped, so the RNG streams are untouched
     wasp: { // I45 (E:/Game ST-484/E69 legacy, forward-flight adaptation): the Wasp - popcorn swarm darter.
       speed: [16, 20],        //   approach speed (fastest in the fleet, tied with the hunter; the dash is the payoff)
       radius: 1.0,            //   small fast hull (the smallest enemy radius in the fleet)
@@ -447,6 +451,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       pack: { spread: 3, rise: 2, gap: 6 }, // tight V-pack of 3 (the z stagger staggers the corkscrew entry + dash)
     },
     waspSector: 3,   // I45 content ramp: wasp debuts in sector 3 (winIdx 28+ = z 5040+); sectors 0-2 byte-identical
+    waspFirstWin: 32, // I120 debut stagger: debuts 4 wins into sector 3 (winIdx 32); below the gate the draw is skipped, so the RNG streams are untouched
     beacon: { // I46 (E:/Game ST-518/E75 legacy, forward-flight adaptation): the Beacon - the signal island.
       speed: [4, 6],           //   approach speed (SLOWEST in the fleet, under the gunship's 6 - the island drifts in)
       radius: 1.6,             //   biggest hull in the fleet (the signal island's mass)
@@ -467,6 +472,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       maxAge: 40,              //   s: hard-cap self-destruct (legacy maxAge)
     },
     beaconSector: 4,   // I46 content ramp: beacon debuts in sector 4 (winIdx 38+ = z 6840+); sectors 0-3 byte-identical
+    beaconFirstWin: 41, // I120 debut stagger: debuts 3 wins into sector 4 (winIdx 41); below the gate the draw is skipped, so the RNG streams are untouched
     sweeper: { // I47 (E:/Game ST-518/E75 legacy, forward-flight adaptation): the Sweeper - the arc triangle (the moving curtain).
       speed: [5, 8],           //   approach speed (medium-slow; the curtain needs setup room ahead of the ship)
       radius: 0.9,             //   hit radius (medium)
@@ -489,6 +495,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       maxAge: 45,              //   s: hard-cap self-destruct
     },
     sweeperSector: 4,   // I47 content ramp: sweeper debuts in sector 4 (winIdx 38+ = z 6840+); sectors 0-3 byte-identical
+    sweeperFirstWin: 42, // I120 debut stagger: debuts 4 wins into sector 4 (winIdx 42); below the gate the draw is skipped, so the RNG streams are untouched
     aegis: { // I48 (E:/Game ST-666 legacy, forward-flight adaptation): the Aegis - shield escort.
       speed: [5, 8],           //   inherited approach vz (drawn for stream parity; the FSM overwrites)
       radius: 0.9, hp: 3,
@@ -501,6 +508,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       maxAge: 45, maxConcurrent: 1,
     },
     aegisSector: 4,   // I48 content ramp: aegis debuts in sector 4 (winIdx 38+ = z 6840+); sectors 0-3 byte-identical
+    aegisFirstWin: 45, // I120 debut stagger: debuts 7 wins into sector 4 (winIdx 45); below the gate the draw is skipped, so the RNG streams are untouched
     batter: { // I49 (E:/Game ST-665 legacy, forward-flight adaptation): the Batter - the only SUSTAINED-fire artillery kiter.
       speed: [5, 8],             // inherited approach vz (drawn at spawn; the FSM overwrites from st1)
       radius: 1.3, hp: 8,
@@ -518,7 +526,9 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       maxAge: 40, maxConcurrent: 1,
     },
     batterSector: 4,   // I49 content ramp: batter debuts in sector 4 (winIdx 38+); sectors 0-3 byte-identical
+    batterFirstWin: 46, // I120 debut stagger: debuts 8 wins into sector 4 (winIdx 46); below the gate the draw is skipped, so the RNG streams are untouched
     sentrySector: 4,   // I42 content ramp: sentry debuts in sector 4 (winIdx 38+ = z 6840+); sectors 0-3 byte-identical
+    sentryFirstWin: 44, // I120 debut stagger: debuts 6 wins into sector 4 (winIdx 44); below the gate the draw is skipped, so the RNG streams are untouched
     bullet: {
       speed: 34,        // aimed shot speed (lead-aimed at the ship)
       radius: 0.3,

@@ -2320,3 +2320,38 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   boundary, chip hidden (none) after crossing into win 1, ft 0.1 ms, noNaN,
   console 0-0).
   LIVEVERIFY119 PASS (liveVerify119.cjs after the 6b75890 gh-pages push): the 3 touched dist files (src/core/telegraph.js + src/main.js + src/core/config.js) served sha16 MATCH (all 200); I119 CLOSED.
+
+## I120 - roster debut stagger: intra-sector firstWin gates (S3/S4 archetypes debut one per beat)
+
+  Stagger the intra-sector debuts: S3 archetypes phantom 29 / hauler 30 / hunter 31 /
+  wasp 32 and S4 bulwark 40 / beacon 41 / sweeper 42 / sentry 44 / aegis 45 / batter 46
+  gain config.<t>FirstWin floors (10 keys, +1,579 B) enforced in the 10 spawnSegment
+  lines of enemies.js (+320 B, b.winIdx >= c.<t>FirstWin). splitter/artillery/carrier/
+  gunship keep sector-start debuts (out of scope). No shared debut win among staggered
+  types (sanity rule, staggered set only). JS trap measured: a DELETED key makes
+  winIdx >= undefined -> false -> type permanently blocked; the test control SETS the
+  10 keys to 0 (true gate-off), never deletes. tests/firstwin.test.js NEW (6 tests,
+  10 frozen seeds: gate-hold / no-shared-debut / sector-wall win-28 contrast / NG+
+  invariants; GATED_FIRST pins phantom 29 hauler 30 hunter 31 wasp 33 [floor, not a
+  guarantee] bulwark 40 beacon 41 sweeper 42 sentry 44 aegis 45 batter 46; belowGate
+  all 0; wins 0..27 gated == control 84 windows x 3 seeds deepEqual; win-28 contrast
+  gated 0 vs control 17). tests/sentry.test.js DOCUMENTED RE-PIN (I42 'some above'
+  walk wins 38-41 -> 44-47, materialize 8500 - the sentry gate 44 moves the first
+  above-horizon window past the old walk). main.js += __vr.seed() debug probe (boot
+  SEED) after the v2 smoke failure proved the live enemy stream is seeded with the
+  boot SEED (restart(): field/enemies/warden reset(SEED); the v2 'live always seed 1'
+  assumption was wrong). SMOKE120 v3 headless CDP 4230/9230: seed-matched predict walk
+  on the shipped modules (seed 1 record + live boot seed, base + NG+ enc variants) with
+  LIVE asserts = GATE FLOOR (liveFirst >= GATES[t]-1, horizon 140 u: a win-W spawn is
+  first OBSERVABLE at ship-win W-1) + win-28 fieldTypes contrast (horizon-safe fine
+  chunks, z 5042.36, no staggered type) + ft/noNaN/console tail; predL pairing is
+  LOG-ONLY (the static per-window walk cannot reproduce live cap dynamics: measured
+  hauler predL=null live=32 + phantom predL=30 live=42 run-1, phantom predL=29
+  live=28 run-2 - the pure logic is pinned by firstwin.test.js instead). SMOKE120
+  PASS (boot seed 174762079: floor held for all 10 types [phantom 28 / hauler 32 /
+  hunter 38 / wasp 32 / bulwark 39 / beacon 45; sweeper/sentry/aegis/batter absent
+  live = cap-suppression lag], W28 contrast clean, reached winIdx 46 in 78 chunks,
+  ft 0 ms, noNaN, console 0-0). Tests 553/553.
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,699,332 B / 116 (I119 close) pre, B1
+  10,699,792 B / 116 post core edits (+460 B), B1' 10,699,810 B / 116 post seed probe
+  (+18 B); ceiling 15,000,000 B].

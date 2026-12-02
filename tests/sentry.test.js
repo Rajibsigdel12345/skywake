@@ -1,4 +1,4 @@
-﻿// I42 Sentry pins: the squad-shooter FSM (st0 APPROACH -> st1 HOLD (orbit
+// I42 Sentry pins: the squad-shooter FSM (st0 APPROACH -> st1 HOLD (orbit
 // strafe + z standoff-band) -> st2 CHARGE (feet planted, barrel locked - the
 // RM-safe cue) -> st3 BURST (3 lead-aimed bolts, middle dead-aimed) -> st4
 // COOLDOWN, maxBursts then exit), the sector-4 spawn gate, budget wiring,
@@ -51,8 +51,8 @@ test("I42: no sentry below the sector-4 gate, some above", () => {
     for (const o of f1.items) if (o.kind === "enemy" && o.type === "sentry") below++;
     const f2 = new AsteroidField(); f2.reset(seed);
     const e2 = new EnemySystem(); e2.reset(seed);
-    e2.nextSeg = 114; // win 38 (the sector-4 gate) starts at seg 114
-    e2.materialize(7300, f2); // target floor((7300+140)/60) = 124: seg 114-123, wins 38-41, all sector 4
+    e2.nextSeg = 132; // win 44 (the I120 firstWin debut gate) starts at seg 132
+    e2.materialize(8500, f2); // target floor((8500+140)/60) = 144: seg 132-143, wins 44-47 (I120 re-pin WITH MEASUREMENT: 11 across the 10 seeds; wins 38-41 = 0 under the stagger)
     for (const o of f2.items) if (o.kind === "enemy" && o.type === "sentry") above++;
   }
   assert.equal(below, 0, "no sentry before the sector-4 gate");
