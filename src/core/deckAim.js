@@ -13,6 +13,7 @@
 //   dir(yaw, pitch) = (-sin(yaw)*cos(pitch), sin(pitch), cos(yaw)*cos(pitch))
 //   yaw = atan2(-v.x, v.z);  pitch = asin(v.y / |v|)
 import { CONFIG } from "./config.js";
+import { leadDir } from "./leadAim.js"; // I130 P3: closed-form lead aim
 
 function dirFromYawPitch(yaw, pitch) {
   const cp = Math.cos(pitch);
@@ -50,7 +51,8 @@ export function createDeckAim() {
      * @param {Array<{id?:any,x:number,y:number,z:number,r:number}>} targets colliders
      * @param {{maxYaw:number,maxPitch:number,damp:number}} [coneCfg]
      * @returns {{yaw:number,pitch:number,dir:{x:number,y:number,z:number},
-     *   point:{x:number,y:number,z:number},range:number,hitId:any,clamped:boolean}}
+     *   point:{x:number,y:number,z:number},range:number,hitId:any,clamped:boolean,
+     *   lead:({x:number,y:number,z:number}|null)}}  // I130 P3: lead direction through the moving hit target centre (null when no target)
      */
     step(dt, cam, ndc, ship, targets, coneCfg = CONFIG.aim) {
       // 1. camera ray from pose + NDC
@@ -73,10 +75,10 @@ export function createDeckAim() {
       const ox = cam.x, oy = cam.y, oz = cam.z;
 
       // 2. resolve: nearest target sphere, else the deck plane y=0
-      let hx = null, hy = 0, hz = null, hitId = null, bestT = Infinity;
+      let hx = null, hy = 0, hz = null, hitId = null, bestT = Infinity, hitTgt = null; // I130 P3: keep the hit TARGET (not just its surface point) for lead aim
       for (const t of (targets || [])) {
         const h = raySphere({ x: ox, y: oy, z: oz }, { x: dx, y: dy, z: dz }, t.x, t.y, t.z, (t.r == null ? 0.5 : t.r));
-        if (h && h.t < bestT) { bestT = h.t; hx = h.x; hy = h.y; hz = h.z; hitId = (t.id == null ? null : t.id); }
+        if (h && h.t < bestT) { bestT = h.t; hx = h.x; hy = h.y; hz = h.z; hitId = (t.id == null ? null : t.id); hitTgt = t; }
       }
       if (hx === null && Math.abs(dy) > 1e-6) {
         const td = (0 - oy) / dy;
@@ -92,9 +94,11 @@ export function createDeckAim() {
       const tYaw = Math.atan2(-vx, vz);
       const tPitch = Math.asin(Math.max(-1, Math.min(1, vy / vl)));
 
-      // 5. cone clamp
-      const cYaw = Math.max(-coneCfg.maxYaw, Math.min(coneCfg.maxYaw, tYaw));
-      const cPitch = Math.max(-coneCfg.maxPitch, Math.min(coneCfg.maxPitch, tPitch));
+      // 5. cone clamp (I130 P1: a LOCKED target - the ray resolved a collider - gets the wider
+      //    lockCone so any in-arena rock is reachable; deck-plane points keep the legacy bounded sight)
+      const effCone = (hitTgt !== null && coneCfg.lockCone) ? Object.assign({}, coneCfg, coneCfg.lockCone) : coneCfg;
+      const cYaw = Math.max(-effCone.maxYaw, Math.min(effCone.maxYaw, tYaw));
+      const cPitch = Math.max(-effCone.maxPitch, Math.min(effCone.maxPitch, tPitch));
       const clamped = Math.abs(cYaw - tYaw) > 1e-9 || Math.abs(cPitch - tPitch) > 1e-9;
 
       // 6. exponential smoothing toward the clamped target (frame-rate independent)
@@ -117,7 +121,17 @@ export function createDeckAim() {
       // 9. the constrained reticle point (what the bullets actually fly toward)
       const point = { x: ship.x + dir.x * range, y: ship.y + dir.y * range, z: ship.z + dir.z * range };
 
-      return { yaw: s.yaw, pitch: s.pitch, dir, point, range, hitId, clamped };
+      // 10. I130 P3: closed-form lead aim through the moving hit target centre. The bullet is
+      //     fired with WORLD velocity shipVel + d * cannon.speed from the centreline muzzle
+      //     (twin offset mirrored -> x=0); leadDir solves d so the trajectory passes the
+      //     target centre exactly. null when no target (deck free-aim keeps ra.dir).
+      let lead = null;
+      if (hitTgt !== null) {
+        const CCM = CONFIG.combat.cannon;
+        lead = leadDir({ x: ship.x, y: ship.y + CCM.muzzle.y, z: ship.z + CCM.muzzle.z }, { x: ship.vx || 0, y: ship.vy || 0, z: ship.vz || 0 }, hitTgt, CCM.speed);
+      }
+
+      return { yaw: s.yaw, pitch: s.pitch, dir, point, range, hitId, clamped, lead };
     }
   };
 }

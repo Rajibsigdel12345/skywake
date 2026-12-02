@@ -8,9 +8,9 @@ const F = (66 * Math.PI) / 180; // fov 66deg in radians (CONFIG.camera.fov)
 const A = 16 / 9;
 const CAM = (x, y, z, lx, ly, lz) => ({ x, y, z, lookX: lx, lookY: ly, lookZ: lz, fov: F, aspect: A });
 // dt=1 x2 converges the exponential smoother fully (k ~ 1 - e^-14).
-const SET = (d, cam, ndc, ship, targets) => {
+const SET = (d, cam, ndc, ship, targets, coneCfg) => {
   let r;
-  for (let i = 0; i < 2; i++) r = d.step(1, cam, ndc, ship, targets);
+  for (let i = 0; i < 2; i++) r = d.step(1, cam, ndc, ship, targets, coneCfg);
   return r;
 };
 
@@ -107,3 +107,79 @@ test("determinism: identical dt+input sequences -> identical output (twin runs)"
   };
   assert.deepEqual(run(), run(), "two independent runs are bit-identical");
 });
+// I130: lockCone + lead aim. ndcAt inverts the deckAim ray construction so a
+// test can point the camera ray exactly at a world point.
+function ndcAt(cam, px, py, pz) {
+  let fx = cam.lookX - cam.x, fy = cam.lookY - cam.y, fz = cam.lookZ - cam.z;
+  const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
+  let rx = -fz, ry = 0, rz = fx;
+  const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; rz /= rl;
+  let ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+  const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+  const tf = Math.tan((cam.fov || 1) * 0.5);
+  const wx = px - cam.x, wy = py - cam.y, wz = pz - cam.z;
+  const fwdDot = wx * fx + wy * fy + wz * fz;
+  return { x: (wx * rx + wy * ry + wz * rz) / (fwdDot * tf * (cam.aspect || 1)), y: (wx * ux + wy * uy + wz * uz) / (fwdDot * tf) };
+}
+const CHASE = CAM(0, 8.5, -13.5, 0, 1.8, 12); // the I126+ rest chase pose
+const LOCKCFG = { maxYaw: 0.5, maxPitch: 0.4, damp: 24, lockCone: { maxYaw: 1.1, maxPitch: 0.7 } };
+const LEGACYCFG = { maxYaw: 0.5, maxPitch: 0.4, damp: 24 };
+
+test("I130 P1: lockCone - a wide rock on the ray is reachable (legacy clamps)", () => {
+  const ndc = ndcAt(CHASE, 18, 0, 30); // rock centre, 18u to the side at z30
+  const ship = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 14 };
+  const rock = [{ x: 18, y: 0, z: 30, r: 1.5, id: "rock" }];
+  const legacy = SET(createDeckAim(), CHASE, ndc, ship, rock, LEGACYCFG);
+  assert.equal(legacy.hitId, "rock");
+  assert.ok(legacy.clamped === true, "the legacy cone clamps this wide rock");
+  assert.ok(Math.abs(legacy.yaw - -LEGACYCFG.maxYaw) < 1e-6, "yaw pinned to -maxYaw");
+  const locked = SET(createDeckAim(), CHASE, ndc, ship, rock, LOCKCFG);
+  assert.equal(locked.hitId, "rock");
+  assert.ok(locked.clamped === false, "the lock cone does NOT clamp it");
+  assert.ok(Math.abs(locked.yaw) > 0.5, "the gun actually swung past the legacy bound");
+});
+
+test("I130 P3: lead aim - the bullet flies through the moving rock centre", () => {
+  const ndc = ndcAt(CHASE, 18, 0, 30);
+  const ship = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 14 };
+  const rock = [{ x: 18, y: 0, z: 30, r: 1.5, id: "rock", vx: 0, vy: 0, vz: -20 }];
+  const r = SET(createDeckAim(), CHASE, ndc, ship, rock, LOCKCFG);
+  assert.ok(r.lead, "a lead direction is produced for a hit target");
+  // 60fps discrete bullet sim with the EXACT combat.js rules (world vel = V + d*S)
+  const M = { x: ship.x, y: ship.y - 0.1, z: ship.z + 1.4 }; // centreline muzzle
+  const S = 95, DT = 1 / 60;
+  const bl = { x: M.x, y: M.y, z: M.z, vx: ship.vx + r.lead.x * S, vy: ship.vy + r.lead.y * S, vz: ship.vz + r.lead.z * S };
+  const rk = { x: rock[0].x, y: rock[0].y, z: rock[0].z };
+  let minD = Infinity;
+  for (let i = 0; i < 180; i++) {
+    bl.x += bl.vx * DT; bl.y += bl.vy * DT; bl.z += bl.vz * DT;
+    rk.x += rock[0].vx * DT; rk.y += rock[0].vy * DT; rk.z += rock[0].vz * DT;
+    const dist = Math.hypot(rk.x - bl.x, rk.y - bl.y, rk.z - bl.z);
+    if (dist < minD) minD = dist;
+    if (dist <= 1.5 + 0.12) break;
+  }
+  assert.ok(minD <= 1.5 + 0.12, "the led bullet reaches the rock collider (minD " + minD.toFixed(3) + ")");
+});
+
+test("I130 P1: closing rock x=+8 z=10 - lockCone unclamped, legacy clamps", () => {
+  const ndc = ndcAt(CHASE, 8, 0, 10);
+  const ship = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 14 };
+  const rock = [{ x: 8, y: 0, z: 10, r: 1.5, id: "rock", vx: 0, vy: 0, vz: -20 }];
+  const locked = SET(createDeckAim(), CHASE, ndc, ship, rock, LOCKCFG);
+  assert.equal(locked.hitId, "rock");
+  assert.ok(locked.clamped === false, "unclamped in the lock cone");
+  assert.ok(locked.lead, "lead direction for the closing rock");
+  assert.ok(locked.lead.z > 0.5, "still aimed forward");
+  const legacy = SET(createDeckAim(), CHASE, ndc, ship, rock, LEGACYCFG);
+  assert.ok(legacy.clamped === true, "the legacy cone clamps this rock");
+});
+
+test("I130 P1: lockCone configured but the ray misses every target -> deck point keeps the legacy cone", () => {
+  const d = createDeckAim(); // default coneCfg = CONFIG.aim (which now carries lockCone)
+  const r = SET(d, CAM(0, 3, -8, 0, 0, 20), { x: 1, y: 0 }, { x: 0, y: 0, z: 0 }, [{ x: 18, y: 0, z: 30, r: 1.5, id: "far" }]);
+  assert.equal(r.hitId, null, "the wide ray misses the rock");
+  assert.ok(r.clamped === true, "the deck point is clamped to the legacy sight bound");
+  assert.ok(Math.abs(r.yaw - CONFIG.aim.maxYaw) < 1e-6, "yaw pinned to the legacy +maxYaw");
+  assert.equal(r.lead, null, "no target -> no lead");
+});
+
