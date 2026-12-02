@@ -2284,3 +2284,4 @@ I118 - Graze + damage feedback hierarchy (graze/hit/heavy distinct cues)
   PASS (smoke118.cjs headless CDP 4226/9226: served 4/4 literals, core boundaries
   exact [grazeRadius(1.4,2.0) === 3.4], grazeFire -> graze.n === 1 + score +25 +
   chip "GRAZE 1" visible, ft 0 ms, noNaN, console 0-0).
+  LIVEVERIFY118 PASS (liveVerify118.cjs after the 37f457d gh-pages push): the 5 touched src files (src/core/graze.js + src/main.js + src/core/enemies.js + src/core/config.js + src/render/audio.js) served sha16 MATCH (all 200); I118 CLOSED.
