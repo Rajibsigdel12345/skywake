@@ -2436,3 +2436,31 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   (I121 close) pre, B1 10,747,706 B / 116 post (+47,144 B = exactly the two
   GLB deltas 34,416 + 12,728; ceiling 15,000,000 B unchanged)].
   LIVEVERIFY122 PASS (liveVerify122.cjs after the 2b5723e gh-pages push): the 4 touched dist files (src/core/config.js + src/main.js + assets/flyer.glb [pin 71120C295D0D4052] + assets/seeker.glb [pin A0AD2463D3EDA544]) served sha16 MATCH (all 200); I122 CLOSED.
+## I123 - splitter v4 + carrier v4 remaster
+
+  Two-ship model remaster to high-poly detail (Blender 5.2.3 headless):
+  splitter 7,412 t (barge w/ 2 lateral pods + split seam + core; spans 1.951
+  / 1.344 / 0.398) and carrier 6,044 t (armored escort w/ side slabs + front
+  ring + 4 spires + 6 rear engines; spans 1.701 / 1.330 / 0.765), both
+  NONMANIFOLD 0 + COLOR_0, clean single-node re-exports. First v4 exports
+  leaked a factory Cube into the GLB (use_selection=False) and blacked out
+  Cycles check-renders; bisection trail + isolate + matprobe (entry.md),
+  then clean re-export (orphans purge + use_selection=True). Second
+  mystery (model absent from 8-view check) solved via dbgfront123 (NDC sane)
+  + redprobe123 (red emission: model in frame all 4 views) -> GLB material
+  invisible against the 0.5-gray Cycles world, not framing; checkrender123
+  now deletes the factory Cube + neutral lit material override.
+  Encoded (I609 pattern): splitter 122,356 B / DDF140E05EABFC16, carrier
+  131,100 B / D575FBB50949EDE0. Swapped assets (v3 backups
+  .evidence/I123/orig/ 59,572 + 65,492). Tests re-pinned (10 CRLF lines, caps
+  120,000->130,000 / 120,000->140,000; I87->I123 2,526->7,412 t 1.91->1.951
+  1.33->1.344; I88->I123 2,784->6,044 t 1.59->1.701 1.29->1.330). npm test
+  558/558. SMOKE123 PASS (two-arm headless CDP, POST 4333 / BASE 4443 / CDP
+  9333, 1280x720, 14 s god-mode): POST splitter 122,356 / DDF140E05EABFC16 +
+  carrier 131,100 / D575FBB50949EDE0 EXACT; BASE v3 59,572 / 0462D30220C635E4
+  + 65,492 / 528AD11B6FDD62DF; cross-arm sha differ; both arms boot VR /
+  ft 0.1 ms / noNaN / console 0-0. DIST RE-BASELINE WITH MEASUREMENT [B0
+  10,747,706 B / 116 (I122 close) pre, B1 10,876,098 B / 116 post (+128,392
+  B = exactly the two GLB deltas 62,784 + 65,608; ceiling 15,000,000
+  B unchanged)].
+  LIVEVERIFY123 PASS (liveVerify123.cjs after the 593b15a gh-pages push): the 4 touched dist files (src/core/config.js + src/main.js + assets/splitter.glb [pin DDF140E05EABFC16] + assets/carrier.glb [pin D575FBB50949EDE0]) served sha16 MATCH (all 200); I123 CLOSED.
