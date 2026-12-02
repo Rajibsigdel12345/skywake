@@ -241,6 +241,17 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     wardenCap: 2.5,    // I71: NG+ Warden hp ceiling (x the variant's base hp; reached at n = 15)
     ringFromFloor: 2,   // I73: NG+ Warden ring-unlock floor (phase) for appended Wardens n>=1 (n=0 keeps the variant's own from; key absent = no-op rollback)
   },
+  // I138: campaign zones (design/scope-check-I138.md): one data-driven modifier
+  // per zone over a sector range. Campaign-only: the asteroid field gates on
+  // !enc.endless and the render gates on !ngPlusOn (endless bit-identical).
+  zones: {
+    zones: [
+      { name: "DEBRIS FRONTIER", tagline: "DENSER DEBRIS FIELDS", sectors: [0, 1],
+        modifier: { rockMul: 1.35, cometMul: 1.5, haze: null } },
+      { name: "SHATTERED NEBULA", tagline: "VISIBILITY INTERMITTENT", sectors: [2, 3],
+        modifier: { rockMul: 1.0, cometMul: 1.0, haze: { period: 9.0, width: 2.4, fogDip: 0.38, starDim: 0.25 } } },
+    ],
+  },
   // I10: test enemies (doc 6: Mine Drone / Stinger adapted for forward flight)
   enemies: {
     firstSeg: 3,        // no enemies in the opening stretch (comets start at seg 2)

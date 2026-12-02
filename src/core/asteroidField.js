@@ -19,6 +19,7 @@ import { CONFIG } from "./config.js";
 import { RNG } from "./rng.js";
 import { segmentSeed } from "./segmentSeed.js";
 import { budgetFor } from "./encounters.js";
+import { zoneBudget } from "./zones.js"; // I138: campaign zone density (endless bit-identical)
 
 export class AsteroidField {
   constructor(cfg = CONFIG.world, enc = CONFIG.encounters) {
@@ -66,7 +67,8 @@ export class AsteroidField {
     const c = this.cfg;
     const z0 = k * c.segmentLen;
     const r = new RNG(segmentSeed(this.seed, k));
-    const b = budgetFor(this.seed, this.enc, k); // I12 encounter budget
+    let b = budgetFor(this.seed, this.enc, k); // I12 encounter budget
+    if (!this.enc.endless) b = zoneBudget(b, b.sector, CONFIG); // I138: zone density (campaign only; endless passthrough)
     const count = r.int(Math.max(1, Math.round(c.asteroids[0] * b.rocks)),
       Math.max(1, Math.round(c.asteroids[1] * b.rocks)));
     const added = []; // I22: asteroids pushed by this segment (golden promotion candidates)

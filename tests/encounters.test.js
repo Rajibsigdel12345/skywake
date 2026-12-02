@@ -83,7 +83,8 @@ test("I12: the director varies asteroid density - formation vs rockfield segment
     counts.push(f.items.length - before);
   }
   // I103 re-pin WITH MEASUREMENT (I131 re-pin: band [4,7] - formation x0.7 band [3,5] -> 3,3,5 then corridor x1.0 band [4,7] -> 4,6,5; was 4,5,6 / 6,7,5 under [5,8])
-  assert.deepEqual(counts, [3, 3, 5, 4, 6, 5]);
+  // I138 re-pin WITH MEASUREMENT [was 3,3,5,4,6,5]: Z01 DEBRIS FRONTIER density multipliers (rocks x1.35, comets x1.5) apply to these sector-0 segments
+  assert.deepEqual(counts, [6, 5, 8, 6, 7, 5]);
 });
 
 test("I12: enemy intro boundary + director spawns stay telegraphed and in the table", () => {

@@ -26,6 +26,7 @@ import { taRemaining, taIsOver, taUrgent, taFormat, taBestRecord } from "./core/
 import { windowInfo, sectorOf, sectorOfWrap, makeEndlessEnc } from "./core/encounters.js"; // I54: atmo sector index + I63: NG+ wrap
 import { telegraphFor } from "./core/telegraph.js"; // I119: encounter telegraph (pure)
 import { levelTable, levelAt, levelAtWrap, bossQueue, bossQueueFrom } from "./core/levels.js"; // I57: campaign level table + I58 bossQueueFrom + I63: levelAtWrap
+import { zoneAt, zoneHaze } from "./core/zones.js"; // I138: campaign zone modifiers (endless bit-identical)
 import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.js"; // I58: checkpoint save
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
 import { radarBlips } from "./core/radar.js"; // I132: 360-deg threat radar (pure core)
@@ -1669,6 +1670,15 @@ victOv.appendChild(makeMenuBtn("NEW GAME", () => { restart(); menuGo("restart");
 victOv.appendChild(makeMenuBtn("TITLE", () => menuGo("to-title")));
 const toastEl = document.createElement("div");
 toastEl.style.cssText = "position:fixed;top:18%;left:0;right:0;z-index:10;display:none;pointer-events:none;text-align:center;font:700 22px Consolas,monospace;color:#cfe0ff;letter-spacing:.3em;text-shadow:0 1px 4px rgba(0,0,0,.9);";
+document.body.appendChild(toastEl); // I138: mount (I57 created it unmounted - the level toast was never visible)
+// I138: zone first-entry card (below the level toast; campaign only, render-only)
+const zoneBanner = el("position:fixed;top:30%;left:50%;transform:translate(-50%,-50%);z-index:10;display:none;pointer-events:none;text-align:center;");
+const zoneName = document.createElement("div");
+zoneName.style.cssText = "font:700 30px Consolas,monospace;color:#dce8ff;letter-spacing:.35em;text-shadow:0 0 18px rgba(120,170,255,.55),0 1px 4px rgba(0,0,0,.9);";
+const zoneSub = document.createElement("div");
+zoneSub.style.cssText = "margin-top:8px;font:400 12px Consolas,monospace;color:rgba(180,200,230,.75);letter-spacing:.3em;",
+zoneBanner.appendChild(zoneName);
+zoneBanner.appendChild(zoneSub);
 // ---------- I51: touch controls (mobile) + visual-viewport sizing ----------
 if (TOUCH_UI) {
   document.body.classList.add("touch-ui");
@@ -1730,6 +1740,7 @@ let ngPlusOn = false, endlessEnc = null; // I63: NG+ run scope (the endless enco
 const bossDown = LEVELS.map(() => false); // I57: per-level boss-destroyed flags
 let pendingClear = -1, pendingVictory = false; // I57: interlude queued; fires when wardenDownT <= 0
 let toastT = 0, toastText = ""; // I57: level intro toast (render-only)
+let zoneT = 0; const zoneSeen = []; // I138: zone first-entry flags (campaign only; render-only state)
 let onb = null; const ONB_KEY = "skywake.onboard1"; // I111: first-run script (null = seen/done)
 let onbSeen = (() => { try { return localStorage.getItem(ONB_KEY) === "1"; } catch (e) { return true; } })();
 let telegraphedZEnd = null; // I111: boundary already announced this run
@@ -1967,6 +1978,7 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   get vista() { return { cur: atmo.sector, op: vistas.map(v => Number(v.userData.op.toFixed(3))), n: vistas[0].children.length, size: nebCv.width }; }, // I72: n = V0 mesh count
   get dress() { return { n: 16, counts: dressAll.map(d => d.im.count), sector: atmo.sector, glb: { chunk: dressChunk.glb, sliver: dressSliver.glb, rock: dressRock.glb }, zs: dressAll.flatMap(d => d.st.map((it) => Number(it.z.toFixed(1)))), xs: dressAll.flatMap(d => d.st.map((it) => Number(it.x.toFixed(1)))) }; }, // I60 debug probe // I59 P2 debug probe (debug-only)
   atmoJump(n) { const i = Math.max(0, Math.min(CONFIG.encounters.sectors.length - 1, n - 1)); atmo.force = i; atmo.sector = -1; atmo.fading = 1; atmoTarget(i); return i; }, // I54 debug hook (debug-only): force a sector's atmosphere
+  endlessOn() { if (endlessEnc) return false; ngPlusOn = true; endlessEnc = makeEndlessEnc(CONFIG.encounters, CONFIG.endless); field.enc = endlessEnc; enemies.enc = endlessEnc; warden.endless = CONFIG.endless; warden.endlessN = 0; return true; }, // I138 debug: NG+ control for smoke (Z01 density differential)
   view() { toggleView(); return viewMode; }, // I55 debug hook (debug-only): chase <-> cockpit
   shipScreenSpan() { if (!shipMesh || !shipMesh.visible) return null; const box = new THREE.Box3().setFromObject(shipMesh); if (box.isEmpty()) return null; const el = renderer.domElement; const W = el.clientWidth, H = el.clientHeight; const v = new THREE.Vector3(); let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, nc = 0; const cs = [[box.min.x, box.min.y, box.min.z], [box.max.x, box.min.y, box.min.z], [box.min.x, box.max.y, box.min.z], [box.max.x, box.max.y, box.min.z], [box.min.x, box.min.y, box.max.z], [box.max.x, box.min.y, box.max.z], [box.min.x, box.max.y, box.max.z], [box.max.x, box.max.y, box.max.z]]; for (const q of cs) { v.set(q[0], q[1], q[2]).project(camera); if (v.z > 1 || v.z < -1) continue; const px = (v.x * 0.5 + 0.5) * W, py = (1 - (v.y * 0.5 + 0.5)) * H; if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py; nc++; } if (nc < 2) return null; return { w: +(maxX - minX).toFixed(1), h: +(maxY - minY).toFixed(1), n: nc }; }, // I104 debug probe (debug-only): on-screen ship bbox span in px
   get menu() { return { screen: menu.screen, runAlive: menu.runAlive, over: menu.over, inTitle, view: settings.view, quality: settings.quality, dpr: Number(renderer.getPixelRatio().toFixed(2)) }; }, // I56 debug probe (debug-only): menu state + applied settings
@@ -2001,6 +2013,7 @@ get ga() { return { on: gauntletOn, runTime: +runTime.toFixed(2), remaining: +ta
   get boss() { const b = warden.warden; if (!b) return null; return { status: warden.status, name: b.name, phase: b.phase, hp: b.hp, x: +b.x.toFixed(3), streamN: b.streamN, tele: +b.barrageTele > 0, stream: !!b.cfg.barrage.stream, sway: !!b.cfg.sway, ringFrom: b.cfg.ring.from, ringShots: b.ringShots }; }, // I62/I73 debug probe (debug-only)  get lmAtmo() { return { w: +atmo.lmW.toFixed(3), idx: atmo.lmIdx, items: landmarks.items.length }; }, // I117 probe (debug-only)
   get campaign() { let raw = null; try { raw = localStorage.getItem(CAMPAIGN_KEY); } catch (e) {} return { cleared: campaignCleared, raw }; }, // I58 debug probe (debug-only)
   get toast() { return { t: Number(toastT.toFixed(2)), text: toastText }; }, // I57 probe
+  get zones() { return { seen: zoneSeen.slice(), t: Number(zoneT.toFixed(2)), fogFar: Number(scene.fog.far.toFixed(1)), warden: warden.status }; }, // I138 probe (debug-only)
   get onb() { return { seen: onbSeen, active: onb ? { fired: onb.ids().join(","), done: onb.done() } : null, tele: telegraphedZEnd }; }, // I111 probe (debug-only)
   setView(v) { settings.view = v; saveSettings(); applyView(v); syncSettingsUI(); return viewMode; }, // I56 debug hook (debug-only)
   setQuality(q) { settings.quality = q; saveSettings(); applyQuality(); syncSettingsUI(); return settings.quality; },
@@ -2102,6 +2115,7 @@ ofCount = 0; ofScore = 0; ofT = 0; ofLast = null; ofState.clear(); ofChip.textCo
   pendingClear = -1; pendingVictory = false; toastT = 0; toastText = ""; bossPaletteIdx = -1; // I57
   ngPlusOn = false; endlessEnc = null; field.enc = CONFIG.encounters; enemies.enc = CONFIG.encounters; warden.endless = null; warden.rebase(); // I63: NG+ off on a fresh run
   clearOv.style.display = "none"; victOv.style.display = "none"; toastEl.style.display = "none"; // I57
+  zoneT = 0; zoneSeen.length = 0; zoneBanner.style.display = "none"; // I138: zone card reset
 }
 
 function startNGPlus() { // I63: arm NG+ (victory screen). The SAME run continues: swap the encounter
@@ -2245,12 +2259,24 @@ if (ev.shieldDown > 0) sfx.play("shieldDown"); // I137 G2: carrier shield crossi
   rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank }, flight.boosting); // I70: boost drives the FOV punch
 camera.fov = rig.fov(); camera.updateProjectionMatrix(); // I127: the rig owns the fov per mode every frame (chase/rear damped boost value; cockpit damped punch)
   const lvFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); // I63: NG+ wraps the level table
+  const lvPrev = curLevel; // I138: zone first-entry detection
   const lv = lvFull.idx; // I57: level crossing (continuous flight; the boundary is a marker, not a wall)
   if (lv !== curLevel) {
     if (curLevel >= 0) levelBase = { score: combat.score, kills: combat.kills, time: runTime };
     if (ngPlusOn) { toastText = "NG+" + (lvFull.cycle + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; } // I63: NG+ crossing (either direction)
     else if (lv > curLevel && curLevel >= 0) { sfx.play("levelup"); toastText = "LEVEL " + (lv + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; }
     curLevel = lv;
+  }
+  { // I138: zone first-entry card (campaign only; Z01 also cards at run start)
+    if (!ngPlusOn && lv !== lvPrev) {
+      const zi = zoneAt(lv, CONFIG);
+      if (zi >= 0 && !zoneSeen[zi]) {
+        zoneSeen[zi] = true;
+        zoneName.textContent = CONFIG.zones.zones[zi].name;
+        zoneSub.textContent = CONFIG.zones.zones[zi].tagline;
+        zoneT = 3.4;
+      }
+    }
   }
   const mInt = intensityFor({ levelIdx: lv, bossAhead: warden.status === "ahead", bossActive: warden.status === "active", taOn: timeAttackOn || gauntletOn }); // I116: music stem tier; I121: GAUNTLET chase tier
   if (mInt !== lastMusicInt) { lastMusicInt = mInt; music.setIntensity(mInt); } // I116: set only on change
@@ -2666,6 +2692,17 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
   if (lmX.length > 0 && toastT <= 0.3 && menu.screen === "play") { toastText = lmX[0].label.toUpperCase(); toastT = 2; sfx.play("chime", (ngPlusOn ? levelAtWrap : levelAt)(flight.z).idx); } // I110: landmark flyby beat (I113: sector motif) (skip-if-busy: level/NG+ toasts win)
   const wNowAtmo = Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs); // I63
   atmoStep(dt, (field.enc.endless ? sectorOfWrap : sectorOf)(field.enc, wNowAtmo), flight.z); // I54 P6: sector atmosphere (I63: NG+ wrap; base is bit-identical - field.enc IS CONFIG.encounters)
+  { // I138: Z02 haze pulse (campaign only, render-only; suspended during boss combat)
+    if (!ngPlusOn && warden.status !== "ahead" && warden.status !== "active") {
+      const hz = zoneHaze(runTime, (field.enc.endless ? sectorOfWrap : sectorOf)(field.enc, wNowAtmo), CONFIG);
+      if (hz.p > 0) {
+        scene.fog.far *= 1 - hz.fogDip;
+        STAR_FAR.mat.color.multiplyScalar(1 - hz.starDim);
+        STAR_MID.mat.color.multiplyScalar(1 - hz.starDim);
+        STAR_NEAR.mat.color.multiplyScalar(1 - hz.starDim);
+      }
+    }
+  }
   if (flashOp > 0) {
     flashEl.style.opacity = String(flashOp);
     flashOp = Math.max(0, flashOp - dt * 1.6);
@@ -2676,6 +2713,11 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     toastEl.textContent = toastText;
     toastT = Math.max(0, toastT - dt);
   } else if (toastEl.style.display !== "none") toastEl.style.display = "none";
+  if (zoneT > 0 && menu.screen === "play") { // I138: zone card (render-only decay)
+    zoneBanner.style.display = "block";
+    zoneBanner.style.opacity = String(Math.min(1, zoneT / 0.6, (3.4 - zoneT) / 0.6));
+    zoneT = Math.max(0, zoneT - dt);
+  } else if (zoneBanner.style.display !== "none") zoneBanner.style.display = "none";
   if (puBannerT > 0 && menu.screen === "play") { // I92: pickup banner (render-only decay)
     puBanner.style.display = "block";
     puBanner.style.opacity = String(Math.min(1, puBannerT / 0.4));
