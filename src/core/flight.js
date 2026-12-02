@@ -69,6 +69,7 @@ export class FlightController {
       const ry = -sR * ax + cR * ay;
       ax = rx; ay = ry;
     }
+    if (V.enabled === false) ay = 0; // I129: single-lane flight - vertical input zeroed AFTER the viewRoll rotation (cockpit screen-steer degrades to horizontal-only, not vanishing)
     this.vx += ax * dt;
     this.vy += ay * dt;
     const k = Math.exp(-L.damping * dt);
@@ -96,6 +97,7 @@ export class FlightController {
     const yf = (b.yFloor || 0) - yFloorRamp * 0.15; // I124 P2: hard floor = deck - 15% ramp margin
     if (this.y > hh) { this.y = hh; this.vy = Math.min(0, this.vy); }
     else if (this.y < yf) { this.y = yf; this.vy = Math.max(0, this.vy); }
+    if (V.enabled === false) { this.y = b.yFloor || 0; this.vy = 0; } // I129: single-lane flight - deck re-lock (safety net; the ship stays on the combat deck)
     // bank (visual): tracks lateral velocity, decays when straight
     const bankMax = c.bank.maxDeg * (Math.PI / 180);
     const target = clamp(-this.vx / L.maxSpeed, -1, 1) * bankMax;

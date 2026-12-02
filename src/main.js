@@ -1246,7 +1246,7 @@ bossHpBar.appendChild(bossHpFill);
 bossBanner.appendChild(bossHpBar);
 const hint = el("position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;font:13px/1.4 Consolas,monospace;color:rgba(207,224,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;");
 hint.id = "vr-hint"; // I112: boss-fade target
-hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V cockpit  -  hold C look back  -  R restart  -  ESC pause"; // I55+I77
+hint.textContent = "A / D or <- / -> steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V cockpit  -  hold C look back  -  R restart  -  ESC pause"; // I55+I77
 if (TOUCH_UI) hint.textContent = "D-PAD steer  -  BST boost  -  FIRE fire  -  LOCK lock-on  -  VIEW view  -  II pause"; // I51
 // I39: cockpit crosshair (visible only in cockpit view - the FPV aiming reference)
 const crosshair = el("position:fixed;left:0;top:0;z-index:10;pointer-events:none;display:none;"); crosshair.id = "vr-crosshair"; // I66 P5: positioned by updateAimReticle (was fixed-center)
@@ -1493,12 +1493,10 @@ if (TOUCH_UI) {
   const PT = "calc(env(safe-area-inset-top,0px) + ";
   const TW = 64, TG = 6;
   // D-PAD cross (left thumb):  [LEFT][DOWN][RIGHT] bottom row, UP above DOWN, BOOST above UP
-  const hL = holdK("left"), hDn = holdK("down"), hR = holdK("right"), hU = holdK("up"), hB = holdK("boost");
+  const hL = holdK("left"), hR = holdK("right"), hB = holdK("boost"); // I129: single-lane - up/down D-pad removed; touch.up/down stay in state, flight ignores them
   mkBtn("left", "\u25c0", TW, "left:" + PBL + "18px);bottom:" + PB + "18px)", hL.dn, hL.up);
-  mkBtn("down", "\u25bc", TW, "left:" + PBL + (18 + TW + TG) + "px);bottom:" + PB + "18px)", hDn.dn, hDn.up);
-  mkBtn("right", "\u25b6", TW, "left:" + PBL + (18 + 2 * (TW + TG)) + "px);bottom:" + PB + "18px)", hR.dn, hR.up);
-  mkBtn("up", "\u25b2", TW, "left:" + PBL + (18 + TW + TG) + "px);bottom:" + PB + (18 + TW + TG) + "px)", hU.dn, hU.up);
-  mkBtn("boost", "BST", 48, "left:" + PBL + (18 + TW + TG) + "px);bottom:" + PB + (18 + 2 * (TW + TG) + 10) + "px)", hB.dn, hB.up);
+  mkBtn("right", "\u25b6", TW, "left:" + PBL + (18 + TW + TG) + "px);bottom:" + PB + "18px)", hR.dn, hR.up);
+  mkBtn("boost", "BST", 48, "left:" + PBL + (18 + (2 * TW + TG) / 2 - 48 / 2) + "px);bottom:" + PB + (18 + TW + TG) + "px)", hB.dn, hB.up);
   // right thumb: FIRE big, then a LOCK + VIEW row above it
   const hF = holdK("fire"), hK = holdK("lock");
   mkBtn("fire", "FIRE", 104, "right:" + PBR + "18px);bottom:" + PB + "18px)", hF.dn, hF.up);
@@ -1601,7 +1599,7 @@ const gaBtn = makeMenuBtn("GAUNTLET", () => { restart(); gauntletOn = true; menu
 const setBtn = makeMenuBtn("SETTINGS", () => menuGo("settings"));
 const titleHint = document.createElement("div");
 titleHint.style.cssText = "font:13px Consolas,monospace;color:rgba(207,224,255,.55);letter-spacing:.08em;margin-top:16px;text-align:center;line-height:1.5;";
-titleHint.textContent = TOUCH_UI ? "D-PAD steer \u00B7 BST boost \u00B7 FIRE fire \u00B7 VIEW view" : "WASD steer \u00B7 SHIFT boost \u00B7 LMB fire \u00B7 RMB lock-on \u00B7 V view";
+titleHint.textContent = TOUCH_UI ? "D-PAD steer \u00B7 BST boost \u00B7 FIRE fire \u00B7 VIEW view" : "A / D steer \u00B7 SHIFT boost \u00B7 LMB fire \u00B7 RMB lock-on \u00B7 V view";
 titleEl.appendChild(titleName);
 titleEl.appendChild(titleBest);
 titleEl.appendChild(newBtn);
@@ -1663,7 +1661,7 @@ function applyMenu() {
   const hudShow = menuHidden ? "none" : "block"; // I57
   hudTL.style.display = hudShow;
   hudTR.style.display = hudShow;
-  altTrack.style.display = hudShow; // I76 P3
+  altTrack.style.display = "none"; // I129: single-lane - ALT gauge retired (ship stays on the deck) // I76 P3
   hint.style.display = hudShow;
   crosshair.style.display = (!menuHidden && viewMode === "cockpit") ? "block" : "none"; // I57
   if (menuHidden) { // I57: hide reticle/pips on ALL menu screens
@@ -2314,7 +2312,7 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
     } else chargeRing.visible = false;
   }
   updateAimReticle(tg, curAim, deckAimPoint, deckAimRange); // I52+I66+I124: chase reticle / cockpit crosshair project the constrained deck-aim point
-  { const showAlt = menu.screen === "play" && !paused; if (showAlt) { if (altGauge.style.display !== "block") altGauge.style.display = "block"; const ay = Math.max(0, Math.min(9, flight.y)); altMark.style.top = (137 - (ay / 9) * 137).toFixed(1) + "px"; } else if (altGauge.style.display !== "none") altGauge.style.display = "none"; } // I124 P6c: altitude gauge (deck marker at bottom)
+  { const showAlt = false; if (showAlt) { if (altGauge.style.display !== "block") altGauge.style.display = "block"; const ay = Math.max(0, Math.min(9, flight.y)); altMark.style.top = (137 - (ay / 9) * 137).toFixed(1) + "px"; } else if (altGauge.style.display !== "none") altGauge.style.display = "none"; } // I129: single-lane - deck gauge retired (no altitude axis); I124 P6c altitude gauge (deck marker at bottom)
   updateHazardPips(tg); // I55: off-screen hazard pips (DOM, render-only)
   const cz = camera.position.z;
   for (const L of [STAR_FAR, STAR_MID, STAR_NEAR]) {

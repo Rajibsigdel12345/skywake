@@ -11,7 +11,7 @@ export const CONFIG = Object.freeze({
       cooldown: 4.0,    // s until boost is available again
     },
     lateral: { accel: 42, maxSpeed: 22, damping: 3.2 },
-    vertical: { accel: 42, maxSpeed: 20, damping: 3.2 },
+    vertical: { accel: 42, maxSpeed: 20, damping: 3.2, enabled: false }, // I129: single-lane flight - vertical axis disabled (ship stays on the combat deck); flip enabled to true to recover the old 2D vertical flight
     bounds: {
       halfW: 14,        // flight volume half-width (doc 2.2)
       halfH: 9,         // flight volume half-height (deck ceiling; I124: deck at y=0 is the floor)
@@ -89,7 +89,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       scoreMult: 5,      // score multiplier on the size base (S 10->50, M 25->125)
     },
     overflight: { // I125 (P7, scope-check-I124): a small score for flying close above a large rock - the altitude climb gets a positive payoff
-      sizes: ["L"],    // L only (M too common, S too small to be an 'over' flight)
+      sizes: [],       // I129: [] - overflight bonus retired (single-lane: no altitude axis); was ["L"]    // L only (M too common, S too small to be an 'over' flight)
       clear: 0.5,       // min gap above the rock's crown (u); L crowns are >= 2.34 u so the ship must be well off the deck
       lateral: 1.2,     // max |ship.x - rock.x| beyond the rock radius (u) - a pass OVER, not a wide fly-by
       score: 40,        // flat at the crossing (below an L kill 50, above graze 25; NO overdrive scaling - I118 graze precedent)

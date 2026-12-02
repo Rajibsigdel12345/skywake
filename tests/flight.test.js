@@ -52,7 +52,7 @@ test("right steer moves the ship toward world -x (screen right for the chase cam
   assert.ok(l.vx > 0);
   const u = new FlightController();
   STEP(u, { up: true }, 30);
-  assert.ok(u.vy > 0 && u.y > 0);
+  assert.ok(Math.abs(u.vy) < 1e-9 && Math.abs(u.y - (CONFIG.flight.bounds.yFloor || 0)) < 1e-9, "I129 single-lane: up no longer lifts (deck-locked)");
 });
 
 test("lateral velocity approaches terminal accel/damping before the boundary", () => {
@@ -150,29 +150,29 @@ test("I39: viewRoll +PI/2 - up steers toward world +x, no vertical", () => {
   assert.ok(Math.abs(f.vy) < 1e-12, "no vertical component");
 });
 
-test("I39: viewRoll -PI/2 - right steers toward world -y, no horizontal", () => {
+test("I129: viewRoll -PI/2 - right (rolled fully vertical) is zeroed, single-lane", () => {
   const f = new FlightController(FLAT);
   f.step(DT, { right: true, viewRoll: -Math.PI / 2 });
   const L = CONFIG.flight.lateral.accel;
-  assert.ok(Math.abs(f.vy + L * DT) < 1e-12, "right at -90deg roll accelerates world -y");
+  assert.ok(Math.abs(f.vy) < 1e-12, "I129: fully-rolled-vertical right input is zeroed (single-lane)");
   assert.ok(Math.abs(f.vx) < 1e-12, "no horizontal component");
 });
 
-test("I39: viewRoll preserves input magnitude (orthogonal rotation)", () => {
+test("I129: viewRoll rotates the horizontal; vertical is zeroed (single-lane)", () => {
   const f = new FlightController(FLAT);
   f.step(DT, { right: true, up: true, viewRoll: 0.5 });
   const L = CONFIG.flight.lateral.accel, V = CONFIG.flight.vertical.accel;
-  const a0 = Math.hypot(L, V); // |a0| for the diagonal input
-  const a1 = Math.hypot(f.vx / DT, f.vy / DT);
-  assert.ok(Math.abs(a1 - a0) / a0 < 1e-12, "rotation preserves the input acceleration norm");
+  const rx = -Math.cos(0.5) * L + Math.sin(0.5) * V; // rotated horizontal (right->ix=-1, up->iy=+1)
+  assert.ok(Math.abs(f.vx / DT - rx) < 1e-9, "horizontal = rotated horizontal (I129: vertical dropped)");
+  assert.ok(Math.abs(f.vy) < 1e-9, "vertical zeroed (I129 single-lane)");
 });
 // I124 P2: asymmetric altitude bounds - the combat deck is a floor, the halfH a ceiling.
-test("I124: full down from the ceiling settles in the deck-floor ramp band", () => {
+test("I129: full down is deck-locked immediately (single-lane)", () => {
   const f = new FlightController();
   f.y = 9; f.vy = 0;
   STEP(f, { down: true }, 300); // 5 s
-  assert.ok(f.y >= -0.05 && f.y < 4, "settled in the deck-floor ramp band (y=" + f.y.toFixed(3) + ")");
-  assert.ok(Math.abs(f.vy) < 0.5, "no runaway velocity at the floor");
+  assert.ok(Math.abs(f.y - (CONFIG.flight.bounds.yFloor || 0)) < 1e-9, "I129 single-lane: deck-locked immediately (no descent)");
+  assert.ok(f.vy === 0, "I129: vy pinned 0 by the deck re-lock");
 });
 
 test("I124: a resting ship at deck level is not lifted by the cushion (no input)", () => {
@@ -182,20 +182,20 @@ test("I124: a resting ship at deck level is not lifted by the cushion (no input)
   assert.ok(Math.abs(f.y) < 1e-9, "cushion gate holds a resting ship exactly on the deck");
 });
 
-test("I124: full up settles at the ceiling equilibrium, not a hard stop", () => {
+test("I129: full up no longer climbs (deck-locked, single-lane)", () => {
   const f = new FlightController();
   f.y = 0; f.vy = 0;
   STEP(f, { up: true }, 300); // 5 s
-  assert.ok(f.y > 6.5 && f.y < 9.05, "equilibrium just under the halfH ceiling (y=" + f.y.toFixed(3) + ")");
-  assert.ok(Math.abs(f.vy) < 0.5, "balanced at the ceiling");
+  assert.ok(Math.abs(f.y - (CONFIG.flight.bounds.yFloor || 0)) < 1e-9, "I129 single-lane: up no longer climbs (deck-locked)");
+  assert.ok(f.vy === 0, "I129: vy pinned 0 by the deck re-lock");
 });
 
-test("I124: hard floor backstop pins y at deck - 15% ramp margin and kills downward v", () => {
+test("I129: re-lock pins y at the deck and kills v (single-lane)", () => {
   const f = new FlightController();
   f.y = -1; f.vy = -50;
   f.step(DT, {});
   const yf = CONFIG.flight.bounds.yFloor - CONFIG.flight.bounds.yFloorRamp * 0.15;
-  assert.equal(f.y, yf, "hard floor at " + yf);
-  assert.equal(f.vy, 0, "downward velocity zeroed at the hard floor");
+  assert.ok(Math.abs(f.y - (CONFIG.flight.bounds.yFloor || 0)) < 1e-9, "I129: deck re-lock pins y (re-lock wins over the hard floor)");
+  assert.equal(f.vy, 0, "I129: downward velocity zeroed by the deck re-lock");
 });
 

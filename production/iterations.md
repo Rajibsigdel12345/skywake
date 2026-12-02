@@ -2585,3 +2585,53 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
 
   DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,755 B / 118 (I127 close) pre, B1 10,885,051 B / 118 post (+296 B code-only; ceiling 15,000,000 B unchanged)].
   LIVEVERIFY128 PASS (liveVerify128.cjs after the 32dc25d gh-pages push): the 1 touched dist file (src/main.js) served sha16 MATCH (200, first attempt); I128 CLOSED.
+
+## I129 - single-lane flight: deck-locked ship (vertical disabled), point = hit (CLOSED)
+
+  GOAL (user #1 recurring pain): the player cannot tell whether an asteroid is
+  above or below the ship, so aim feels blind. Verbatim user design: "not an
+  altitude thing - every asteroid is on the same height level so if I point and
+  hit at one it will get hit, but there should be the illusion of something
+  coming towards you and passing you by." I129 removes the altitude DOF from
+  the ship (the deck is the one lane; the field keeps its depth illusion via
+  scale/velocity/fog).
+
+  CHANGES:
+  - src/core/config.js: flight.vertical.enabled: false (accel/maxSpeed/damping
+    retained for a future opt-in; overflight.sizes: []).
+  - src/core/flight.js: two config-gated seams - (1) vertical input zeroed
+    after viewRoll (`if (V.enabled === false) ay = 0`); (2) deck re-lock after
+    the hard floor (`if (V.enabled === false) { this.y = b.yFloor || 0; this.vy = 0; }`),
+    so it wins over floor bounce. Pure config-gated branch: zero new RNG draws,
+    all golden/seeded core tests run unmodified.
+  - src/main.js: mobile D-pad re-layout [LEFT][RIGHT] bottom row + BOOST
+    centered (up/down buttons deleted); hints "A / D or <- / -> steer" +
+    titleHint "A / D steer"; BOTH alt gauges retired (altTrack display:none in
+    applyMenu; showAlt=false in the frame loop; touch.up/down stay in state,
+    flight ignores them).
+  - tests/flight.test.js: 6 re-pins (T1-T6), 14 edits total, WITH MEASUREMENT
+    (y stays 0.000 deck-locked under KeyW/KeyS; horizontal accel/bank intact).
+    File is LF, T3 block 2-space indent.
+
+  BUG FOUND+FIXED DURING CLOSE: the showAlt retirement first landed as a mid-line
+  // comment inside a single-line {..} block, which commented out the closing
+  brace -> esbuild "Unexpected end of file". Fixed by moving the note to a
+  trailing comment; `npx esbuild src/main.js --outfile=NUL` clean.
+
+  SMOKE129 probe fix (probe issue, not a game bug): __vr.aimReticle /
+  __vr.deckCues are GETTERS on the debug object (return plain objects) - the
+  smoke called them as functions ("is not a function"). Probes now read them as
+  properties; the right alt gauge (id vr-alt-gauge) is proven retired via
+  cues.gauge===false.
+
+  Unit: 588/588 green, 0 fail (count invariant).
+
+  SMOKE129 PASS (fresh single-arm headless CDP, 4365 serve / 9365 CDP, 1280x720 ?debug=1):
+  boot VR / ftms 0 / noNaN / fieldLen 15 / y0=yW=yS=0 (KeyW 2 s + KeyS 2 s ->
+  deck-locked) / x0=0 -> xA=13.24 (KeyA 1.5 s, horizontal alive) / reticle
+  {on:true, x:628, y:320, state:'free', edge:false} / cues {rails:true,
+  ticks:true, shadows:4, gauge:false} / altGauge {shown:false, needleTop:'50%'} /
+  I127 regression cRestFov 62 / qRestFov 66 / I128 vSettle0 {t:0, opacity:0} +
+  cut {mode:'cockpit', t:1} + vAfter {t:0, opacity:0} / console 0-0.
+
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,885,051 B / 118 (I128 close) pre, B1 10,884,792 B / 118 post (-259 B code-only; ceiling 15,000,000 B unchanged)].
