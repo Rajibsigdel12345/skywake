@@ -180,8 +180,8 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "asteroid_S.glb": 40000,
     "asteroid_S_B.glb": 40000,
     "asteroid_comet.glb": 50500,
-    "seeker.glb": 110000, // I90 v4 measured 68,788 B (I79 v3 104,608 B; v2 68,020 B)
-    "flyer.glb": 105000, // I91 v4 measured 50,188 B (I79 v3 99,180 B; v2 80,216 B)
+    "seeker.glb": 90000, // I122 v5 measured 81,516 B (I90 v4 68,788 B; I79 v3 104,608 B; v2 68,020 B)
+    "flyer.glb": 95000, // I122 v5 measured 84,604 B (I91 v4 50,188 B; I79 v3 99,180 B; v2 80,216 B)
     "golden_rock.glb": 120000, // I23 renegotiated WITH MEASUREMENT (measured 116,196 B; initial 95,000 cap assumed per-vertex export)
     "splitter.glb": 120000, // I25 pre-registered cap (I32 rev B 74,740 B; I87 v3 measured 59,572 B)
     "artillery.glb": 120000, // I27 pre-registered cap (measured 49,552 B; I27.1 rev A 49,504 B; I30 rev B 71,368 B; I86 v3 measured 85,928 B)
@@ -212,16 +212,16 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     assert.ok(d[f].bytes <= caps[f], f + " over byte cap: " + d[f].bytes);
   }
 });
-test("I90: seeker v4 GLB - 3 flat identity nodes + per-prim tris EXACT (2,720 total) + +X-forward contract", () => {
+test("I122: seeker v5 GLB - 3 flat identity nodes + per-prim tris EXACT (5,708 total) + +X-forward contract", () => {
   const d = all()["seeker.glb"];
   assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Seeker_Engine", "VR_Seeker_Hull", "VR_Seeker_Wing"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Seeker_Hull"].tris, 1188);
-  assert.equal(p["VR_Seeker_Wing"].tris, 864);
-  assert.equal(p["VR_Seeker_Engine"].tris, 668);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2720);
-  assert.ok(Math.abs(p["VR_Seeker_Hull"].xspan - 2.75) / 2.75 < 0.02, "seeker hull xspan drift (forward contract)");
-  assert.ok(Math.abs(p["VR_Seeker_Wing"].zspan - 1.66) / 1.66 < 0.02, "seeker wing span drift");
+  assert.equal(p["VR_Seeker_Hull"].tris, 2568);
+  assert.equal(p["VR_Seeker_Wing"].tris, 1440);
+  assert.equal(p["VR_Seeker_Engine"].tris, 1700);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 5708);
+  assert.ok(Math.abs(p["VR_Seeker_Hull"].xspan - 2.860) / 2.860 < 0.02, "seeker hull xspan drift (forward contract)");
+  assert.ok(Math.abs(p["VR_Seeker_Wing"].zspan - 1.792) / 1.792 < 0.02, "seeker wing span drift");
   assert.equal(p["VR_Seeker_Hull"].color, true);
   assert.equal(p["VR_Seeker_Wing"].color, true);
   assert.equal(p["VR_Seeker_Engine"].color, true);
@@ -243,17 +243,17 @@ test("I84: stinger v3 GLB - 3 flat identity nodes + per-prim tris EXACT (5,012 t
   assert.equal(p["VR_Stinger_Core"].color, true);
 });
 
-test("I91: flyer v4 GLB - 2 nodes + tris EXACT (2,088 total) + footprint pins + COLOR_0", () => {
+test("I122: flyer v5 GLB - 2 nodes + tris EXACT (4,900 total) + footprint pins + COLOR_0", () => {
   const d = all()["flyer.glb"];
   assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Flyer_Body", "VR_Flyer_Dome"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Flyer_Body"].tris, 1764);
-  assert.equal(p["VR_Flyer_Dome"].tris, 324);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2088);
-  assert.ok(Math.abs(p["VR_Flyer_Body"].xspan - 2.375) / 2.375 < 0.02, "flyer body xspan drift");
-  assert.ok(Math.abs(p["VR_Flyer_Body"].zspan - 1.940) / 1.940 < 0.02, "flyer body zspan drift (v3 remaster)");
-  assert.ok(Math.abs(p["VR_Flyer_Body"].yspan - 0.280) / 0.280 < 0.02, "flyer body yspan drift (v3 remaster)");
-  assert.ok(Math.abs(p["VR_Flyer_Dome"].xspan - 0.710) / 0.710 < 0.02, "flyer dome xspan drift (v3 remaster)");
+  assert.equal(p["VR_Flyer_Body"].tris, 4216);
+  assert.equal(p["VR_Flyer_Dome"].tris, 684);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 4900);
+  assert.ok(Math.abs(p["VR_Flyer_Body"].xspan - 2.650) / 2.650 < 0.02, "flyer body xspan drift");
+  assert.ok(Math.abs(p["VR_Flyer_Body"].zspan - 2.036) / 2.036 < 0.02, "flyer body zspan drift (v5 remaster)");
+  assert.ok(Math.abs(p["VR_Flyer_Body"].yspan - 0.513) / 0.513 < 0.02, "flyer body yspan drift (v5 remaster)");
+  assert.ok(Math.abs(p["VR_Flyer_Dome"].xspan - 0.710) / 0.710 < 0.02, "flyer dome xspan drift (v5 remaster)");
   assert.equal(p["VR_Flyer_Body"].color, true);
   assert.equal(p["VR_Flyer_Dome"].color, true);
 });

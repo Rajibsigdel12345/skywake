@@ -2394,3 +2394,44 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   B1 10,700,532 B / 116 post (+722 B), B1' 10,700,562 B / 116 post screen
   probe (+30 B); ceiling 15,000,000 B self-imposed mobile guard].
   LIVEVERIFY121 PASS (liveVerify121.cjs after the 2477570 gh-pages push): the 2 touched dist files (src/core/config.js + src/main.js) served sha16 MATCH (all 200); I121 CLOSED.
+
+
+## I122 - flyer v5 + seeker v5 remaster
+
+  Two-ship model remaster to high-poly real-spaceship detail (Blender 5.2.3
+  headless, collection Skywake_I122), same flat identity node sets, meshopt
+  encoded, test re-pinned, two-arm swap smoke. Asset-store-first ran first
+  (store-notes.md 1,890 B) -> from-scratch verdict for both. flyer v5 TOTAL
+  4,900 t (band 4,500-5,500): Body 4,216 + Dome 684; GLB spans Body x 2.650 /
+  y 0.513 / z 2.036 (3,132 v), Dome x 0.710 (500 v). seeker v5 TOTAL 5,708 t
+  (band 5,000-6,500): Hull 2,568 + Wing 1,440 + Engine 1,700; GLB spans Hull
+  x 2.860 / y 0.456 / z 0.850 (1,377 v), Wing x 1.882 / z 1.792 (808 v),
+  Engine x 0.433 (926 v). Encoded (I609 pattern, double-encode determinism
+  PASS both): flyer 84,604 B / 71120C295D0D4052 (raw 147,788), seeker
+  81,516 B / A0AD2463D3EDA544 (raw 136,928). Raw JSON contract: 3/2 clean
+  nodes, per-prim POSITION+NORMAL FLOAT/VEC3 + COLOR_0 USHORT(5123)/VEC4;
+  corner Color attr removed pre-export (ColorP POINT/BYTE_COLOR kept).
+  Swapped assets/flyer.glb 84,604 B + assets/seeker.glb 81,516 B; v4 backups
+  .evidence/I122/orig/ (50,188 B flyer_v4 + 68,788 B seeker_v4). Tests
+  re-pinned (repin122.cjs, 17 count===1 reps): caps seeker 110,000->90,000 /
+  flyer 105,000->95,000; seeker test I90->I122 (5,708 total; hull xspan
+  2.75->2.860, wing zspan 1.66->1.792); flyer test I91->I122 (4,900 total;
+  body xspan 2.375->2.650, zspan 1.940->2.036, yspan 0.280->0.513). npm test
+  558/558. SMOKE122 PASS (smoke122.cjs, two-arm headless CDP, POST 4232 /
+  BASE 4242, 14 s god-mode window each): POST GLB_SERVED flyer 84,604 /
+  71120C295D0D4052 + seeker 81,516 / A0AD2463D3EDA544 (v5 exact); BASE
+  GLB_SERVED flyer 50,188 / B4E68B698D36DB58 + seeker 68,788 /
+  867211C99492C9CA (v4 from staged dist .evidence/I122/smokebase122/dist);
+  cross-arm sha differ both; both arms boot VR, ft 0 ms, noNaN, console 0-0.
+  Harness fix WITH MEASUREMENT: the first two-arm run FAILED baseSeeker +
+  cross (BASE read the v5 seeker 81,516 / A0AD2463D3EDA544 even though the
+  staged base dist served 68,788 on disk - proven in isolation by a node http
+  probe returning flyer 50,188 + seeker 68,788 with cache-control no-store,
+  and chrome running --disable-service-workers --disable-application-cache,
+  so no cache/SW; root cause = shared-port 4232 race: the BASE arm in-page
+  GLB fetch landed on the still-listening POST v5 server). Fix
+  patch122c.cjs (8 count===1 reps): BASE arm serves on its own port 4242
+  (spawnServe(dir,port) + PORT_BASE + per-arm kill in killAll). Re-run clean
+  -> SMOKE122 PASS. DIST RE-BASELINE WITH MEASUREMENT [B0 10,700,562 B / 116
+  (I121 close) pre, B1 10,747,706 B / 116 post (+47,144 B = exactly the two
+  GLB deltas 34,416 + 12,728; ceiling 15,000,000 B unchanged)].
