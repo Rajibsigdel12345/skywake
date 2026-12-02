@@ -18,10 +18,10 @@ import { chimeTones } from "../core/chimeScale.js"; // I113: per-sector chime mo
 import { clampIntensity } from "../core/musicStems.js"; // I116: music intensity clamp
 import { CONFIG } from "../core/config.js"; // I113: chime roots
 
-export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup", "chime", "graze", "hurtHeavy"]); // I118: + graze tick + heavy hit
+export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup", "chime", "graze", "hurtHeavy", "whoosh"]); // I118: + graze tick + heavy hit
 
 // I94: per-cue minimum replay gaps (ms) for rapid-fire cues (rate limit).
-const MIN_GAPS = { shot: 60, hit: 60, boom: 90, hurt: 250, levelup: 500, chime: 1500, graze: 90, hurtHeavy: 250 }; // I118
+const MIN_GAPS = { shot: 60, hit: 60, boom: 90, hurt: 250, levelup: 500, chime: 1500, graze: 90, hurtHeavy: 250, whoosh: 450 }; // I118
 
 export function createSfx() {
   let ctx = null;
@@ -89,6 +89,33 @@ export function createSfx() {
     } catch (e) { /* audio must never break the sim */ }
   }
 
+  function whooshSweep() {
+    const c = ensure();
+    if (!c) return;
+    try {
+      const dur = 0.26;
+      const len = Math.max(1, Math.floor(c.sampleRate * dur));
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const f = c.createBiquadFilter();
+      f.type = "bandpass";
+      f.Q.value = 0.9;
+      const t0 = c.currentTime;
+      f.frequency.setValueAtTime(480, t0);
+      f.frequency.linearRampToValueAtTime(1900, t0 + dur * 0.55);
+      f.frequency.linearRampToValueAtTime(680, t0 + dur);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.05, t0 + dur * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(f); f.connect(g); g.connect(master);
+      src.start(t0);
+      src.stop(t0 + dur + 0.02);
+    } catch (e) { /* audio must never break the sim */ }
+  }
   return {
     play(name, sector) { // I113: sector (optional) routes the chime motif
       if (SFX_CUES.indexOf(name) === -1) return null;
@@ -109,6 +136,7 @@ export function createSfx() {
         case "boom": tone("sine", 200, 45, 0.35, 0.3); noiseBurst(0.2, 0.25, 600); break;
         case "hurt": tone("sawtooth", 180, 60, 0.25, 0.3); noiseBurst(0.15, 0.3, 400); break;
         case "graze": tone("sine", 1400, 900, 0.06, 0.05); break; // I118: quiet high graze tick
+        case "whoosh": whooshSweep(); break; // I134: near-pass flyby (audio twin of the approach streak)
 case "overflight": tone("sine", 660, 1180, 0.13, 0.1); break; // I125: soft rising pass-over chirp
         case "hurtHeavy": tone("sawtooth", 120, 40, 0.3, 0.35); noiseBurst(0.2, 0.35, 250); break; // I118: deep heavy-artillery hit
         case "levelup": tone("sine", 440, 440, 0.09, 0.2, 0); tone("sine", 660, 660, 0.09, 0.2, 0.09); tone("sine", 880, 880, 0.12, 0.2, 0.18); break;

@@ -1179,6 +1179,18 @@ const shieldDomeMat = new THREE.MeshBasicMaterial({ color: 0x53d8ff, transparent
 const shieldDome = new THREE.Mesh(new THREE.SphereGeometry(1.6, 20, 14), shieldDomeMat);
 shieldDome.visible = false;
 scene.add(shieldDome);
+// I134 P2: approach streaks - the 'coming at you / passing you by' illusion (render-only, 0 core sim).
+// ONE shared unit cone (apex = +Y, open-ended taper) + one MeshBasicMaterial template cloned per streak
+// for per-mesh opacity (same program). 24 meshes, 1 draw call each while visible, 0 at rest; skipped on quality 'low'.
+const STREAK_MAX = 24;
+const streakConeGeo = new THREE.ConeGeometry(0.15, 1, 6, 1, true);
+const streakMatTpl = new THREE.MeshBasicMaterial({ color: 0xcfefff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+const streakPool = { meshes: [] };
+for (let i = 0; i < STREAK_MAX; i++) { const sm = new THREE.Mesh(streakConeGeo, streakMatTpl.clone()); sm.visible = false; sm.frustumCulled = false; scene.add(sm); streakPool.meshes.push(sm); }
+let streakCount = 0; // I134 P2: live visible-streak count (debug + smoke probe)
+const _streakV = new THREE.Vector3();
+const _STREAK_Y = new THREE.Vector3(0, 1, 0);
+const nearWhoosh = new Map(); // I134 P3: per-item near-band armed state (render-only whoosh)
 const Q = new URLSearchParams(location.search);
 const AUTOFIRE = Q.get("autofire") === "1";
 const DEBUG = Q.get("debug") === "1";
@@ -1893,7 +1905,8 @@ get ga() { return { on: gauntletOn, runTime: +runTime.toFixed(2), remaining: +ta
   rockTex() { const im = rockAlbedoTex ? rockAlbedoTex.image : null; return { loaded: !!(im && im.width), w: (im && im.width) || 0, h: (im && im.height) || 0, compiled: !!rockShader, fx: { strength: rockFx.strength, gain: rockFx.gain, scale: rockFx.scale, normalStrength: rockFx.normalStrength }, live: rockShader ? { strength: +rockShader.uniforms.uRockStrength.value.toFixed(3), gain: +rockShader.uniforms.uRockGain.value.toFixed(3), scale: +rockShader.uniforms.uRockScale.value.toFixed(3), normalStrength: +rockShader.uniforms.uRockNormalStrength.value.toFixed(3) } : null }; }, // I100 triplanar rock-texture probe + I102 normalStrength (debug-only)
   rockTexSet(strength, gain, scale, normalStrength) { if (strength != null) rockFx.strength = +strength; if (gain != null) rockFx.gain = +gain; if (scale != null) rockFx.scale = +scale; if (normalStrength != null) rockFx.normalStrength = +normalStrength; if (rockShader) { rockShader.uniforms.uRockStrength.value = rockFx.strength; rockShader.uniforms.uRockGain.value = rockFx.gain; rockShader.uniforms.uRockScale.value = rockFx.scale; rockShader.uniforms.uRockNormalStrength.value = rockFx.normalStrength; } return rockTex(); }, // I100 live triplanar rock-texture tuner + I102 normalStrength (debug-only)
   nodeProbe(prefix) { const tot = {}; const vis = {}; const em = {}; (function walk(n, hid) { const h = hid || !n.visible; if (n.isMesh && (n.name || "").indexOf(prefix) === 0) { tot[n.name] = (tot[n.name] || 0) + 1; if (!h) { vis[n.name] = (vis[n.name] || 0) + 1; if (n.material && n.material.emissive) em[n.name] = n.material.emissive.getHexString(); } } for (let i = 0; i < n.children.length; i++) walk(n.children[i], h); })(scene, false); return { tot: tot, vis: vis, emissive: em }; }, // I84 debug probe (debug-only): GLB node set + world-visible count + per-node material emissive (fleet remaster gate)
-  addTestRock(dz = 30, dx = 6, kind = "asteroid") { if (window.__vr._testRock) return "already"; const ts = new THREE.Mesh(new THREE.SphereGeometry(2, 20, 14), rockMat); ts.name = "vr_testrock"; ts.position.set(flight.x + dx, flight.y, flight.z + dz - 14); scene.add(ts); window.__vr._testRock = ts; field.items.push({ id: 999999, kind, size: "M", x: flight.x + dx, y: flight.y, z: flight.z + dz, vx: 0, vy: 0, vz: 0, radius: 1.6, rot: 0, spin: 0, variant: 0, hp: 2, dead: false, frag: false, golden: false, rng: new RNG(1) }); return "added"; }, // I75 + I92 (dz/dx/kind opts, default-identical): isolated same-material sphere
+  addTestRock(dz = 30, dx = 6, kind = "asteroid") { if (window.__vr._testRock) return "already"; const ts = new THREE.Mesh(new THREE.SphereGeometry(2, 20, 14), rockMat); ts.name = "vr_testrock"; ts.position.set(flight.x + dx, flight.y, flight.z + dz - 14); scene.add(ts); window.__vr._testRock = ts; field.items.push({ id: 999999, kind, size: "M", x: flight.x + dx, y: flight.y, z: flight.z + dz, vx: 0, vy: 0, vz: 0, radius: 1.6, rot: 0, spin: 0, variant: 0, hp: 2, dead: false, frag: false, golden: false, rng: new RNG(1) }); return "added"; },
+  injectFastRock() { const o = { id: 888888, kind: "asteroid", size: "M", x: flight.x, y: flight.y, z: flight.z + 20, vx: 0, vy: 0, vz: -40, radius: 1.6, rot: 0, spin: 0, variant: 0, hp: 1e6, dead: false, frag: false, golden: false, rng: new RNG(1) }; field.items.push(o); return o.id; }, // I134 P2 debug hook (debug-only): fast-closing rock (vz -40 -> closing ~54) to force a live streak bind for the SMOKE probe // I75 + I92 (dz/dx/kind opts, default-identical): isolated same-material sphere
   rmTestRock() { const t = window.__vr._testRock; if (!t) return "none"; scene.remove(t); t.geometry.dispose(); const ii = field.items.findIndex((o) => o.id === 999999); if (ii !== -1) field.items.splice(ii, 1); window.__vr._testRock = null; return "removed"; }, // I75 debug probe (debug-only)
   setLights(px, py, pz, ai) { dir.position.set(px, py, pz); amb.intensity = ai; return "set " + dir.position.toArray().join(",") + " amb " + amb.intensity; }, // I75 debug probe (debug-only): live light experiment
   rockScreen() { const out = []; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.length < 10) { const v = o.position.clone().project(camera); if (v.z < 1) out.push({ x: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), y: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight), d: +o.position.distanceTo(camera.position).toFixed(1) }); } }); return out; }, // I75 debug probe (debug-only): rock screen positions + camera distance
@@ -1902,6 +1915,7 @@ get ga() { return { on: gauntletOn, runTime: +runTime.toFixed(2), remaining: +ta
 taSet(t) { runTime = Math.max(0, Number(t) || 0); return +runTime.toFixed(2); }, // I114 smoke hook (debug-only)
   scoreAdd(n) { combat.score += Math.max(0, Math.round(Number(n) || 0)); return combat.score; }, // I114 smoke hook (debug-only)
   get bossFade() { return { on: lastBwOn, cls: document.body.classList.contains("bossfade"), tl1: hudTL1.textContent, narrow: isNarrow(window.innerWidth) }; }, // I112 debug probe (debug-only)
+  get streakCount() { return streakCount; }, // I134 P2 debug probe (debug-only): live approach-streak count
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
 let mouseFire = false;
@@ -2290,6 +2304,60 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
     for (const [id, idx] of p.bound) {
       if (!seen.has(id)) { p.meshes[idx].visible = false; p.bound.delete(id); p.free.push(idx); }
     }
+  }
+  { // I134 P2: bind approach streaks (render-only; 0 core sim; self-clears off-play)
+    const cands = [];
+    if (settings.quality !== "low" && menu.screen === "play" && !paused && !enemies.over) {
+      const s = flight;
+      const pushCand = (o) => {
+        const rx = o.x - s.x, ry = o.y - s.y, rz = o.z - s.z;
+        const d2 = rx * rx + ry * ry + rz * rz;
+        if (d2 <= 1e-4 || d2 > 3025) return; // 55u range gate
+        const d = Math.sqrt(d2), inv = 1 / d;
+        const rlx = (o.vx || 0) - s.vx, rly = (o.vy || 0) - s.vy, rlz = (o.vz || 0) - s.vz;
+        const closing = -(rlx * rx + rly * ry + rlz * rz) * inv; // -dot(relVel, dirShipToObj)
+        if (closing <= 30) return;
+        cands.push({ o, d, closing, rlx, rly, rlz });
+      };
+      for (const o of field.items) if (!o.dead && o.kind !== "boss" && (o.kind === "asteroid" || o.kind === "comet")) pushCand(o);
+      for (const b of enemies.bullets) pushCand(b);
+      cands.sort((a, b) => (b.closing * (1 - b.d / 55)) - (a.closing * (1 - a.d / 55))); // nearest-fastest first
+    }
+    const sn = Math.min(streakPool.meshes.length, cands.length);
+    for (let i = 0; i < streakPool.meshes.length; i++) {
+      const m = streakPool.meshes[i];
+      if (i >= sn) { if (m.visible) m.visible = false; continue; }
+      const c = cands[i], o = c.o;
+      const vl = Math.sqrt(c.rlx * c.rlx + c.rly * c.rly + c.rlz * c.rlz) || 1;
+      const ux = c.rlx / vl, uy = c.rly / vl, uz = c.rlz / vl; // relVel unit (points toward ship)
+      const L = Math.max(1.5, Math.min(9, c.closing * 0.22));
+      m.position.set(o.x - ux * L * 0.5, o.y - uy * L * 0.5, o.z - uz * L * 0.5); // cone centre; apex at o
+      _streakV.set(ux, uy, uz);
+      m.quaternion.setFromUnitVectors(_STREAK_Y, _streakV);
+      m.scale.set(1, L, 1);
+      m.material.opacity = Math.max(0, Math.min(1, (c.closing - 30) / 40)) * 0.35;
+      m.visible = true;
+    }
+    streakCount = sn;
+  }
+  { // I134 P3: whoosh on near-pass (render-only; 0 core sim; the audio twin of the P2 streak)
+    if (menu.screen === "play" && !paused && !enemies.over) {
+      const s = flight; const seen = new Set();
+      for (const o of field.items) {
+        if (o.dead || (o.kind !== "asteroid" && o.kind !== "comet")) continue;
+        if (typeof o.id !== "number") continue;
+        seen.add(o.id);
+        const rx = o.x - s.x, ry = o.y - s.y, rz = o.z - s.z;
+        const d = Math.sqrt(rx * rx + ry * ry + rz * rz);
+        const wasNear = nearWhoosh.has(o.id) ? nearWhoosh.get(o.id) : false;
+        nearWhoosh.set(o.id, d < 20);
+        if (wasNear || d >= 20) continue; // fire only on the >=20 -> <20 crossing
+        const rlx = (o.vx || 0) - s.vx, rly = (o.vy || 0) - s.vy, rlz = (o.vz || 0) - s.vz;
+        const closing = -(rlx * rx + rly * ry + rlz * rz) / (d || 1);
+        if (closing > 30) sfx.play("whoosh"); // rate-limited by MIN_GAPS.whoosh (450ms)
+      }
+      for (const k of nearWhoosh.keys()) if (!seen.has(k)) nearWhoosh.delete(k); // prune items that left the field
+    } else { nearWhoosh.clear(); } // reset off-play so a fresh run starts clean
   }
   // I17: the Warden - dedicated mesh; core emissive tracks the weak cycle
   {
