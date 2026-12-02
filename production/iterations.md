@@ -2813,3 +2813,11 @@ DIST RE-BASELINE WITH MEASUREMENT [B0 10,992,857 B / 120 (I133 close) pre, B1 10
 Deploy: main d7ae341 pushed; gh-pages 64c9f29 (2 files: src/main.js + src/render/audio.js).
 LIVEVERIFY134 PASS (liveVerify134.cjs): src/main.js 115,104 B C3A8F04CC71455D7 + src/render/audio.js
   6,371 B 6406943247CD8A66 served sha16 == local (200, first attempt). I134 CLOSED.
+## I135 - WebGPU opt-in dual renderer arm (CLOSED)
+Scope FROZEN design/scope-check-I135.md. P1 `?fx=webgpu` opt-in arm (default = classic WebGL, bit-identical; graceful fallback on ANY failure - the page can never fail to boot; the default arm never parses the 1.35 MB webgpu bundle - dynamic import only on opt-in). P2 `__vr.arm` probe. P3 no webgpu-side visuals this iter (deferred). P4 compat (documented here): ensureUV - the webgpu points pipeline samples the point-sprite map through the geometry uv (WebGL uses gl_PointCoord in-fragment); position-only custom geoms -> TSL AttributeNode const-0 uv = the sprite transparent corner = invisible stars; fill (0.5,0.5) = sprite center, the WebGL path never reads the attr. 4 call sites: starLayer, dustGeo, deckRails, dustBelt.
+- src/main.js only: arm block + render-call sync guard (r187 WebGPURenderer.render is sync/undefined; guarded .catch so older/newer promise shapes stay safe) + ensureUV helper.
+- node --check clean; npm test 611/611.
+- dist re-baseline WITH MEASUREMENT: B0 10,995,698 B / 120 (I134) -> B1 10,996,632 B / 120 (+934 B code-only; ceiling 15,000,000).
+- SMOKE135 (headless Chrome; ports 4401/9401 + 4402/9402): A (default) PASS (arm=webgl, streakCallable, maxStreak 7, ft 0.1 ms, noNaN, console 0-0, warns []); B (?fx=webgpu) PASS (mode:"webgpu", ft 0.1 ms, noNaN, console 0-0, warns []; run 1 had 759 frame-exceptions from the sync-render .catch bug + uv warns, both resolved by the fix patch). FINDING WITH MEASUREMENT: this headless Chrome exposes REAL WebGPU - the arm actually boots WebGPURenderer, not the fallback.
+- Deploy: main c8ec04c; gh-pages 8ae9145 (worktree robocopy, src/main.js only, 116,038 B).
+- LIVEVERIFY135 PASS (liveVerify135.cjs): src/main.js 116,038 B BA2E28D1C72264A2 served sha16 == local (200, first attempt). I135 CLOSED.
