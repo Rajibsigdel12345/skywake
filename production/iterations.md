@@ -2583,4 +2583,5 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
 
   SMOKE128 PASS (fresh single-arm headless CDP, 4361 serve / 9361 CDP, 1280x720 ?debug=1): boot VR / ftms 0 / noNaN / fieldLen 11 / fade cut -> {mode:cockpit, t:1} (synchronous trigger) / vSettle0 {t:0, opacity:0} (fresh chase boot, no prior fade) / vAfter {t:0, opacity:0} (dipped then fully decayed) / I127 regression COCKPIT rest fov 62 + scale 0 -> boost fov peak 68 + scale peak 1.0 -> settle fov 62 + scale 0 / CHASE rest fov 66 -> boost fov peak 80 -> settle 66 / console 0-0.
 
-  DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,755 B / 118 (I127 close) pre, B1 10,885,051 B / 118 post (+296 B code-only; ceiling 15,000,000 B unchanged)].
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,755 B / 118 (I127 close) pre, B1 10,885,051 B / 118 post (+296 B code-only; ceiling 15,000,000 B unchanged)].
+  LIVEVERIFY128 PASS (liveVerify128.cjs after the 32dc25d gh-pages push): the 1 touched dist file (src/main.js) served sha16 MATCH (200, first attempt); I128 CLOSED.
