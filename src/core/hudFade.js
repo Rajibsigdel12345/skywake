@@ -1,0 +1,1 @@
+var n=Object.defineProperty;var e=(r,t)=>n(r,"name",{value:t,configurable:!0});function i(r){return r.screen!=="play"?!1:!!((r.wardenDownT||0)>0||r.status==="ahead"||r.status==="active"&&r.bossAlive)}e(i,"bossWindowActive");function a(r){return r<560}e(a,"isNarrow");export{i as bossWindowActive,a as isNarrow};

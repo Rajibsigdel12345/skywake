@@ -1,0 +1,1 @@
+var r=Object.defineProperty;var i=(n,t)=>r(n,"name",{value:t,configurable:!0});const f=1.5;function u(n,t){const s=Number.isFinite(n)?n:0,o=t.length,c=(Math.trunc(s)%o+o)%o,e=t[c];return{f1:e,f2:e*1.5,root:c}}i(u,"chimeTones");export{f as CHIME_FIFTH,u as chimeTones};
