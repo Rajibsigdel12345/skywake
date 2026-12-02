@@ -189,12 +189,12 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "stinger.glb": 90000, // I34 NEW cap (v1 57,100 B; v2 measured 67,752 B; I84 v3 measured 80,564 B)
     "drone.glb": 90000, // I36 NEW cap (v1 61,272 B; v2 measured 70,024 B; I85 v3 measured 87,360 B)
     "boss.glb": 260000, // I37 NEW cap (v1 79,996 B; v2 measured 202,216 B)
-    "enemy_phantom.glb": 320000, // I40 NEW cap (measured 299,136 B)
-    "enemy_bulwark.glb": 200000, // I40 NEW cap (measured 183,852 B)
+    "enemy_phantom.glb": 360000, // I40 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v7 299,136 B; I133 v2 measured 327,580 B)
+    "enemy_bulwark.glb": 250000, // I40 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v3 183,852 B; I133 v2 measured 216,868 B)
     "enemy_hunter.glb": 130000, // I41 NEW cap (measured 104,884 B)
     "enemy_sentry.glb": 150000, // I42 cap; I89 v3 store-first remaster (Kenney turret_double CC0) measured 132,772 B,
     "enemy_gunship.glb": 335000, // I43 cap; I106 v2 remaster (Blender from-scratch, store-first recon doc'd) measured 319,060 B,
-    "enemy_hauler.glb": 300000, // I44 NEW cap (measured 271,956 B),
+    "enemy_hauler.glb": 350000, // I44 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v4 271,956 B; I133 v2 measured 314,816 B),
     "enemy_wasp.glb": 360000, // I108 v2 remaster cap (measured 253,136 B),
     "enemy_beacon.glb": 335000, // I107 v2 remaster cap (measured 316,940 B)
     "enemy_sweeper.glb": 420000, // I47 v2 remaster cap (measured 401,952 B)
@@ -326,15 +326,15 @@ test("I37: warden boss v2 GLB - 3 flat identity nodes + per-prim tris EXACT (12,
   assert.equal(pp["VR_Boss_Core"].color, true);
 });
 
-test("I40: phantom v7 GLB - 4 flat identity nodes + per-prim tris EXACT (8,230 total) + hull footprint pins + COLOR_0", () => {
+test("I133: phantom v2 GLB remaster - 4 flat identity nodes + per-prim tris EXACT (8,970 total) + hull footprint pins + COLOR_0", () => {
   const d = all()["enemy_phantom.glb"];
   assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Hull", "VR_Nose", "VR_PodL", "VR_PodR"].sort());
   const p = byName(d);
   assert.equal(p["VR_Hull"].tris, 5418);
-  assert.equal(p["VR_Nose"].tris, 732);
-  assert.equal(p["VR_PodL"].tris, 1040);
-  assert.equal(p["VR_PodR"].tris, 1040);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8230);
+  assert.equal(p["VR_Nose"].tris, 816);
+  assert.equal(p["VR_PodL"].tris, 1368);
+  assert.equal(p["VR_PodR"].tris, 1368);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8970);
   assert.ok(Math.abs(p["VR_Hull"].xspan - 1.68) / 1.68 < 0.02, "phantom hull xspan drift");
   assert.ok(Math.abs(p["VR_Hull"].yspan - 0.61) / 0.61 < 0.02, "phantom hull yspan drift");
   assert.ok(Math.abs(p["VR_Hull"].zspan - 0.75) / 0.75 < 0.02, "phantom hull zspan drift");
@@ -344,14 +344,14 @@ test("I40: phantom v7 GLB - 4 flat identity nodes + per-prim tris EXACT (8,230 t
   assert.equal(p["VR_PodR"].color, true);
 });
 
-test("I40: bulwark v3 GLB - 3 flat identity nodes + per-prim tris EXACT (7,408 total) + shield footprint pins + COLOR_0", () => {
+test("I133: bulwark v2 GLB remaster - 3 flat identity nodes + per-prim tris EXACT (8,416 total) + shield footprint pins + COLOR_0", () => {
   const d = all()["enemy_bulwark.glb"];
   assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Core", "VR_Shield", "VR_Spine"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Core"].tris, 1122);
-  assert.equal(p["VR_Shield"].tris, 4146);
-  assert.equal(p["VR_Spine"].tris, 2140);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 7408);
+  assert.equal(p["VR_Core"].tris, 1266);
+  assert.equal(p["VR_Shield"].tris, 4698);
+  assert.equal(p["VR_Spine"].tris, 2452);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8416);
   assert.ok(Math.abs(p["VR_Shield"].yspan - 2.09) / 2.09 < 0.02, "bulwark shield yspan drift");
   assert.ok(Math.abs(p["VR_Shield"].zspan - 2.19) / 2.19 < 0.02, "bulwark shield zspan drift");
   assert.ok(Math.abs(p["VR_Spine"].xspan - 0.955) / 0.955 < 0.02, "bulwark spine xspan drift");
@@ -402,15 +402,15 @@ test("I43: gunship v2 remaster GLB - 3 flat identity nodes + per-prim tris EXACT
   assert.equal(p["VR_Gunship_Bay"].color, true);
 });
 
-test("I44: hauler v4 GLB - 5 flat identity nodes + per-prim tris EXACT (7,722 total) + COLOR_0", () => {
+test("I133: hauler v2 GLB remaster - 5 flat identity nodes + per-prim tris EXACT (9,090 total) + COLOR_0", () => {
   const d = all()["enemy_hauler.glb"];
   const p = byName(d);
-  assert.equal(p["VR_Hull"].tris, 5460);
-  assert.equal(p["VR_Hatch"].tris, 456);
-  assert.equal(p["VR_SponsonL"].tris, 622);
-  assert.equal(p["VR_SponsonR"].tris, 622);
-  assert.equal(p["VR_Stack"].tris, 562);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 7722);
+  assert.equal(p["VR_Hull"].tris, 5612);
+  assert.equal(p["VR_Hatch"].tris, 744);
+  assert.equal(p["VR_SponsonL"].tris, 822);
+  assert.equal(p["VR_SponsonR"].tris, 822);
+  assert.equal(p["VR_Stack"].tris, 1090);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 9090);
   assert.equal(p["VR_Hull"].color, true);
   assert.equal(p["VR_Hatch"].color, true);
   assert.equal(p["VR_SponsonL"].color, true);
