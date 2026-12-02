@@ -2547,3 +2547,4 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
 
   DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,450 B / 118 (I125 close) pre, B1 10,884,451 B / 118 post (+1 B: esbuild minifies the config comment, ships the [6,9.5] value; code-only, ceiling 15,000,000 B unchanged)].
 
+  LIVEVERIFY126 PASS (liveVerify126.cjs after the dd067c8 gh-pages push): dist/src/core/config.js served sha16 91BB3EEF73A6BFFD MATCH (200, first attempt); I126 CLOSED.
