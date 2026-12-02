@@ -2285,3 +2285,37 @@ I118 - Graze + damage feedback hierarchy (graze/hit/heavy distinct cues)
   exact [grazeRadius(1.4,2.0) === 3.4], grazeFire -> graze.n === 1 + score +25 +
   chip "GRAZE 1" visible, ft 0 ms, noNaN, console 0-0).
   LIVEVERIFY118 PASS (liveVerify118.cjs after the 37f457d gh-pages push): the 5 touched src files (src/core/graze.js + src/main.js + src/core/enemies.js + src/core/config.js + src/render/audio.js) served sha16 MATCH (all 200); I118 CLOSED.
+
+I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
+  Goal: I116 encounter windows arrive unannounced - the player learns a window
+  changed only by running into it; I119 previews the NEXT window's type ~3 s
+  before its boundary with a top-center HUD chip (type + eta), so the player
+  can set up (boost into corridors, brace for rock fields / formations /
+  ambushes).
+  Design: design/scope-check-I119.md FROZEN. NEW src/core/telegraph.js -
+  telegraphFor(seed, enc, z, speed, lead, segLen) -> {type, winIdx, eta} | null,
+  pure + stateless (no new sim state); mirrors the budgetFor() branch
+  (enc.endless ? encounterForWrap : encounterFor); window w boundary at
+  z = w*enc.winSegs*segLen (180 u); preview valid while 0 < eta <= lead.
+  tests/telegraph.test.js (12, frozen seed 42): wrap/linear parity, boundary
+  exactness (z=179.x -> win 1, z=180 -> null), lead clamp, degenerate inputs
+  (z<0 / speed<=0 / segLen<=0 / lead<=0) null. config.js: encounters.telegraph
+  { lead: 3.0 } (minified telegraph:{lead:3}). main.js: chip div (id
+  vr-telegraph, top:124, display:none default) + TELEGRAPH_LABEL (corridor
+  OPEN CORRIDOR / rockfield ROCK FIELD / cometstorm COMET STORM / formation
+  ENEMY FORMATION / ambush AMBUSH) + TELEGRAPH_COLOR (corridor cyan /
+  rockfield+formation amber / ambush red); frame() IIFE computes telegraphFor
+  only while screen==='play' && !paused, write-on-change color + text
+  (LABEL + 2sp + eta.toFixed(1)+'s'), hides on null; restart() resets the
+  chip; __vr.winProbe() debug hook += z/speed/k/winIdx/winSeg/next.
+  En-route root cause: first SMOKE119 run threw "Cannot read properties of
+  undefined (reading 'winIdx')" - the ff-loop eval returns {n, probe} but the
+  script read aj1.next; fixed to aj1.probe.next (smoke-script bug only, no src).
+  Tests 547/547. DIST RE-BASELINE WITH MEASUREMENT [B0 10,697,569 B / 115 pre,
+  B1 10,699,332 B / 116 post (+1,763 B; +1 file dist/src/core/telegraph.js)].
+  SMOKE119 PASS (smoke119.cjs headless CDP 4229/9229: served literals 3/3
+  [telegraph.js + main.js + config minified telegraph:{lead:3}], core boundaries
+  exact [z0 null / at179 {corridor, winIdx 1, eta 0.0714} / at180 null / lead
+  3], live chip "OPEN CORRIDOR  2.1s" visible (block) approaching the z=180
+  boundary, chip hidden (none) after crossing into win 1, ft 0.1 ms, noNaN,
+  console 0-0).

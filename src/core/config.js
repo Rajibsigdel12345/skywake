@@ -93,6 +93,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     firstWins: 2,      // opening stretch: plain corridors
     firstType: "formation",// the first post-intro window is ALWAYS this (first enemy contact ~seg 6, guaranteed for every seed)
     breather: { after: ["formation", "ambush"], type: "corridor" }, // I13: a heavy window is never followed by another heavy window (guaranteed breather)
+    telegraph: { lead: 3.0 }, // I119: encounter telegraph lead (s) - the coming-up chip window
     sectors: [         // doc 5.1 - cumulative window counts, clamped at last;
       // I14: per-sector difficulty scale (doc 9 step: difficulty scaling) - the
       // enemy spawner multiplies enemy hp and speed by diff (1.0 -> 1.6).

@@ -24,6 +24,7 @@ import { WardenRun } from "./core/boss.js"; // I17
 import { runSummary, fmtTime } from "./core/runStats.js"; // I18+I57
 import { taRemaining, taIsOver, taUrgent, taFormat, taBestRecord } from "./core/timeAttack.js"; // I114: TA core
 import { windowInfo, sectorOf, sectorOfWrap, makeEndlessEnc } from "./core/encounters.js"; // I54: atmo sector index + I63: NG+ wrap
+import { telegraphFor } from "./core/telegraph.js"; // I119: encounter telegraph (pure)
 import { levelTable, levelAt, levelAtWrap, bossQueue, bossQueueFrom } from "./core/levels.js"; // I57: campaign level table + I58 bossQueueFrom + I63: levelAtWrap
 import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.js"; // I58: checkpoint save
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
@@ -1196,6 +1197,10 @@ const grazeChip = document.createElement("div"); // I118: graze counter chip (pa
 grazeChip.style.cssText = "font-size:11px;letter-spacing:.08em;white-space:nowrap;color:rgba(159,232,255,.85);display:none;margin-top:2px;";
 grazeChip.id = "vr-graze-chip";
 hudTL.appendChild(grazeChip);
+const telegraphChip = el("position:fixed;top:124px;left:50%;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;font:700 13px Consolas,monospace;letter-spacing:.18em;white-space:nowrap;text-shadow:0 0 10px rgba(0,0,0,.6),0 1px 3px rgba(0,0,0,.8);"); // I119: encounter telegraph chip (top-center, below bossBanner 44 / puBanner 88)
+telegraphChip.id = "vr-telegraph";
+const TELEGRAPH_LABEL = { corridor: "OPEN CORRIDOR", rockfield: "ROCK FIELD", cometstorm: "COMET STORM", formation: "ENEMY FORMATION", ambush: "AMBUSH" }; // I119
+const TELEGRAPH_COLOR = { corridor: "rgba(159,232,255,.85)", rockfield: "rgba(159,232,255,.85)", cometstorm: "rgba(159,232,255,.85)", formation: "rgba(255,215,106,.9)", ambush: "rgba(255,138,122,.9)" }; // I119
 const puBanner = el("position:fixed;top:88px;left:50%;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;font:800 20px Consolas,monospace;letter-spacing:.22em;color:#ffd76a;text-shadow:0 0 12px rgba(255,180,40,.55),0 1px 3px rgba(0,0,0,.8);"); // I92 pickup banner
 puBanner.id = "vr-pu-banner";
 const hudTR = el("position:fixed;top:12px;right:14px;z-index:10;pointer-events:none;font:600 15px/1.4 Consolas,monospace;color:#8fd0ff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:right;");
@@ -1709,6 +1714,7 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   get menu() { return { screen: menu.screen, runAlive: menu.runAlive, over: menu.over, inTitle, view: settings.view, quality: settings.quality, dpr: Number(renderer.getPixelRatio().toFixed(2)) }; }, // I56 debug probe (debug-only): menu state + applied settings
   menuNew() { restart(); return menuGo("start-new"); }, // I56 debug hook (debug-only)
   grazeFire() { const cb = CONFIG.enemies.bullet; const rs = CONFIG.ship.radius + cb.radius; const band = CONFIG.ship.graze.band; if (enemies.bullets.length >= cb.max) return false; enemies.bullets.push({ x: flight.x + rs + band / 2, y: flight.y, z: flight.z + 30, vx: 0, vy: 0, vz: -34, life: cb.life }); return true; }, boltProbe() { return enemies.bullets.map(x => ({ x: +x.x.toFixed(2), y: +x.y.toFixed(2), z: +x.z.toFixed(2), life: +x.life.toFixed(2), g: !!x.grazed })); }, // I118 debug hook (debug-only): enemy bolt state
+  winProbe() { const segLen = CONFIG.world.segmentLen; const k = Math.floor(flight.z / segLen); const winIdx = Math.floor(k / CONFIG.encounters.winSegs); return { z: +flight.z.toFixed(2), speed: +flight.speed.toFixed(2), k, winIdx, winSeg: k - winIdx * CONFIG.encounters.winSegs, next: telegraphFor(field.seed, field.enc, flight.z, flight.speed, CONFIG.encounters.telegraph.lead, segLen) }; }, // I119 debug probe (debug-only): window/telegraph state
   get graze() { return { n: grazeCount }; }, // I118 debug probe (debug-only)
 menuTA() { restart(); timeAttackOn = true; return menuGo("start-new"); }, // I114 debug hook (debug-only)
 get ta() { return { on: timeAttackOn, runTime: +runTime.toFixed(2), remaining: +taRemaining(runTime, CONFIG.timeAttack.duration).toFixed(2), over: taIsOver(runTime, CONFIG.timeAttack.duration) }; }, // I114 debug hook
@@ -1813,7 +1819,7 @@ function restart() {
   runTime = 0; bossKilled = false; wardenDownT = 0; goShown = false; timeAttackOn = false; // I18: per-run summary state (bestScore persists); I114: TA off by default
   onbStart(); // I111: (re)arm first-run script + level telegraph
   powerups.clear(); bombInvulnT = 0; shieldPopT = 0; puBannerT = 0; magnetTrailT = 0; __vrHurt = false; // I92
-  grazeCount = 0; kickT = 0; grazeChip.textContent = ""; grazeChip.style.display = "none"; // I118: graze counter + kick reset
+  grazeCount = 0; kickT = 0; grazeChip.textContent = ""; grazeChip.style.display = "none"; // I118: graze counter + kick reset telegraphChip.style.display = "none"; // I119: hide the coming-up chip on a fresh run
   puBanner.style.display = "none"; puChips.textContent = ""; shieldDome.visible = false; // I92
   flashOp = 0;
   paused = false;
@@ -2386,6 +2392,16 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     hudWin = wNow;
     const wi = windowInfo(field.seed, field.enc, wNow);
     hudTL2.textContent = (ngPlusOn ? "NG+" + (wi.cycle + 1) + " " : "LV" + (wi.sector + 1) + " ") + wi.sectorName.toUpperCase() + " \u00B7 " + wi.type.toUpperCase(); // I57 + I63: LV line (NG+ shows the cycle)
+  }
+  { // I119: encounter telegraph - preview the next window type within the lead; play + unpaused only
+    const tgr = (menu.screen === "play" && !paused) ? telegraphFor(field.seed, field.enc, flight.z, flight.speed, CONFIG.encounters.telegraph.lead, CONFIG.world.segmentLen) : null;
+    if (tgr) {
+      const txt = (TELEGRAPH_LABEL[tgr.type] || tgr.type.toUpperCase()) + "  " + tgr.eta.toFixed(1) + "s";
+      const clr = TELEGRAPH_COLOR[tgr.type] || "rgba(159,232,255,.85)";
+      if (telegraphChip.style.display !== "block") telegraphChip.style.display = "block";
+      if (telegraphChip.style.color !== clr) telegraphChip.style.color = clr;
+      if (telegraphChip.textContent !== txt) telegraphChip.textContent = txt;
+    } else if (telegraphChip.style.display !== "none") telegraphChip.style.display = "none";
   }
   let boost = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
   if (tg && tg.locked) boost = "LOCK   " + boost;
