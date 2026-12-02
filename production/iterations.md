@@ -2694,3 +2694,39 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   gh-pages push): the 4 touched dist files (src/core/config.js 032431B574E20CE5, src/core/
   deckAim.js C09063E933FBD280, src/core/leadAim.js AFBF23491376CC95, src/main.js
   696D73BB535915F1) served sha16 MATCH (200, first attempt); I130 CLOSED.
+
+## I131 - pace-down: approach speed + comet speed + asteroid density (2026-12-02)
+
+Goal (user, verbatim): "slow down abit the pace of the game i think the asteroids come too fast
+for the player to tackle". Post-I129/I130 the world closes in too fast: 34% of comets spawn
+with <3 s time-to-contact.
+
+Changed: src/core/config.js (world block, 3 bands, config-only) + tests/encounters.test.js
+(I12 density pin re-measured) + design/scope-check-I131.md (new, LF).
+
+Baseline (probe .evidence/I126pace.mjs, 30 seeds x 60 s, dt 1/60, cruise FW=14):
+  closing p50 asteroid 21.73 / comet 34.04 (u/s); ttg mean asteroid 4.99 s / comet 3.19 s;
+  comet fast3 0.34; pass/s asteroid 1.299.
+
+Levers + measured effect (combined A/B, WITH MEASUREMENT):
+  P1 approach [6,9.5] -> [4.5,7.5]:   closing p50 21.73 -> 19.98, ttg mean 4.99 -> 5.43 s
+  P2 comet speed [17,24] -> [14,20]:  comet closing p50 34.04 -> 31.03, ttg 3.19 -> 3.57,
+                                       fast3 0.34 -> 0.14 (34% -> 14% hard windows)
+  P3 asteroids [5,8] -> [4,7] /seg:   pass/s 1.299 -> 1.056 (spawn n 2833 -> 2350)
+  Enemy approach untouched (p50 26.57 both arms - own speed band).
+
+Test: npm test 598/598 green. One re-pin WITH MEASUREMENT: encounters I12 density
+  [4,5,6,6,7,5] -> [3,3,5,4,6,5] (formation band [4,6]->[3,5], corridor [5,8]->[4,7];
+  RNG draw counts unchanged, streams aligned).
+
+SMOKE131 PASS (smoke131.cjs = smoke130 assertions re-run, fresh ports 4367/9367, 1280x720
+  ?debug=1 - all pace-invariant): boot VR / ftms 0.1 / noNaN / fieldLen 8 / y0=yW=yS=0
+  (deck lock) / xA 13.2 / reticle track / aimRest null / aimHardR {-0.479, 0.878} /
+  cRestFov 62 qRestFov 66 / fade settled / console 0-0.
+
+DIST RE-BASELINE WITH MEASUREMENT [B0 10,885,581 B / 119 (I130 close) pre, B1 10,885,583 B /
+119 post (+2 B comment text; ceiling 15,000,000 B unchanged)].
+
+Deploy: main 5e0aa9b pushed; gh-pages d01e954 (1 file changed: dist/src/core/config.js).
+LIVEVERIFY131 PASS (liveVerify131.cjs, FILES=[src/core/config.js]): served sha16
+71EE37C47E0BB744 == local (200, first attempt). I131 CLOSED.
