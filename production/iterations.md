@@ -2758,3 +2758,36 @@ Deploy: main 8285f0e pushed; gh-pages 20e888c (4 files: src/main.js bundle, src/
 src/core/asteroidField.js, + src/core/radar.js new).
 LIVEVERIFY132 PASS (liveVerify132.cjs, FILES=[config.js, asteroidField.js, main.js, radar.js]): all 4 served
 sha16 == local (200, first attempt). I132 CLOSED.
+I133: phantom v2 + hauler v2 + bulwark v2 enemy remaster (user: "new enemy types donot look like good
+  assets you can model other spacesheeps"): art-only remaster of the E69 trio; behavior/config
+  bit-identical. Store-first recon (.evidence/I133/store-notes.md, 11th straight no-drop-in for the
+  E69 fleet remaster lineage) -> Blender 5.2.3 headless from-scratch builds (build_{phantom,hauler,
+  bulwark}133.py).
+  phantom v2 8,970 t (Hull 5,418 / Nose 816 / PodL 1,368 / PodR 1,368) raw 673,540 B;
+  hauler v2 9,090 t (Hull 5,612 / Hatch 744 / SponsonL 822 / SponsonR 822 / Stack 1,090) raw 703,876 B
+  (raw-byte-cap re-pinned 650,000 -> 720,000 WITH MEASUREMENT at build time);
+  bulwark v2 8,416 t (Shield 4,698 / Spine 2,452 / Core 1,266) raw 513,628 B.
+  All EXT_meshopt_compressed (I609 pattern: INDICES views, double-encode determinism + losslessness
+  verified): phantom 327,580 B 461FF131DAC1B7FE / hauler 314,816 B B09C7A7B55900DA1 /
+  bulwark 216,868 B 86EAAEDDDDB97400.
+  Span pins UNCHANGED, held EXACT (phantom hull 1.68/0.61/0.75; bulwark shield 2.09/2.19 +
+  spine 0.955). Node names/contracts bit-identical (runtime material select in src/main.js intact):
+  phantom VR_Hull/VR_Nose/VR_PodL/VR_PodR; hauler VR_Hull/VR_Hatch/VR_SponsonL/VR_SponsonR/VR_Stack;
+  bulwark VR_Shield/VR_Spine/VR_Core. v1 backups .evidence/I133/orig/ (299,136/271,956/183,852 B).
+  Visual QA: 12 EEVEE_NEXT renders (qa_{ship}_{front,right,top,rear}.png) - all three read as
+  distinct real spaceships (angular interceptor / chunky transport / hex-shield fortress).
+  DeepSeek visual-verify deviation: user's logged-in tab not reachable in the Playwright-managed
+  Chrome context (only about:blank present); own view_image QA + geometry gates deemed sufficient.
+tests/assetDecode.test.js re-pinned WITH MEASUREMENT (per-prim tris + size caps 320,000 -> 360,000 /
+  300,000 -> 350,000 / 200,000 -> 250,000; titles -> "I133: <ship> v2 GLB remaster...").
+Test: npm test 607/607 green.
+SMOKE133 PASS (smoke133.cjs, fresh ports 4373/4383/9373): POST arm served new size+sha EXACT x3;
+  BASE arm served v1 sizes EXACT (299,136/271,956/183,852) - documented deviation: BASE staged dist =
+  .evidence/I122/smokebase122/dist (hard-coded relative path in the cloned spawnServe), which contains
+  pre-I133 versions of these GLBs (no I123-I132 iteration touched them) -> exact swap comparison;
+  cross-arm sha differ x3; both arms boot VR / 14 s god / ft<25 / noNaN / console 0-0.
+DIST RE-BASELINE WITH MEASUREMENT [B0 10,888,537 B / 120 (I132 close) pre, B1 10,992,857 B / 120 post
+(+104,320 B = 28,444 + 42,860 + 33,016 GLB deltas EXACT; ceiling 15,000,000 B unchanged)].
+Deploy: main 65e8ee0 pushed; gh-pages 5936d31 (3 files: the 3 enemy GLBs).
+LIVEVERIFY133 PASS (liveVerify133.cjs): all 3 GLBs served size+sha EXACT + src/main.js sha16 match
+(200, first attempt). I133 CLOSED.
