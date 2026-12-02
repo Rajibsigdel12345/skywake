@@ -2225,3 +2225,37 @@ I116 - Dynamic music stems (POLISH P2, roadmap-integration.md sec 3 item 6)
   stand in for ears. (One smoke-script bug fixed en route: the template rebuild
   dropped the ws.onmessage handler line, so CDP responses were never processed
   - Page.enable CDP_TIMEOUT; re-inserted the exact template line.)
+  LIVEVERIFY116 PASS (liveVerify116.cjs after the a11062a gh-pages push): src/core/musicStems.js
+  + src/main.js served sha16 MATCH (both 200); I116 CLOSED.
+I117 - Landmark atmosphere accents (roadmap item 7, I109 carry)
+  Goal: per-sector atmosphere (I54/I69/I82/I101) changed on sector boundaries but the I109
+  megastructures carried no atmosphere identity of their own; I117 adds the per-landmark
+  approach accent (fog color/near/far + both nebula pairs blend toward the landmark palette
+  within atmoRange 260 u ahead; relaxes after flyby). Render-only, 0 new draw calls,
+  no core sim change, no GLB.
+  Design: design/scope-check-I117.md FROZEN. NEW src/core/landmarkAtmo.js (pure:
+  boostWeight linear 0..1 [1 @ dz=0, 0 @ dz<0 / dz>=range / range<=0 / NaN], nearestAhead
+  first z>=shipZ on the sorted-z items contract, landmarkAtmo -> {idx,weight,dz}|null with
+  idx = id%1000) + tests/landmarkAtmo.test.js (11). config.js landmarks += atmoRange 260 +
+  atmo[5] identity palettes (fog [hex,near,far] + neb pair: beltgate 0x0a1a3a steel-blue,
+  gravecomet 0x062028 glacial-teal, brokenstation 0x1a1206 amber-dust, dominiongate 0x140a2e
+  violet, mothership 0x200a06 ember). main.js: atmo state += lmW/lmIdx + 5 pre-allocated
+  THREE.Color; atmoStep(dt, sec, shipZ); boost block after the I101 tint line (damped lmW,
+  snap-to-exact-0 when out of range -> bit-identical to I116); fog color/near/far accent
+  blend guarded lmW>0.001; both nebula loops accent-lerp after the sector color copy;
+  call site passes flight.z (landmarks.materialize/step run earlier in the frame);
+  __vr.lmAtmo probe. npm test 525/525 (514 + 11). Build clean: dist 10,695,725 B / 114
+  files (+1,788 B / +1 file vs I116).
+  SMOKE117 PASS (headless CDP 4224/9224): served dist modules (landmarkAtmo.js boostWeight/
+  nearestAhead literals, main.js landmarkAtmo literal, config atmoRange 260 + steel-blue
+  fog 662074 [minified decimal]); in-page core math EXACT (bw0 1, half 0.5, edge/neg/
+  noRange/NaN 0, nearestAhead 50, laOK idx 0 weight 0.23077 dz 200, null cases, range 260,
+  n 5); __vr.lmAtmo w=0 idx=-1 at menu boot; in play zTele(400) -> idx 0 w=0.31 damped
+  ramp (ship closes on Belt Gate z=600); ft 0.1 ms, noNaN, console 0-0.
+  En-route fixes: (a) edMain.cjs anchor-4 comment mismatch (verified L329 verbatim before
+  re-scripting; main.js all-or-nothing script threw before any write); (b) CRLF bare-LF
+  check /\n(?!\r)/ flags every CRLF line end (checks what FOLLOWS) - replaced with
+  strip-CRLF residual count; (c) smoke served-cfg checks use minified forms (space
+  stripped: atmoRange:260; hex -> decimal: 0x0a1a3a 662074).
+  Causality: weight 0 -> guarded applies + snap-to-exact-0 => bit-identical to I116 when
+  no landmark in range; menu boot inert (first landmark z=600 > 260).

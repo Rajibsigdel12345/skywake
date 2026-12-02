@@ -548,6 +548,14 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       { sector: 3, label: "Dominion Gate", z: 5740, x: 90,   y: -45, scale: 44, spin: 0.022,  yaw: 0.4 },  // L4 dominiongate
       { sector: 4, label: "Mothership", z: 7540, x: -120, y: 25,  scale: 52, spin: 0.012,  yaw: 0.9 },  // L5 mothership
     ],
+    atmoRange: 260,  // I117: u ahead of the ship over which the landmark accent ramps 0 -> 1
+    atmo: [ // I117: per-landmark accent palette (fog [color, near, far] + neb pair); blended over the sector base
+      { fog: [0x0a1a3a, 40, 236], neb: [0x4a8aff, 0x8a6a2a] }, // L1 Belt Gate - cold steel blue
+      { fog: [0x062028, 44, 250], neb: [0x2dd4bf, 0x67e8f9] }, // L2 Graveyard Comet - glacial teal
+      { fog: [0x1a1206, 40, 230], neb: [0xd8a84a, 0x8a7a5a] }, // L3 Broken Station - amber dust
+      { fog: [0x140a2e, 44, 250], neb: [0x8a5aff, 0xb04ad0] }, // L4 Dominion Gate - violet
+      { fog: [0x200a06, 40, 235], neb: [0xff5a2a, 0x8a3a2a] }, // L5 Mothership - ember
+    ],
   },
   onboarding: {   // I111: first-run script + level telegraph (seen flag persists: one script per browser)
     telegraphLead: 4.0, // s of travel before the next level boundary: INCOMING line

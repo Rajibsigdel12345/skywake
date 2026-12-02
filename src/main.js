@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { CONFIG } from "./core/config.js";
 import { FlightController } from "./core/flight.js";
 import { createLandmarks } from "./core/landmarks.js"; // I109
+import { landmarkAtmo } from "./core/landmarkAtmo.js"; // I117
 import { createOnboarding, telegraphText } from "./core/onboarding.js"; // I111
 import { bossWindowActive, isNarrow } from "./core/hudFade.js"; // I112: boss-window HUD fade + narrow breakpoint
 import { CameraRig } from "./core/cameraRig.js";
@@ -289,6 +290,7 @@ const atmo = {
   starC: new THREE.Color(0xcfe0ff), dirC: new THREE.Color(0xbfd4ff), dirI: 1.4,
   ambC: new THREE.Color(0x223344), neb1: new THREE.Color(0x2a4a8a), neb2: new THREE.Color(0x8a6a2a), nebO: 1, // I82: per-sector nebula opacity scale
   rockC: new THREE.Color(0x8d8272), cometC: new THREE.Color(0xcfd8e6), // I101: per-sector rock/comet tint (damped, render-only)
+  lmW: 0, lmIdx: -1, lmFogC: new THREE.Color(0x000000), lmN: 0, lmF: 0, lmNeb1: new THREE.Color(0x000000), lmNeb2: new THREE.Color(0x000000), // I117: per-landmark accent (pre-allocated, render-only)
   tgt: null,
 };
 function atmoTarget(sec) {
@@ -301,7 +303,7 @@ function atmoTarget(sec) {
     rockC: new THREE.Color(a.rock || 0x8d8272), cometC: new THREE.Color(a.comet || 0xcfd8e6), // I101: fallback = sector-0 base (bit-identity)
   };
 }
-function atmoStep(dt, sec) {
+function atmoStep(dt, sec, shipZ) { // I117: shipZ for landmark accent range
   const s = atmo.force === null ? sec : atmo.force;
   if (s !== atmo.sector) {
     atmo.sector = s;
@@ -326,8 +328,8 @@ function atmoStep(dt, sec) {
   atmo.drift += (t.drift - atmo.drift) * k; // I72 P1: damped drift (same ATMO_T time constant)
   atmo.nebO += (t.nebO - atmo.nebO) * k; // I82: damped nebula opacity scale
   atmo.ambC.lerp(t.ambC, k); atmo.neb1.lerp(t.neb1, k); atmo.neb2.lerp(t.neb2, k);
-  atmo.rockC.lerp(t.rockC, k); atmo.cometC.lerp(t.cometC, k); // I101: damped per-sector rock/comet tint (same ATMO_T)
-  scene.fog.color.copy(atmo.fogC); scene.fog.near = atmo.fogN; scene.fog.far = atmo.fogF;
+  atmo.rockC.lerp(t.rockC, k); atmo.cometC.lerp(t.cometC, k); // I101: damped per-sector rock/comet tint (same ATMO_T)  const lm = landmarkAtmo(landmarks.items, shipZ, CONFIG); // I117: per-landmark accent (pure core, no RNG)  if (lm && lm.idx !== atmo.lmIdx) {    const a = CONFIG.landmarks.atmo[lm.idx];    atmo.lmIdx = lm.idx;    atmo.lmFogC.setHex(a.fog[0]); atmo.lmN = a.fog[1]; atmo.lmF = a.fog[2];    atmo.lmNeb1.setHex(a.neb[0]); atmo.lmNeb2.setHex(a.neb[1]);  }  const lmWt = lm ? lm.weight : 0;  atmo.lmW += (lmWt - atmo.lmW) * k; if (lmWt === 0 && atmo.lmW < 0.001) atmo.lmW = 0; // I117: snap to exact 0 -> bit-identical when out of range
+  scene.fog.color.copy(atmo.fogC); scene.fog.near = atmo.fogN; scene.fog.far = atmo.fogF;  if (atmo.lmW > 0.001) { scene.fog.color.lerp(atmo.lmFogC, atmo.lmW); scene.fog.near = atmo.fogN + (atmo.lmN - atmo.fogN) * atmo.lmW; scene.fog.far = atmo.fogF + (atmo.lmF - atmo.fogF) * atmo.lmW; } // I117
   dir.color.copy(atmo.dirC); dir.intensity = atmo.dirI;
   amb.color.copy(atmo.ambC);
   rockMat.color.copy(atmo.rockC); cometMat.color.copy(atmo.cometC); // I101: shared singletons - 0 extra draw calls, 0 core sim
@@ -337,11 +339,13 @@ function atmoStep(dt, sec) {
   for (let i = 0; i < nebs.length; i++) {
     const m = nebs[i].material;
     m.color.copy(i % 2 === 0 ? atmo.neb1 : atmo.neb2);
+    if (atmo.lmW > 0.001) m.color.lerp(i % 2 === 0 ? atmo.lmNeb1 : atmo.lmNeb2, atmo.lmW); // I117
     m.opacity = (0.06 + 0.02 * (i % 3)) * (i % 2 === 1 ? 1 - 0.65 * atmo.fading : 1) * atmo.nebO; // I82
   }
   for (let i = 0; i < nebsP.length; i++) {
     const m = nebsP[i].material;
     m.color.copy(i % 2 === 0 ? atmo.neb1 : atmo.neb2);
+    if (atmo.lmW > 0.001) m.color.lerp(i % 2 === 0 ? atmo.lmNeb1 : atmo.lmNeb2, atmo.lmW); // I117
     m.opacity = (0.15 + 0.045 * (i % 3)) * (i % 2 === 1 ? 1 - 0.65 * atmo.fading : 1) * atmo.nebO; // I99
   }
 }
@@ -1716,7 +1720,7 @@ get ta() { return { on: timeAttackOn, runTime: +runTime.toFixed(2), remaining: +
   bossKill() { const b = warden.warden; if (!b || b.dead) return false; b.hp = 0; b.dead = true; onBossDestroyed({ x: b.x, y: b.y, z: b.z }); return true; }, // I57 debug hook
   bossDmg(frac) { const b = warden.warden; if (!b || b.dead) return false; b.hp = Math.max(0.001, b.maxHp * frac); return b.hp; }, // I73 debug hook (set the hp fraction; no RNG, no kill)
   get level() { const lvFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); return { idx: lvFull.idx, ngPlus: ngPlusOn, cycle: lvFull.cycle, z: Math.round(flight.z), status: warden.status, killed: warden.killed, down: Number(wardenDownT.toFixed(2)), pendingClear, pendingVictory }; }, // I57 + I63 probe
-  get boss() { const b = warden.warden; if (!b) return null; return { status: warden.status, name: b.name, phase: b.phase, hp: b.hp, x: +b.x.toFixed(3), streamN: b.streamN, tele: +b.barrageTele > 0, stream: !!b.cfg.barrage.stream, sway: !!b.cfg.sway, ringFrom: b.cfg.ring.from, ringShots: b.ringShots }; }, // I62/I73 debug probe (debug-only)
+  get boss() { const b = warden.warden; if (!b) return null; return { status: warden.status, name: b.name, phase: b.phase, hp: b.hp, x: +b.x.toFixed(3), streamN: b.streamN, tele: +b.barrageTele > 0, stream: !!b.cfg.barrage.stream, sway: !!b.cfg.sway, ringFrom: b.cfg.ring.from, ringShots: b.ringShots }; }, // I62/I73 debug probe (debug-only)  get lmAtmo() { return { w: +atmo.lmW.toFixed(3), idx: atmo.lmIdx, items: landmarks.items.length }; }, // I117 probe (debug-only)
   get campaign() { let raw = null; try { raw = localStorage.getItem(CAMPAIGN_KEY); } catch (e) {} return { cleared: campaignCleared, raw }; }, // I58 debug probe (debug-only)
   get toast() { return { t: Number(toastT.toFixed(2)), text: toastText }; }, // I57 probe
   get onb() { return { seen: onbSeen, active: onb ? { fired: onb.ids().join(","), done: onb.done() } : null, tele: telegraphedZEnd }; }, // I111 probe (debug-only)
@@ -2257,7 +2261,7 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
   const lmX = landmarks.crossed(flight.z); // I110: flyby crossing (pure core; monotonic flight.z)
   if (lmX.length > 0 && toastT <= 0.3 && menu.screen === "play") { toastText = lmX[0].label.toUpperCase(); toastT = 2; sfx.play("chime", (ngPlusOn ? levelAtWrap : levelAt)(flight.z).idx); } // I110: landmark flyby beat (I113: sector motif) (skip-if-busy: level/NG+ toasts win)
   const wNowAtmo = Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs); // I63
-  atmoStep(dt, (field.enc.endless ? sectorOfWrap : sectorOf)(field.enc, wNowAtmo)); // I54 P6: sector atmosphere (I63: NG+ wrap; base is bit-identical - field.enc IS CONFIG.encounters)
+  atmoStep(dt, (field.enc.endless ? sectorOfWrap : sectorOf)(field.enc, wNowAtmo), flight.z); // I54 P6: sector atmosphere (I63: NG+ wrap; base is bit-identical - field.enc IS CONFIG.encounters)
   if (flashOp > 0) {
     flashEl.style.opacity = String(flashOp);
     flashOp = Math.max(0, flashOp - dt * 1.6);
