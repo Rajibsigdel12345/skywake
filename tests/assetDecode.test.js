@@ -191,7 +191,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "boss.glb": 260000, // I37 NEW cap (v1 79,996 B; v2 measured 202,216 B)
     "enemy_phantom.glb": 360000, // I40 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v7 299,136 B; I133 v2 measured 327,580 B)
     "enemy_bulwark.glb": 250000, // I40 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v3 183,852 B; I133 v2 measured 216,868 B)
-    "enemy_hunter.glb": 130000, // I41 NEW cap (measured 104,884 B)
+    "enemy_hunter.glb": 140000, // I41 cap; I141 v4 remaster re-pin WITH MEASUREMENT (I79 v3 92,240 B; I141 v4 measured 120,916 B)
     "enemy_sentry.glb": 150000, // I42 cap; I89 v3 store-first remaster (Kenney turret_double CC0) measured 132,772 B,
     "enemy_gunship.glb": 335000, // I43 cap; I106 v2 remaster (Blender from-scratch, store-first recon doc'd) measured 319,060 B,
     "enemy_hauler.glb": 350000, // I44 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v4 271,956 B; I133 v2 measured 314,816 B),
@@ -277,11 +277,11 @@ test("I123: splitter v4 GLB - single node VR_Splitter + 1 prim + tris EXACT 7,41
   assert.equal(d.prims[0].color, true);
 });
 
-test("I86: artillery v3 GLB - single node VR_Artillery + 1 prim + tris EXACT 5,624 + forward xspan 3.55 (+/-2%) + sponson zspan 1.86 (+/-2%) + COLOR_0", () => {
+test("I141: artillery v4 GLB - single node VR_Artillery + 1 prim + tris EXACT 7,484 + forward xspan 3.55 (+/-2%) + sponson zspan 1.86 (+/-2%) + COLOR_0", () => {
   const d = all()["artillery.glb"];
   assert.deepEqual(d.nodeNames, ["VR_Artillery"]);
   assert.equal(d.prims.length, 1);
-  assert.equal(d.prims[0].tris, 5624);
+  assert.equal(d.prims[0].tris, 7484);
   assert.ok(Math.abs(d.prims[0].xspan - 3.55) / 3.55 < 0.02, "artillery forward xspan drift");
   assert.ok(Math.abs(d.prims[0].zspan - 1.86) / 1.86 < 0.02, "artillery sponson-to-sponson zspan drift");
   assert.equal(d.prims[0].color, true);
@@ -360,15 +360,15 @@ test("I133: bulwark v2 GLB remaster - 3 flat identity nodes + per-prim tris EXAC
   assert.equal(p["VR_Spine"].color, true);
 });
 
-test("I79: hunter v3 GLB - 3 flat identity nodes + per-prim tris EXACT (6,272 total) + hull/fin footprint pins + COLOR_0", () => {
+test("I141: hunter v4 GLB - 3 flat identity nodes + per-prim tris EXACT (8,376 total) + hull/fin footprint pins + COLOR_0", () => {
   const d = all()["enemy_hunter.glb"];
   assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Hunter_Core", "VR_Hunter_Fin", "VR_Hunter_Hull"].sort());
   const p = byName(d);
-  assert.equal(p["VR_Hunter_Core"].tris, 1060);
-  assert.equal(p["VR_Hunter_Fin"].tris, 1884);
-  assert.equal(p["VR_Hunter_Hull"].tris, 3328);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 6272);
-  assert.ok(Math.abs(p["VR_Hunter_Hull"].xspan - 2.435) / 2.435 < 0.02, "hunter hull xspan drift");
+  assert.equal(p["VR_Hunter_Core"].tris, 1248);
+  assert.equal(p["VR_Hunter_Fin"].tris, 2604);
+  assert.equal(p["VR_Hunter_Hull"].tris, 4524);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8376);
+  assert.ok(Math.abs(p["VR_Hunter_Hull"].xspan - 2.9) / 2.9 < 0.02, "hunter hull xspan drift (I141 v4 tail extended: nose +1.35 held, tail -1.085 -> -1.55)");
   assert.ok(Math.abs(p["VR_Hunter_Fin"].yspan - 1.294) / 1.294 < 0.02, "hunter fin yspan drift");
   assert.equal(p["VR_Hunter_Core"].color, true);
   assert.equal(p["VR_Hunter_Fin"].color, true);
