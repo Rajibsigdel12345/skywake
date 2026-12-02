@@ -1470,7 +1470,7 @@ let onbSeen = (() => { try { return localStorage.getItem(ONB_KEY) === "1"; } cat
 let telegraphedZEnd = null; // I111: boundary already announced this run
 function onbStart() { onb = onbSeen ? null : createOnboarding(CONFIG.onboarding.steps); telegraphedZEnd = null; }
 function onbFire(s) { if (s && toastT <= 0.3 && menu.screen === "play") { toastText = s.text; toastT = 3; } } // I111 (skip-if-busy: level/NG+/flyby toasts win)
-function onbTelegraph(lvFull) { if (ngPlusOn || !lvFull.next || telegraphedZEnd === lvFull.zEnd || toastT > 0.3) return; if (!telegraphText(flight.z, flight.speed, lvFull.next, lvFull.zEnd, CONFIG.onboarding.telegraphLead)) return; toastText = "INCOMING \u00B7 " + lvFull.next.toUpperCase(); toastT = 2.5; telegraphedZEnd = lvFull.zEnd; sfx.play("chime"); } // I111
+function onbTelegraph(lvFull) { if (ngPlusOn || !lvFull.next || telegraphedZEnd === lvFull.zEnd || toastT > 0.3) return; if (!telegraphText(flight.z, flight.speed, lvFull.next, lvFull.zEnd, CONFIG.onboarding.telegraphLead)) return; toastText = "INCOMING \u00B7 " + lvFull.next.toUpperCase(); toastT = 2.5; telegraphedZEnd = lvFull.zEnd; sfx.play("chime", lvFull.idx); } // I111 (I113: sector motif)
 let bossPaletteIdx = -1; // I57: last applied variant tint
 let bestScore = 0;
 try { bestScore = Number(localStorage.getItem("voidrunner-flight.best")) || 0; } catch (e) { bestScore = 0; }
@@ -2225,7 +2225,7 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
   }
   landmarks.materialize(flight.z); landmarks.step(dt, flight.z); syncLandmarks(); // I109: per-sector scrolling landmarks (scenery, all screens)
   const lmX = landmarks.crossed(flight.z); // I110: flyby crossing (pure core; monotonic flight.z)
-  if (lmX.length > 0 && toastT <= 0.3 && menu.screen === "play") { toastText = lmX[0].label.toUpperCase(); toastT = 2; sfx.play("chime"); } // I110: landmark flyby beat (skip-if-busy: level/NG+ toasts win)
+  if (lmX.length > 0 && toastT <= 0.3 && menu.screen === "play") { toastText = lmX[0].label.toUpperCase(); toastT = 2; sfx.play("chime", (ngPlusOn ? levelAtWrap : levelAt)(flight.z).idx); } // I110: landmark flyby beat (I113: sector motif) (skip-if-busy: level/NG+ toasts win)
   const wNowAtmo = Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs); // I63
   atmoStep(dt, (field.enc.endless ? sectorOfWrap : sectorOf)(field.enc, wNowAtmo)); // I54 P6: sector atmosphere (I63: NG+ wrap; base is bit-identical - field.enc IS CONFIG.encounters)
   if (flashOp > 0) {

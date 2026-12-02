@@ -10,9 +10,12 @@
 //   overdrive  triangle 280 -> 920 Hz, 0.30 s (overdrive pickup)
 //   bomb       sine 150 -> 38 Hz, 0.45 s + low-passed noise burst
 //   chime      sine 523/784 Hz, 0.7-0.9 s    (I110: landmark flyby, distant bell)
+//                 (I113: transposed to the current sector's pentatonic root, C D E G A)
 // Per-bus volume: one SFX bus (off/half/full -> gain 0/0.5/1 via sfxGainFor).
 
 import { sfxGainFor, musicGainFor } from "../core/menuState.js"; // I95: + music bus
+import { chimeTones } from "../core/chimeScale.js"; // I113: per-sector chime motif
+import { CONFIG } from "../core/config.js"; // I113: chime roots
 
 export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup", "chime"]);
 
@@ -86,7 +89,7 @@ export function createSfx() {
   }
 
   return {
-    play(name) {
+    play(name, sector) { // I113: sector (optional) routes the chime motif
       if (SFX_CUES.indexOf(name) === -1) return null;
       const now = Date.now();
       const gap = MIN_GAPS[name] || 0;
@@ -105,7 +108,7 @@ export function createSfx() {
         case "boom": tone("sine", 200, 45, 0.35, 0.3); noiseBurst(0.2, 0.25, 600); break;
         case "hurt": tone("sawtooth", 180, 60, 0.25, 0.3); noiseBurst(0.15, 0.3, 400); break;
         case "levelup": tone("sine", 440, 440, 0.09, 0.2, 0); tone("sine", 660, 660, 0.09, 0.2, 0.09); tone("sine", 880, 880, 0.12, 0.2, 0.18); break;
-        case "chime": tone("sine", 523.25, 523.25, 0.7, 0.06, 0); tone("sine", 783.99, 783.99, 0.9, 0.05, 0.14); break; // I110: landmark flyby (distant bell)
+        case "chime": { const ct = chimeTones(sector, CONFIG.chime.roots); tone("sine", ct.f1, ct.f1, 0.7, 0.06, 0); tone("sine", ct.f2, ct.f2, 0.9, 0.05, 0.14); break; } // I110: landmark flyby (distant bell)
       }
       lastAt[name] = now;
       plays[name] = (plays[name] || 0) + 1;

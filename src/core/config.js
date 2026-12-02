@@ -550,4 +550,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       { id: "pickup", event: "pickup", fallback: 120, text: "GRAB ORBS - POWER-UPS" },
     ],
   },
+  chime: {    // I113: per-sector chime motif - the I110 bell transposed to each sector
+    roots: [523.25, 587.33, 659.25, 783.99, 880.0], // C D E G A pentatonic climb L1..L5; s0 = classic C5/G5
+  },
 });

@@ -2107,3 +2107,27 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
   hudTL1 12px fits (194/194), boss fade works at 360. Screenshots verified
   (ahead/active/360 menu/360 boss).
 
+## I113 - Per-sector chime motifs (2026-12-02)
+
+- Goal (roadmap POLISH P3): the I110 landmark/telegraph bell was a fixed
+  C5/G5 pair. I113 transposes it per sector: each of the 5 sectors carries a
+  pentatonic root (C D E G A across L1..L5) and the bell rings root +
+  perfect fifth, so the run climbs in pitch as it flies deeper. Sector 0 is
+  bit-identical to the classic I110 bell.
+- Core: src/core/chimeScale.js NEW (pure): CHIME_FIFTH 1.5; chimeTones(sector,
+  roots) -> { f1, f2, root } - wrap-safe (NG+ cycles), negative-safe,
+  fractional truncates, undefined/NaN fall back to sector 0. tests/chimeScale.test.js
+  +6 (s0 classic bell, all 5 roots, wrap 5/7/100, negative, fractional+NaN, 2-entry table).
+- Config: src/core/config.js + chime block (roots [523.25, 587.33, 659.25, 783.99, 880.0]).
+- Render: src/render/audio.js - play(name, sector) (optional 2nd arg); chime case
+  now rings chimeTones(sector, CONFIG.chime.roots) [imports chimeTones + CONFIG].
+  src/main.js - both call sites pass the current sector: onbTelegraph (lvFull.idx)
+  + landmark flyby ((ngPlusOn ? levelAtWrap : levelAt)(flight.z).idx).
+- npm test 482/482. npm run build: dist 10,686,928 B / 110 files
+  (+460 B / +1 file = dist/src/core/chimeScale.js vs I112 10,686,468 B / 109).
+- SMOKE113 PASS (smoke113.cjs, headless CDP, port 4217, 1280x720 ?debug=1):
+  served chimeScale.js + config roots (minified form) ok; in-page REAL config+core
+  import: chimeTones(3).f1 783.99 / f2 1175.985, wrap 7->2, undefined->0;
+  menuNew+god, zTele(615) crossed the Belt Gate landmark -> flyby toast + chime
+  call site (headless AudioContext-less no-op, no throw); zTele(1300) telegraph
+  call site; ft 16.6ms, noNaN, console 0-0, 0 exceptions.
