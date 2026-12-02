@@ -66,7 +66,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     sizeMix: { L: 0.18, M: 0.42 },    // S = remainder 0.40
     radius: { L: 2.6, M: 1.5, S: 0.9 },
     radiusJitter: [0.9, 1.1],
-    approach: [7, 11], // own approach speed toward the ship (adds to closing) - I66 P3: paced down, I74: paced down again
+    approach: [6, 9.5], // own approach speed toward the ship (adds to closing) - I66 P3: paced down, I74: paced down again, I126: post-deck pace pass [6,9.5] WITH MEASUREMENT (probe I126pace: closing p99 24.99->23.49, mean ttg 4.72->4.99 s)
     drift: 2.5,         // lateral/vertical drift speed - I74: 3 -> 2.5 (readable lateral motion)
     spin: 1.2,          // max spin
     variantB: 0.25,     // chance of the _B material variant

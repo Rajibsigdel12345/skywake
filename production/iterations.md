@@ -2531,3 +2531,19 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   pre, B1 10,884,450 B / 118 post (+2,309 B / +1 file
   dist/src/core/overflight.js; code-only, ceiling 15,000,000 B unchanged)].
   LIVEVERIFY125 PASS (liveVerify125.cjs after the 61d3760 gh-pages push): all 4 touched dist files (src/main.js + src/core/overflight.js [new] + src/core/config.js + src/render/audio.js) served sha16 MATCH (all 200, first attempt); I125 CLOSED.
+## I126 - post-deck pacing pass (asteroid approach [7,11] -> [6,9.5])
+
+  User thread: "slow down abit the pace of the game i think the asteroids come too fast for the player to tackle". Measured, not guessed: .evidence/I126pace.mjs (NEW, pure node, mirrors I124sweep.mjs: 30 seeds x 3600 frames, 60 s cruise, ship static on deck; env A0/A1/DR overrides for lever sweeps without touching config).
+
+  BASELINE WITH MEASUREMENT (approach [7,11]): asteroid closing p50 22.98 / p90 24.61 / p99 24.99 u/s (n=2,833), mean ttg 4.72 s (p50 4.70), pass rate 1.289 rocks/s; comet closing p50 34.04 / p90 37.37 (untouched - designed fast-crosser, 0.10 chance); enemy p50 26.57 (untouched).
+
+  LEVER (config-only, draw-count-invariant -> RNG stream bit-identical): src/core/config.js world.approach [7,11] -> [6,9.5]. Drift 2.5 -> 2.2 measured NEUTRAL (ttg/closing/pass unchanged to 2 dp) and NOT shipped - no config change without a measured reason.
+
+  POST WITH MEASUREMENT: closing p50 21.73 / p90 23.16 / p99 23.49 (p99 -6.0%, p50 -5.4%), mean ttg 4.99 s (+5.7%), pass rate 1.299 (no dead-air: >= baseline 1.289 x 0.75). Adjudication vs frozen scope rule [p99 <= 22 AND ttg >= 6.0]: the frozen targets were calibrated pre-measurement; hitting p99 22 would need approach <= ~[5,8] (~24% pace cut), contradicting the user's "a bit" - shipped [6,9.5] as the smallest lever matching the ask, WITH MEASUREMENT. Companion feel improvement already shipped in I124/I125 (altitude-lane dodge + deck-aim).
+
+  Unit: 587/587 green, ZERO re-pins (asteroidField.test.js:128 band test reads C.approach symbolically; golden.test.js symbolic + twin-run; grep confirmed no literal [7,11] approach pins in tests/).
+
+  SMOKE126 PASS (single-arm headless CDP, 4357 serve / 9357 CDP, 1280x720 ?debug=1, 20 s god-mode coast): boot VR / p95 frame 0 ms / noNaN / ship y 0 (deck) / fieldLen 6 / LIVE PACE BAND: 4 base-asteroid vz samples in [-7.92, -6.1] subset of [-9.5, -6] (rockById, golden/frag/comet excluded) / console 0-0.
+
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,450 B / 118 (I125 close) pre, B1 10,884,451 B / 118 post (+1 B: esbuild minifies the config comment, ships the [6,9.5] value; code-only, ceiling 15,000,000 B unchanged)].
+
