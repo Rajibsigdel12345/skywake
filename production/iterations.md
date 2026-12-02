@@ -2259,3 +2259,4 @@ I117 - Landmark atmosphere accents (roadmap item 7, I109 carry)
   stripped: atmoRange:260; hex -> decimal: 0x0a1a3a 662074).
   Causality: weight 0 -> guarded applies + snap-to-exact-0 => bit-identical to I116 when
   no landmark in range; menu boot inert (first landmark z=600 > 260).
+  LIVEVERIFY117 PASS (liveVerify117.cjs after the fed562c gh-pages push): src/core/landmarkAtmo.js + src/main.js served sha16 MATCH (both 200); I117 CLOSED.
