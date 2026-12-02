@@ -406,3 +406,54 @@ test("I139 P2 (pin of I76): chase roll = bank * chaseBank, damped, smooth recove
   for (let i = 0; i < 120; i++) { s2.bank = 0.25; r2.step(DT, s2); }
   assert.ok(Math.abs(r2.roll - 0.25 * CONFIG_CAMERA.chaseBank) < 1e-3, "roll is proportional to bank");
 });
+
+
+test("I140 G4b: pull=0 is bit-identical to omitted pull (the I139 contract holds)", () => {
+  const r0 = new CameraRig(), r1 = new CameraRig();
+  const s0 = ship(), s1 = ship();
+  for (let i = 0; i < 50; i++) {
+    s0.x += 2 * DT; s0.y = Math.sin(i * 0.1); s0.z += 14 * DT; s0.bank = 0.3;
+    s1.x = s0.x; s1.y = s0.y; s1.z = s0.z; s1.bank = s0.bank;
+    r0.step(DT, s0);
+    r1.step(DT, s1, false, 0);
+  }
+  for (const f of ["x", "y", "z", "lookX", "lookY", "lookZ", "roll", "fovCur"]) {
+    assert.equal(r1[f], r0[f], "field " + f + " bit-identical at pull=0");
+  }
+});
+
+test("I140 G4b: steady pull deepens the chase dolly (followDist+pull, height+pull*rise)", () => {
+  const r = new CameraRig();
+  const s = ship();
+  const c = CONFIG_CAMERA;
+  for (let i = 0; i < 300; i++) r.step(DT, s, false, 3.2);
+  assert.ok(Math.abs(r.z - (-(c.followDist + 3.2))) < 0.05, "chase z settles at -(followDist+pull) (z " + r.z.toFixed(3) + ")");
+  const expH = c.height + 3.2 * c.pull.rise;
+  assert.ok(Math.abs(r.y - expH) < 0.05, "chase y settles at height + pull*rise (y " + r.y.toFixed(3) + " vs " + expH.toFixed(3) + ")");
+});
+
+test("I140 G4b: rear mode mirrors the pull (camera in front at +followDist+pull)", () => {
+  const r = new CameraRig();
+  const s = ship();
+  r.setMode("rear");
+  const c = CONFIG_CAMERA;
+  for (let i = 0; i < 300; i++) r.step(DT, s, false, 3.2);
+  assert.ok(Math.abs(r.z - (c.followDist + 3.2)) < 0.05, "rear z settles at +(followDist+pull) (z " + r.z.toFixed(3) + ")");
+  const expH = c.height + 3.2 * c.pull.rise;
+  assert.ok(Math.abs(r.y - expH) < 0.05, "rear y settles at height + pull*rise (y " + r.y.toFixed(3) + ")");
+});
+
+test("I140 G4b: cockpit is pull-invariant (rigid attachment stays bit-identical)", () => {
+  const r0 = new CameraRig(), r1 = new CameraRig();
+  r0.setMode("cockpit"); r1.setMode("cockpit");
+  const s0 = ship(), s1 = ship();
+  for (let i = 0; i < 40; i++) {
+    s0.x += 1.5 * DT; s0.y = Math.cos(i * 0.2); s0.z += 12 * DT; s0.bank = 0.2;
+    s1.x = s0.x; s1.y = s0.y; s1.z = s0.z; s1.bank = s0.bank;
+    r0.step(DT, s0);
+    r1.step(DT, s1, false, 5);
+  }
+  for (const f of ["x", "y", "z", "lookX", "lookY", "lookZ", "roll", "fovCurCockpit"]) {
+    assert.equal(r1[f], r0[f], "cockpit field " + f + " identical at pull=5");
+  }
+});

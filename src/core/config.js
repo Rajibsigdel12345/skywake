@@ -37,6 +37,8 @@ export const CONFIG = Object.freeze({
     bankResponse: 0.22, // camera shift per radian of bank (doc 3.3 subtle response)
     fov: 66,      // I81: C1 sweep winner (was 68)
 fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoost = fov makes the punch a no-op
+    pull: { accel: 1.4, reveal: 3.2, rise: 0.4, rate: 5.0 }, // I140 G4b: pullback world-units for acceleration (boost/overdrive) and boss reveal; rise = height gain per pull unit; rate = damp lambda
+    bossCine: { revealT: 2.6, kick: 0.5, flash: 0.35, stopPhase: { t: 0.10, scale: 0.45 }, stopDeath: { t: 0.16, scale: 0.30 } }, // I140 G4b: reveal duration + phase-change/destruction hit-stop (world-dt scale) + kick/flash
     // I38: cockpit (first-person) view - RIGID ship-attached camera (cameraRig.js);
     // offsets are in the fitted ship frame (nose +z, x-span = SHIP_SPAN 3.6).
     cockpit: {

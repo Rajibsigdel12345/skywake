@@ -1728,6 +1728,7 @@ const flashEl = document.getElementById("flash");
 const keys = new Set();
 let paused = false;
 let flashOp = 0;
+let pullCur = 0, revealT = 0, bossStopT = 0, bossStopScale = 1, lastWardenObj = null, lastWardenPhase = 0, lastWardenStatus = "none"; // I140 G4b: accel pullback + boss reveal/cine state
 let grazeCount = 0, kickT = 0; // I118: graze run counter (HUD chip) + heavy-hit camera kick (render-only)
 let ofCount = 0, ofScore = 0, ofT = 0, ofLast = null; const ofState = new Map(); // I125: overflight tally + per-rock crossing state + chip flash
 let hudWin = -1;
@@ -2078,6 +2079,7 @@ taSet(t) { runTime = Math.max(0, Number(t) || 0); return +runTime.toFixed(2); },
   scoreAdd(n) { combat.score += Math.max(0, Math.round(Number(n) || 0)); return combat.score; }, // I114 smoke hook (debug-only)
   get bossFade() { return { on: lastBwOn, cls: document.body.classList.contains("bossfade"), tl1: hudTL1.textContent, narrow: isNarrow(window.innerWidth) }; }, // I112 debug probe (debug-only)
   get streakCount() { return streakCount; }, // I134 P2 debug probe (debug-only): live approach-streak count
+  get pull() { return { cur: Number(pullCur.toFixed(3)), reveal: Number(revealT.toFixed(3)), stop: { t: Number(bossStopT.toFixed(3)), scale: bossStopScale }, phase: lastWardenPhase, ws: warden.status }; }, // I140 G4b debug probe (debug-only)
   get destruction() { let f = 0, s = 0, r = 0; for (const x of dflashSlots) if (x.t >= 0) f++; for (const x of dshardSlots) if (x.t >= 0) s++; for (const x of dringSlots) if (x.t >= 0) r++; return { flash: f, shard: s, ring: r, budgetMax: 64 }; }, // I136 debug probe (debug-only): live destruction FX counts
   testDestruction(kind, type) { spawnDestruction(flight.x, flight.y, flight.z + 8, { kind: kind || "enemy", type: type || "gunship", size: "M", golden: false }, settings.quality); return this.destruction; }, // I136 debug probe (debug-only): synthetic tiered destruction at the ship
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
@@ -2112,6 +2114,7 @@ function restart() {
 ofCount = 0; ofScore = 0; ofT = 0; ofLast = null; ofState.clear(); ofChip.textContent = ""; ofChip.style.display = "none"; // I125: overflight state reset
   puBanner.style.display = "none"; puChips.textContent = ""; shieldDome.visible = false; // I92
   flashOp = 0;
+  pullCur = 0; revealT = 0; bossStopT = 0; bossStopScale = 1; lastWardenObj = null; lastWardenPhase = 0; lastWardenStatus = "none"; // I140 G4b
   paused = false;
   pauseOv.style.display = "none";
   goOv.style.display = "none";
@@ -2138,6 +2141,7 @@ function startNGPlus() { // I63: arm NG+ (victory screen). The SAME run continue
 function onBossDestroyed(d) { // I17+I57: kill ring + down beat + queue the interlude (DOM pre-filled NOW - at death the ship is ~30u short of the level boundary, so levelBase still holds this level's start stats)
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spawnSpark(d.x + Math.cos(a) * 2.5, d.y + Math.sin(a) * 2.5, d.z); } // I17 kill ring
   bossKilled = true;
+  bossStopT = CONFIG.camera.bossCine.stopDeath.t; bossStopScale = CONFIG.camera.bossCine.stopDeath.scale; kickT = Math.max(kickT, 0.6); flashOp = Math.max(flashOp, 0.5); // I140 G4b: destruction hit-stop + flash + kick
   wardenDownT = 1.8; // I18 down beat
   const li = warden.i - 1; // I57: the boss that just died (warden.i already points past it)
   if (li < 0 || li >= LEVELS.length) return;
@@ -2177,7 +2181,8 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
     boost: keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.boost,
     viewRoll: viewMode === "cockpit" ? -rig.roll : 0, // I39: view-relative steering (F3 applies R_worldz(-viewRoll) to the input; the fixed premultiply camera rotates the screen axes by +bank, so viewRoll = -bank)
   });
-  const sm = powerups.active("slowmo") ? CONFIG.powerup.types.slowmo.scale : 1; // I92: world-time scale (ship keeps full speed)
+  let sm = powerups.active("slowmo") ? CONFIG.powerup.types.slowmo.scale : 1; // I92: world-time scale (ship keeps full speed)
+  if (bossStopT > 0) { sm *= bossStopScale; bossStopT = Math.max(0, bossStopT - dt); } // I140 G4b: boss hit-stop (phase change / destruction) scales world time
   const wdt = dt * sm;
   const hp0 = enemies.hp; // I92: shield siphon baseline (all damage lands as hp deltas this frame)
   const hits = field.step(wdt, { x: flight.x, y: flight.y, z: flight.z, radius: CONFIG.ship.radius });
@@ -2244,6 +2249,13 @@ if (ev.shieldDown > 0) sfx.play("shieldDown"); // I137 G2: carrier shield crossi
   }
   if (ofT > 0) { ofT -= dt; if (ofT <= 0) ofChip.style.display = "none"; } // I125: chip flash decay
   if (!timeAttackOn && !gauntletOn) warden.step(wdt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17; I114: TA = boss-free score chase; I121: GAUNTLET boss-free
+  { const bw = warden.warden; const BOC = CONFIG.camera.bossCine; // I140 G4b: reveal + phase-change cinematics
+    if (bw !== lastWardenObj) { lastWardenObj = bw; lastWardenPhase = bw ? bw.phase : 0; }
+    if (warden.status === "active" && lastWardenStatus === "ahead") revealT = BOC.revealT;
+    if (bw && !bw.dead && bw.phase !== lastWardenPhase) {
+      if (bw.phase > lastWardenPhase && lastWardenPhase >= 1) { bossStopT = BOC.stopPhase.t; bossStopScale = BOC.stopPhase.scale; kickT = Math.max(kickT, BOC.kick); flashOp = Math.max(flashOp, BOC.flash); }
+      lastWardenPhase = bw.phase; }
+    lastWardenStatus = warden.status; }
   const __hurtPre = __vrHurt; // I92 trace
   if (DEBUG && __vrHurt) { __vrHurt = false; enemies.ramDamage(); } // I92 debug hook: damage inside the siphon window
   if (bombInvulnT > 0 || gauntletOn) { enemies.hp = hp0; enemies.over = false; } // I92: bomb invuln siphon; I121: GAUNTLET invuln siphon
@@ -2262,7 +2274,13 @@ if (ev.shieldDown > 0) sfx.play("shieldDown"); // I137 G2: carrier shield crossi
   }
   const puInst = powerups.takeInstant();
   if (puInst === "bomb") doBomb(combatShip); // I92: forward blast
-  rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank }, flight.boosting); // I70: boost drives the FOV punch
+  { const cP = CONFIG.camera.pull; // I140 G4b: damped pullback (accel | reveal)
+    const accelOn = flight.boosting || powerups.active("overdrive");
+    let pullTarget = accelOn ? cP.accel : 0;
+    if (revealT > 0) pullTarget = Math.max(pullTarget, cP.reveal);
+    pullCur += (pullTarget - pullCur) * (1 - Math.exp(-cP.rate * dt));
+    if (revealT > 0) revealT = Math.max(0, revealT - dt); }
+  rig.step(dt, { x: flight.x, y: flight.y, z: flight.z, bank: flight.bank }, flight.boosting, pullCur); // I70: boost drives the FOV punch; I140 G4b: pull drives the dolly
 camera.fov = rig.fov(); camera.updateProjectionMatrix(); // I127: the rig owns the fov per mode every frame (chase/rear damped boost value; cockpit damped punch)
   const lvFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); // I63: NG+ wraps the level table
   const lvPrev = curLevel; // I138: zone first-entry detection
@@ -2325,6 +2343,7 @@ function frame() {
   }
   // render side
   camera.position.set(rig.x, rig.y, rig.z);
+  glowMat.emissiveIntensity = 1.6 * (1 + 1.4 * Math.min(1, pullCur / CONFIG.camera.pull.reveal)); // I140 G4b: engine glow up with the pullback (render-only)
   if (kickT > 0) { camera.position.x += (Math.random() - 0.5) * 0.35 * kickT; camera.position.y += (Math.random() - 0.5) * 0.35 * kickT; kickT = Math.max(0, kickT - dt * 3.2); } // I118: heavy-hit kick (render-only decay)
   deckUp.position.set(flight.x, CD.y, flight.z); deckDn.position.set(flight.x, -CD.y, flight.z); const _dU = CD.y - flight.y, _dD = flight.y + CD.y; deckMat.opacity = CD.opacity * (1 + Math.max(0, 1 - _dU / 14) * 3.4); deckMatDn.opacity = CD.opacity * (1 + Math.max(0, 1 - _dD / 14) * 3.4); // I83: stronger proximity ramp (2.2 -> 3.4) - a clearer near-ceiling/floor altitude cue
   camera.lookAt(rig.lookX, rig.lookY, rig.lookZ);
@@ -2521,12 +2540,13 @@ const vpSt = vulnPrev.get(o.id); // I137 G2: previous aegis FSM state (undefined
       const c = cands[i], o = c.o;
       const vl = Math.sqrt(c.rlx * c.rlx + c.rly * c.rly + c.rlz * c.rlz) || 1;
       const ux = c.rlx / vl, uy = c.rly / vl, uz = c.rlz / vl; // relVel unit (points toward ship)
-      const L = Math.max(1.5, Math.min(9, c.closing * 0.22));
+      const pullN = Math.min(1, pullCur / CONFIG.camera.pull.reveal); // I140 G4b
+      const L = Math.max(1.5, Math.min(9, c.closing * 0.22)) * (1 + 0.3 * pullN); // I140 G4b: longer streaks under the pullback
       m.position.set(o.x - ux * L * 0.5, o.y - uy * L * 0.5, o.z - uz * L * 0.5); // cone centre; apex at o
       _streakV.set(ux, uy, uz);
       m.quaternion.setFromUnitVectors(_STREAK_Y, _streakV);
       m.scale.set(1, L, 1);
-      m.material.opacity = Math.max(0, Math.min(1, (c.closing - 30) / 40)) * 0.35;
+      m.material.opacity = Math.max(0, Math.min(1, (c.closing - 30) / 40)) * 0.35 * (1 + 0.9 * pullN); // I140 G4b: brighter streaks under the pullback
       m.visible = true;
     }
     streakCount = sn;

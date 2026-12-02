@@ -85,8 +85,10 @@ setMode(mode) {
    * @param {number} dt seconds
    * @param {{x:number,y:number,z:number,bank:number}} ship
    */
-  step(dt, ship, boost = false) {
+  step(dt, ship, boost = false, pull = 0) { // I140 G4b: damped pullback (accel + boss reveal); pull=0 bit-identical to I139
     const c = this.cfg.camera;
+    const fd = c.followDist + pull; // I140 G4b: x+0 exact when pull=0
+    const h = c.height + pull * (c.pull ? c.pull.rise : 0); // I140 G4b: height gain per pull unit (0 exact when pull=0)
     if (this.mode === "cockpit") {
       const k = c.cockpit;
       // RIGID attachment (no smoothing, no bank shift - the whole frame rolls
@@ -105,8 +107,8 @@ setMode(mode) {
       if (this._snap) {
         this._snap = false; // I77 P6: SHIP-RELATIVE snap (an origin-relative rest pose would teleport for z != 0)
         this.x = ship.x;
-        this.y = ship.y + c.height;
-        this.z = ship.z + c.followDist;
+        this.y = ship.y + h; // I140 G4b
+        this.z = ship.z + fd; // I140 G4b
         this.lookX = ship.x;
         this.lookY = ship.y - c.aimUp;
         this.lookZ = ship.z - c.lookAhead;
@@ -118,8 +120,8 @@ setMode(mode) {
       const kxR = 1 - Math.exp(-xSR * dt); // I139 P1: mirrored lateral kx (rear)
       const bankShiftR = Math.sin(ship.bank) * c.bankResponse * c.followDist;
       this.x += (ship.x + bankShiftR * 0.5 - this.x) * kxR; // I139 P1: lateral kxR
-      this.y += (ship.y * c.yFollow + c.height - this.y) * kR;
-      this.z += (ship.z + c.followDist - this.z) * kR;
+      this.y += (ship.y * c.yFollow + h - this.y) * kR; // I140 G4b
+      this.z += (ship.z + fd - this.z) * kR; // I140 G4b
       this.lookX += (ship.x + bankShiftR - this.lookX) * kxR; // I139 P1: lateral kxR
       this.lookY += (ship.y * c.yLookFollow - c.aimUp - this.lookY) * kR; // I77 P6: mirrored aimUp bias (framing invariant in rear too)
       this.lookZ += (ship.z - c.lookAhead - this.lookZ) * kR;
@@ -130,8 +132,8 @@ setMode(mode) {
     if (this._snap) {
       this._snap = false; // I77 P6: SHIP-RELATIVE back-cut snap (rear->chase, no z pass-through); fovCur left alone (damped recurrence smooths it)
       this.x = ship.x;
-      this.y = ship.y * c.yFollow + c.height;
-      this.z = ship.z - c.followDist;
+      this.y = ship.y * c.yFollow + h; // I140 G4b
+      this.z = ship.z - fd; // I140 G4b
       this.lookX = ship.x;
       this.lookY = ship.y * c.yLookFollow + c.aimUp;
       this.lookZ = ship.z + c.lookAhead;
@@ -144,8 +146,8 @@ setMode(mode) {
     const kx = 1 - Math.exp(-xS * dt); // I139 P1: dedicated lateral (x/lookX) follow; bit-identical when xSmoothing absent
     const F = c.yFollow; // I69: partial altitude follow (camera resists ship altitude -> world parallaxes, ship reads as an altitude meter)
     this.x += (ship.x + bankShift * 0.5 - this.x) * kx; // I139 P1: lateral kx
-    this.y += (ship.y * F + c.height - this.y) * k;
-    this.z += (ship.z - c.followDist - this.z) * k;
+    this.y += (ship.y * F + h - this.y) * k; // I140 G4b
+    this.z += (ship.z - fd - this.z) * k; // I140 G4b
     this.lookX += (ship.x + bankShift - this.lookX) * kx; // I139 P1: lateral kx
     this.lookY += (ship.y * c.yLookFollow + c.aimUp - this.lookY) * k; // I76: look target fully follows altitude (framing invariant)
     this.lookZ += (ship.z + c.lookAhead - this.lookZ) * k;
