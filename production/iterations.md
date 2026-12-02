@@ -2635,3 +2635,62 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   cut {mode:'cockpit', t:1} + vAfter {t:0, opacity:0} / console 0-0.
 
   DIST RE-BASELINE WITH MEASUREMENT [B0 10,885,051 B / 118 (I128 close) pre, B1 10,884,792 B / 118 post (-259 B code-only; ceiling 15,000,000 B unchanged)].  LIVEVERIFY129 PASS (liveVerify129.cjs after the 5162419 gh-pages push): the 3 touched dist files (src/core/config.js 4FB9D2CDE817171F, src/core/flight.js ED875068BC647B84, src/main.js C7A685A92F4B80C0) served sha16 MATCH (200, first attempt); I129 CLOSED.
+
+## I130 - aim parity: lock cone (reach) + damp 24 (lag) + closed-form lead aim (moving targets)
+
+  The I129 follow-up to the standing "I point at it but it misses" report. Diagnosis first
+  (scope-check-I130.md, .evidence/diag130b.mjs + diag130c.mjs on the real chase pose):
+  (1) the v13-rock-collider hypothesis is DISPROVEN (unit bounding sphere exact, r=1.0000);
+  (2) YAW CLAMP is the binding reach limit - the legacy cone (maxYaw 0.5) clamps a z30 rock at
+  lateral 18u (settled xErr -1.94, reticle outside the r1.5 collider); (3) damp-14 smoothing
+  lags pointer snaps ~4u at 50 ms; (4) LEAD ERROR - bullets fly world-vel V + d*95, so a rock
+  closing at -20 u/s is 4-7u PAST the aim point by impact (measured miss 6.0u / 4.96u).
+  CORRECTION from the first draft: there is NO sign bug in the lead math - the first diag
+  script had a spread typo ({...pos, ...vel} let velocity keys overwrite position keys, aiming
+  at a phantom target BEHIND the ship). With an explicit target the closed-form lead hits all
+  4 diag cases (head-on t=0.233 / lateral moving t=0.283 / static / closing t=0.117).
+
+  Changes (pure core, no new RNG, no combat.js change - the lead is folded into the aim
+  direction the bullet already uses):
+  - src/core/config.js: aim.damp 14 -> 24; NEW aim.lockCone {maxYaw 1.1, maxPitch 0.7}.
+  - src/core/leadAim.js (NEW, pure): leadDir(muzzle, shipVel, target, speed) - solves
+  M + (V + dS)t = C0 + Wt for the positive root t = (a.U + sqrt((a.U)^2 + A|a|^2))/A with
+  A = S^2 - |U|^2 (U = W - V); null when degenerate (S <= |U| or target at the muzzle).
+  - src/core/deckAim.js: a LOCKED collider (ray resolved a target) clamps + smooths with the
+  lock cone so any in-arena rock is reachable (clamp onset off-arena: 58.9u @z30 / 19.6u @z10);
+  deck-plane points keep the legacy bounded sight. step() now also returns lead - leadDir
+  from the CENTRELINE muzzle (twin offsets mirror to x=0) with the ship velocity + the hit
+  target's position and velocity; null when no target.
+  - src/main.js (3 edits): aimTg carries vx/vy/vz (field items already have them); the
+  deckAim ship argument gains vx: flight.vx, vy: flight.vy, vz: flight.speed;
+  pointerAim = ra.lead || ra.dir (deck free-aim + degenerate lead keep the sight direction).
+  curAim = tg.aim || pointerAim untouched - explicit lock-on still wins. The reticle still
+  projects deckAimPoint (the crosshair marks where the gun points; the bullet flies lead).
+
+  TEST DISCOVERY (the close blocker): the pre-I130 SET() helper in tests/deckAim.test.js
+  silently DROPPED a 6th coneCfg argument (5-arg signature), so both "legacy" test arms ran
+  on CONFIG.aim - which now carries lockCone - and the legacy-clamp asserts saw clamped=false.
+  Fixed SET() to pass coneCfg through (undefined -> step()'s CONFIG.aim default = bit-identical
+  for all pre-I130 tests). The identical sequence passed standalone because it called step()
+  directly with the cfg.
+
+  Unit: 598/598 green (588 pre + 6 leadAim.test.js NEW [head-on / lateral moving / static /
+  60fps discrete trajectory sim with the exact combat.js rules / degenerate -> null /
+  S<=|U| -> null] + 4 deckAim [wide rock: legacy clamps yaw -0.5, lockCone unclamped + swung
+  past the bound; lead: discrete bullet sim reaches the moving rock collider; closing rock
+  x8 z10: lockCone unclamped + lead.z > 0.5, legacy clamps; ray-miss with lockCone configured
+  -> deck point keeps the legacy cone + lead null]).
+
+  SMOKE130 PASS (fresh headless CDP, 4366 serve / 9366 CDP, 1280x720 ?debug=1): boot VR /
+  ftms 0.1 / noNaN / fieldLen 11 / y0=yW=yS=0 (I129 deck lock holds) / xA 13.29 (horizontal
+  alive) / reticle {on:true, state:'track'} / cues {rails,ticks,gauge:false} / I130 aimRest
+  null (centred pointer -> deckAim.reset, free +Z) / aimHardR {x:-0.479, z:0.878} (hard-right
+  pointer -> the bounded sight clamps to the legacy -maxYaw, finite) / aimBack null (release
+  -> reset) / I127 cRestFov 62 qRestFov 66 / I128 cut t=1 + fade settled / console 0-0.
+
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,792 B / 118 (I129 close) pre, B1 10,885,581 B /
+  119 post (+789 B / +1 file: dist/src/core/leadAim.js 428 B + config/deckAim/main edits;
+  ceiling 15,000,000 B unchanged). LIVEVERIFY130 PASS (liveVerify130.cjs after the fd93d88
+  gh-pages push): the 4 touched dist files (src/core/config.js 032431B574E20CE5, src/core/
+  deckAim.js C09063E933FBD280, src/core/leadAim.js AFBF23491376CC95, src/main.js
+  696D73BB535915F1) served sha16 MATCH (200, first attempt); I130 CLOSED.
