@@ -183,9 +183,9 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "seeker.glb": 90000, // I122 v5 measured 81,516 B (I90 v4 68,788 B; I79 v3 104,608 B; v2 68,020 B)
     "flyer.glb": 95000, // I122 v5 measured 84,604 B (I91 v4 50,188 B; I79 v3 99,180 B; v2 80,216 B)
     "golden_rock.glb": 120000, // I23 renegotiated WITH MEASUREMENT (measured 116,196 B; initial 95,000 cap assumed per-vertex export)
-    "splitter.glb": 120000, // I25 pre-registered cap (I32 rev B 74,740 B; I87 v3 measured 59,572 B)
+    "splitter.glb": 130000, // I25 cap, I123 re-pin WITH MEASUREMENT (I87 v3 59,572 B; I123 v4 measured 122,356 B)
     "artillery.glb": 120000, // I27 pre-registered cap (measured 49,552 B; I27.1 rev A 49,504 B; I30 rev B 71,368 B; I86 v3 measured 85,928 B)
-    "carrier.glb": 120000, // I29 pre-registered cap (I31 rev C 78,148 B; I88 v3 measured 65,492 B)
+    "carrier.glb": 140000, // I29 cap, I123 re-pin WITH MEASUREMENT (I88 v3 65,492 B; I123 v4 measured 131,100 B)
     "stinger.glb": 90000, // I34 NEW cap (v1 57,100 B; v2 measured 67,752 B; I84 v3 measured 80,564 B)
     "drone.glb": 90000, // I36 NEW cap (v1 61,272 B; v2 measured 70,024 B; I85 v3 measured 87,360 B)
     "boss.glb": 260000, // I37 NEW cap (v1 79,996 B; v2 measured 202,216 B)
@@ -267,13 +267,13 @@ test("I23: golden_rock GLB - single node VR_GoldenRock + 1 prim + tris EXACT 6,3
   assert.equal(d.prims[0].color, true);
 });
 
-test("I87: splitter v3 GLB - single node VR_Splitter + 1 prim + tris EXACT 2,526 + forward xspan 1.91 (+/-2%) + pod zspan 1.33 (+/-2%) + COLOR_0", () => {
+test("I123: splitter v4 GLB - single node VR_Splitter + 1 prim + tris EXACT 7,412 + forward xspan 1.951 (+/-2%) + pod zspan 1.344 (+/-2%) + COLOR_0", () => {
   const d = all()["splitter.glb"];
   assert.deepEqual(d.nodeNames, ["VR_Splitter"]);
   assert.equal(d.prims.length, 1);
-  assert.equal(d.prims[0].tris, 2526);
-  assert.ok(Math.abs(d.prims[0].xspan - 1.91) / 1.91 < 0.02, "splitter forward xspan drift");
-  assert.ok(Math.abs(d.prims[0].zspan - 1.33) / 1.33 < 0.02, "splitter pod-to-pod zspan drift");
+  assert.equal(d.prims[0].tris, 7412);
+  assert.ok(Math.abs(d.prims[0].xspan - 1.951) / 1.951 < 0.02, "splitter forward xspan drift");
+  assert.ok(Math.abs(d.prims[0].zspan - 1.344) / 1.344 < 0.02, "splitter pod-to-pod zspan drift");
   assert.equal(d.prims[0].color, true);
 });
 
@@ -285,13 +285,13 @@ test("I86: artillery v3 GLB - single node VR_Artillery + 1 prim + tris EXACT 5,6
   assert.ok(Math.abs(d.prims[0].xspan - 3.55) / 3.55 < 0.02, "artillery forward xspan drift");
   assert.ok(Math.abs(d.prims[0].zspan - 1.86) / 1.86 < 0.02, "artillery sponson-to-sponson zspan drift");
   assert.equal(d.prims[0].color, true);
-});test("I88: carrier v3 GLB - single node VR_Carrier + 1 prim + tris EXACT 2,784 + forward xspan 1.59 (+/-2%) + side-armor zspan 1.29 (+/-2%) + COLOR_0", () => {
+});test("I123: carrier v4 GLB - single node VR_Carrier + 1 prim + tris EXACT 6,044 + forward xspan 1.701 (+/-2%) + side-armor zspan 1.330 (+/-2%) + COLOR_0", () => {
   const d = all()["carrier.glb"];
   assert.deepEqual(d.nodeNames, ["VR_Carrier"]);
   assert.equal(d.prims.length, 1);
-  assert.equal(d.prims[0].tris, 2784);
-  assert.ok(Math.abs(d.prims[0].xspan - 1.59) / 1.59 < 0.02, "carrier forward xspan drift");
-  assert.ok(Math.abs(d.prims[0].zspan - 1.29) / 1.29 < 0.02, "carrier side-armor zspan drift");
+  assert.equal(d.prims[0].tris, 6044);
+  assert.ok(Math.abs(d.prims[0].xspan - 1.701) / 1.701 < 0.02, "carrier forward xspan drift");
+  assert.ok(Math.abs(d.prims[0].zspan - 1.330) / 1.330 < 0.02, "carrier side-armor zspan drift");
   assert.equal(d.prims[0].color, true);
 });
 
