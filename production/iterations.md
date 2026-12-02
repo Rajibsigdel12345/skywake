@@ -2319,3 +2319,4 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   3], live chip "OPEN CORRIDOR  2.1s" visible (block) approaching the z=180
   boundary, chip hidden (none) after crossing into win 1, ft 0.1 ms, noNaN,
   console 0-0).
+  LIVEVERIFY119 PASS (liveVerify119.cjs after the 6b75890 gh-pages push): the 3 touched dist files (src/core/telegraph.js + src/main.js + src/core/config.js) served sha16 MATCH (all 200); I119 CLOSED.
