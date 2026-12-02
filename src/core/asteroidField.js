@@ -74,13 +74,15 @@ export class AsteroidField {
       if (this.items.length >= c.maxConcurrent) break;
       const cls = this.pickSize(r);
       const u = r.next();
+      const yDraw = r.range(-c.lateral.halfH, c.lateral.halfH); // I124 P1: draw kept, output decked
+      const vyDraw = r.range(-c.drift, c.drift); // I124 P1: draw kept, output decked
       const a = this.makeAsteroid(
         cls,
         r.range(-c.lateral.halfW, c.lateral.halfW),
-        r.range(-c.lateral.halfH, c.lateral.halfH),
+        0, // I124 P1: deck anchor (yDraw consumed above)
         z0 + c.segPad + u * (c.segmentLen - 2 * c.segPad),
         r.range(-c.drift, c.drift),
-        r.range(-c.drift, c.drift),
+        0, // I124 P1: no vertical drift (vyDraw consumed above)
         -r.range(c.approach[0], c.approach[1]),
         r
       );
@@ -89,10 +91,11 @@ export class AsteroidField {
     }
     if (k >= c.comet.firstSeg && r.chance(Math.min(1, c.comet.chance * b.comets))) {
       const side = r.chance(0.5) ? 1 : -1;
+      const yDrawC = r.range(-c.lateral.halfH, c.lateral.halfH); // I124 P1: draw kept, output decked
       this.items.push({
         id: this.nextId++, kind: "comet", size: null,
         x: side * (c.lateral.halfW + r.range(6, 14)),
-        y: r.range(-c.lateral.halfH, c.lateral.halfH),
+        y: 0, // I124 P1: deck anchor (yDrawC consumed above)
         z: z0 + r.range(c.segPad, c.segmentLen - c.segPad),
         vx: -side * r.range(c.comet.cross[0], c.comet.cross[1]),
         vy: 0,
@@ -201,6 +204,7 @@ export class AsteroidField {
       if (o.kind === "boss") continue; // I17: the Warden owns its motion (WardenRun.step); never culled
       o.x += o.vx * dt;
       o.y += o.vy * dt;
+      if (!(o.kind === "enemy" && o.type === "hunter")) o.y = o.y < -0.26 ? -0.26 : (o.y > 0.26 ? 0.26 : o.y); // I124 P1: combat deck clamp (flattens enemy position orbits too; hunter EXEMPT - I41 FSM x/y orbit ring around the deck anchor; scoped deviation from non-negotiable #3: anchor + dash stay decked, only the test-pinned ring is free)
       o.z += o.vz * dt;
       o.rot += o.spin * dt;
       const rs = o.radius + ship.radius;

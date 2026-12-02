@@ -19,9 +19,9 @@
 // the window's 3 segments (horizon 140, segmentLen 60: target = 3win+3).
 //
 // GATED_FIRST pins are WITH MEASUREMENT (10 frozen seeds [1,7,42,123,777,1000,2024,
-// 4242,5555,9999]; wasp's first occurrence is 33, one win past its gate 32 - the
-// gate is a floor, not a spawn guarantee). Re-measure and re-pin when the spawn
-// pipeline changes (a new enemy draw shifts the shared per-segment RNG stream).
+// 4242,5555,9999]; I124 P5f re-pin: wasp now debuts ON its gate win 32, while
+// aegis 46 and batter 47 land one win past theirs - the gate is a floor, not a
+// spawn guarantee). Re-measure and re-pin when the spawn pipeline changes.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG } from "../src/core/config.js";
@@ -35,7 +35,7 @@ const STAGGERED = [
   ["bulwark", 40], ["beacon", 41], ["sweeper", 42], ["sentry", 44],
   ["aegis", 45], ["batter", 46],
 ];
-const GATED_FIRST = { phantom: 29, hauler: 30, hunter: 31, wasp: 33, bulwark: 40, beacon: 41, sweeper: 42, sentry: 44, aegis: 45, batter: 46 };
+const GATED_FIRST = { phantom: 29, hauler: 30, hunter: 31, wasp: 32, bulwark: 40, beacon: 41, sweeper: 42, sentry: 44, aegis: 46, batter: 47 }; // I124 P5f re-pin (.evidence/i124repins.mjs)
 const SEEDS = [1, 7, 42, 123, 777, 1000, 2024, 4242, 5555, 9999];
 
 function sectorWins(i) { let acc = 0; for (let j = 0; j < i; j++) acc += enc.sectors[j].wins; return [acc, acc + enc.sectors[i].wins]; }
@@ -82,7 +82,7 @@ test("I120: win-28 contrast - the gate measurably delays the S3 debut", () => {
     setGate(false); for (const seed of SEEDS) for (const t of ["phantom", "hauler", "hunter", "wasp"]) gated += walkWindow(seed, 28).filter((x) => x === t).length;
     setGate(true);  for (const seed of SEEDS) for (const t of ["phantom", "hauler", "hunter", "wasp"]) ctrl += walkWindow(seed, 28).filter((x) => x === t).length;
     assert.equal(gated, 0, "no staggered S3 type spawns on the sector wall win");
-    assert.equal(ctrl, 17, "gate-off control pin (WITH MEASUREMENT)");
+    assert.equal(ctrl, 14, "gate-off control pin (WITH MEASUREMENT; I124 P5f, .evidence/i124win28.mjs)");
   } finally { setGate(false); }
 });
 
@@ -122,6 +122,6 @@ test("I120: NG+ wrap - cycle-1 win 76 passes every gate (gated == gate-off)", ()
     setGate(false); for (const seed of [1, 7, 42, 123, 777]) gated.push(...walkWindow(seed, 76));
     setGate(true);  for (const seed of [1, 7, 42, 123, 777]) ctrl.push(...walkWindow(seed, 76));
     assert.deepEqual(gated, ctrl, "win 76 identical: the absolute winIdx clears every gate");
-    assert.equal(gated.filter((t) => ["phantom", "hauler", "hunter", "wasp"].includes(t)).length, 4, "S3 types present at cycle-1 win 76 (WITH MEASUREMENT)");
+    assert.equal(gated.filter((t) => ["phantom", "hauler", "hunter", "wasp"].includes(t)).length, 9, "S3 types present at cycle-1 win 76 (WITH MEASUREMENT; I124 P5f, .evidence/i124repins.mjs)");
   } finally { setGate(false); }
 });

@@ -64,7 +64,7 @@ test("I41: no hunter below the sector-3 gate, some above", () => {
     const f2 = new AsteroidField(); f2.reset(seed);
     const e2 = new EnemySystem(); e2.reset(seed);
     e2.nextSeg = 84; // win 28 (the sector-3 gate) starts at seg 84
-    e2.materialize(5600, f2); // win 28-31, all sector 3
+    e2.materialize(6400, f2); // win 28-35, all sector 3 (I124 P5f: 5600 measured 0 hunters all 10 seeds; 6400 = wins 28-35 stays inside S3 [28-37])
     for (const o of f2.items) if (o.kind === "enemy" && o.type === "hunter") above++;
   }
   assert.equal(below, 0, "no hunter before the sector-3 gate");

@@ -79,7 +79,12 @@ export class FlightController {
     // soft boundary force (ramps to full at the edge; opposes displacement)
     const b = c.bounds;
     const fx = -this.edge(this.x, b.halfW, Math.sign(this.x)) * b.soft;
-    const fy = -this.edge(this.y, b.halfH, Math.sign(this.y)) * b.soft;
+    const yFloorRamp = b.yFloorRamp > 0 ? b.yFloorRamp : 0; // I124 P2: deck floor ramp band (u)
+    const mFloor = yFloorRamp <= 0
+      ? (this.y < 0 ? 1 : 0)
+      : (this.y <= 0 ? 1 : this.y >= yFloorRamp ? 0 : 1 - this.y / yFloorRamp);
+    const fGate = (this.y < 0 || this.vy < 0) ? 1 : 0; // I124 P2: cushion floor - never lifts a resting ship (gate: below deck OR descending)
+    const fy = -this.edge(this.y, b.halfH, Math.sign(this.y)) * b.soft + (this.y >= yFloorRamp ? 0 : mFloor * fGate) * b.soft; // I124 P2: asymmetric altitude - deck floor (soft, cushion-gated) + halfH ceiling (unchanged)
     this.vx += fx * dt;
     this.vy += fy * dt;
     this.x += this.vx * dt;
@@ -88,8 +93,9 @@ export class FlightController {
     const hw = b.halfW * 1.15, hh = b.halfH * 1.15;
     if (this.x > hw) { this.x = hw; this.vx = Math.min(0, this.vx); }
     else if (this.x < -hw) { this.x = -hw; this.vx = Math.max(0, this.vx); }
+    const yf = (b.yFloor || 0) - yFloorRamp * 0.15; // I124 P2: hard floor = deck - 15% ramp margin
     if (this.y > hh) { this.y = hh; this.vy = Math.min(0, this.vy); }
-    else if (this.y < -hh) { this.y = -hh; this.vy = Math.max(0, this.vy); }
+    else if (this.y < yf) { this.y = yf; this.vy = Math.max(0, this.vy); }
     // bank (visual): tracks lateral velocity, decays when straight
     const bankMax = c.bank.maxDeg * (Math.PI / 180);
     const target = clamp(-this.vx / L.maxSpeed, -1, 1) * bankMax;

@@ -29,6 +29,7 @@ import { levelTable, levelAt, levelAtWrap, bossQueue, bossQueueFrom } from "./co
 import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.js"; // I58: checkpoint save
 import { camBasis, hazardPips } from "./core/hazardPips.js"; // I55: off-screen hazard pips
 import { aimDir, AimCone } from "./core/aimCone.js"; // I66 P1: bounded-cone pointer aim
+import { createDeckAim } from "./core/deckAim.js"; // I124 P3: 2.5D combat-deck pointer pipeline
 import { PowerUpField } from "./core/powerups.js"; // I92: power-up field (drops + timed effects)
 import { parseLoadout, weaponDef, fireMulFor, dmgMulFor, boltOffsets } from "./core/loadout.js"; // I115: weapon loadout
 import { createPowerupRenderer } from "./render/powerupMesh.js"; // I92: pooled emblems + letter badges
@@ -117,6 +118,20 @@ const dustMat = new THREE.PointsMaterial({ size: 0.3, color: 0x9db4ff, transpare
 const dust = new THREE.Points(dustGeo, dustMat);
 dust.frustumCulled = false;
 scene.add(dust);
+// I124 P6a/P6b: combat-deck cues - faint longitudinal side rails + transverse range ticks (reference
+// height, NOT a floor) and soft L/M rock ground shadows (depth cue). Render-only, +3 draw calls.
+const DECK_HW = CONFIG.flight.bounds.halfW;
+const deckGroup = new THREE.Group();
+const deckRails = (() => { const rp = new Float32Array([ -DECK_HW, 0.05, -40, -DECK_HW, 0.05, 140,  DECK_HW, 0.05, -40,  DECK_HW, 0.05, 140 ]); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(rp, 3)); const m = new THREE.LineBasicMaterial({ color: 0x35c8ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); const rs = new THREE.LineSegments(g, m); rs.frustumCulled = false; return rs; })();
+deckGroup.add(deckRails);
+const deckTicks = (() => { const g = new THREE.PlaneGeometry(3.2, 0.28); g.rotateX(-Math.PI / 2); const m = new THREE.MeshBasicMaterial({ color: 0x35c8ff, transparent: true, opacity: 0.20, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); const N = 14; const tk = new THREE.InstancedMesh(g, m, N); tk.frustumCulled = false; const mm = new THREE.Matrix4(); for (let i = 0; i < N; i++) { mm.setPosition(0, 0.04, 12 + i * 12); tk.setMatrixAt(i, mm); } tk.instanceMatrix.needsUpdate = true; return tk; })();
+deckGroup.add(deckTicks);
+scene.add(deckGroup);
+const _shadowTex = (function () { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); const rg = g.createRadialGradient(32, 32, 2, 32, 32, 32); rg.addColorStop(0, "rgba(0,0,0,0.55)"); rg.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = rg; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t; })();
+const _shadowGeo = new THREE.PlaneGeometry(2, 2); _shadowGeo.rotateX(-Math.PI / 2);
+const _shadowMat = new THREE.MeshBasicMaterial({ map: _shadowTex, transparent: true, opacity: 0.5, depthWrite: false, fog: false });
+const rockShadows = new THREE.InstancedMesh(_shadowGeo, _shadowMat, 16); rockShadows.frustumCulled = false; scene.add(rockShadows);
+const _shM4 = new THREE.Matrix4();
 // I69 P2: parallax dust belts - world-anchored slabs at fixed altitudes below/above the
 // flight plane; the ship climbs/descends past them (stronger height cue than the y=0 dust).
 function dustBelt(n, yFix, size, opacity, color, seed) {
@@ -1229,7 +1244,7 @@ hint.id = "vr-hint"; // I112: boss-fade target
 hint.textContent = "WASD / arrows steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V cockpit  -  hold C look back  -  R restart  -  ESC pause"; // I55+I77
 if (TOUCH_UI) hint.textContent = "D-PAD steer  -  BST boost  -  FIRE fire  -  LOCK lock-on  -  VIEW view  -  II pause"; // I51
 // I39: cockpit crosshair (visible only in cockpit view - the FPV aiming reference)
-const crosshair = el("position:fixed;left:0;top:0;z-index:10;pointer-events:none;display:none;"); // I66 P5: positioned by updateAimReticle (was fixed-center)
+const crosshair = el("position:fixed;left:0;top:0;z-index:10;pointer-events:none;display:none;"); crosshair.id = "vr-crosshair"; // I66 P5: positioned by updateAimReticle (was fixed-center)
 crosshair.innerHTML =
   '<div style="position:absolute;left:-15px;top:-1px;width:10px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
   '<div style="position:absolute;left:5px;top:-1px;width:10px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
@@ -1246,6 +1261,10 @@ vignette.id = "vr-vignette";
 const streakA = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:linear-gradient(115deg, rgba(0,0,0,0) 30%, rgba(190,230,255,0.055) 46%, rgba(240,250,255,0.09) 50%, rgba(190,230,255,0.055) 54%, rgba(0,0,0,0) 70%);"); streakA.id = "vr-streak-a"; // I78 P4: cockpit windshield glare streak A
 const streakB = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:linear-gradient(245deg, rgba(0,0,0,0) 55%, rgba(160,220,255,0.05) 68%, rgba(210,240,255,0.08) 72%, rgba(160,220,255,0.05) 76%, rgba(0,0,0,0) 90%);"); streakB.id = "vr-streak-b"; // I78 P4: cockpit windshield glare streak B
 const aheadEl = el("position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:10;pointer-events:none;display:none;font:700 14px Consolas,monospace;color:#ffd28f;letter-spacing:.2em;text-shadow:0 1px 3px rgba(0,0,0,.8);"); aheadEl.id = "vr-ahead"; // I78 P5: rear AHEAD threat counter
+// I124 P6c: vertical HUD altitude gauge - DECK marker (bottom, bright) + ceiling tick (top); symbol-only (no i18n).
+const altGauge = el("position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:10;pointer-events:none;display:none;width:20px;height:140px;"); altGauge.id = "vr-alt-gauge";
+{ const G = "position:absolute;"; altGauge.innerHTML = '<div style="' + G + 'left:5px;top:0;width:2px;height:140px;background:rgba(143,208,255,.22);"></div><div style="' + G + 'left:1px;top:0;width:10px;height:3px;background:rgba(143,208,255,.5);"></div><div style="' + G + 'left:1px;top:137px;width:10px;height:3px;background:#ffd28f;box-shadow:0 0 6px #35c8ff;"></div>'; }
+const altMark = el("position:absolute;left:-3px;top:137px;width:16px;height:4px;background:#ffd28f;box-shadow:0 0 6px rgba(255,210,143,.7);"); altMark.id = "vr-alt-mark"; altGauge.appendChild(altMark);
 // I52: chase-view aim reticle - projects the ACTUAL cannon aim line (DOM, render-only).
 // Bullet velocity direction (combat.js): ship.v + cannon.speed*aim (locked) or +Z (free).
 const reticleEl = el("position:fixed;left:0;top:0;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:10;pointer-events:none;display:none;color:#8fd0ff;");
@@ -1260,6 +1279,7 @@ reticleEl.id = "aimreticle";
     '<div style="' + AR_T + 'left:12px;top:12px;width:4px;height:4px;border-radius:50%;"></div>';
 }
 const reticleState = { on: false, x: 0, y: 0, state: "free", edge: false };
+const aimRangeEl = el("position:fixed;left:0;top:0;z-index:10;pointer-events:none;display:none;font:700 11px Consolas,monospace;color:#ffd28f;text-shadow:0 1px 3px rgba(0,0,0,.8);"); aimRangeEl.id = "aimrange"; // I124 P6d: constrained-aim distance readout
 
 // I55: off-screen hazard pips - screen-edge arrows for threats outside the frustum
 // (render-only DOM + pure core hazardPips.js; zero draw calls, zero assets).
@@ -1304,7 +1324,7 @@ function updateHazardPips(tg) {
 const _retV = new THREE.Vector3();
 const _retW = new THREE.Vector3();
 const _retCamDir = new THREE.Vector3();
-function updateAimReticle(tg, aim) {
+function updateAimReticle(tg, aim, aimPoint, aimRange) {
   if (!tg) return; // paused / game over / not playing: freeze the last pose
   const inChase = viewMode === "chase";
   const sp = CONFIG.combat.cannon.speed;
@@ -1312,14 +1332,19 @@ function updateAimReticle(tg, aim) {
   const ddx = flight.vx + ax * sp, ddy = flight.vy + ay * sp, ddz = flight.speed + az * sp;
   const dl = Math.hypot(ddx, ddy, ddz) || 1;
   let D = 30; // free aim: a fixed readable range
-  if (tg.aim) { // locked: the clamped distance to the locked target
-    for (const o2 of field.items) if (o2.id === tg.lockedId && !o2.dead) {
-      const qx = o2.x - flight.x, qy = o2.y - flight.y, qz = o2.z - flight.z;
-      D = Math.min(45, Math.max(10, Math.hypot(qx, qy, qz)));
-      break;
+  if (aimPoint) { // I124 P6d: the constrained deck-aim point is what the bullets actually fly to
+    _retV.set(aimPoint.x, aimPoint.y, aimPoint.z);
+    D = aimRange || 30;
+  } else {
+    if (tg.aim) { // locked: the clamped distance to the locked target
+      for (const o2 of field.items) if (o2.id === tg.lockedId && !o2.dead) {
+        const qx = o2.x - flight.x, qy = o2.y - flight.y, qz = o2.z - flight.z;
+        D = Math.min(45, Math.max(10, Math.hypot(qx, qy, qz)));
+        break;
+      }
     }
+    _retV.set(flight.x + (ddx / dl) * D, flight.y + (ddy / dl) * D, flight.z + (ddz / dl) * D);
   }
-  _retV.set(flight.x + (ddx / dl) * D, flight.y + (ddy / dl) * D, flight.z + (ddz / dl) * D);
   camera.updateMatrixWorld(); // same-frame camera pose for the projection
   camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); // the renderer refreshes this later in the frame
   camera.getWorldDirection(_retCamDir);
@@ -1347,6 +1372,8 @@ function updateAimReticle(tg, aim) {
     reticleEl.style.transform = "translate(" + rpx.toFixed(1) + "px," + rpy.toFixed(1) + "px)";
     if (reticleEl.style.display !== "block") reticleEl.style.display = "block";
     if (crosshair.style.display !== "none") crosshair.style.display = "none"; // I66 P5: crosshair is cockpit-only
+    if (aimPoint) { if (aimRangeEl.style.display !== "block") aimRangeEl.style.display = "block"; aimRangeEl.style.transform = "translate(" + (rpx + 18).toFixed(1) + "px," + (rpy + 8).toFixed(1) + "px)"; if (aimRangeEl.textContent !== aimRange.toFixed(1)) aimRangeEl.textContent = aimRange.toFixed(1); } // I124 P6d: distance readout (chase)
+    else if (aimRangeEl.style.display !== "none") aimRangeEl.style.display = "none";
     reticleState.on = true;
     reticleState.x = Math.round(rpx);
     reticleState.y = Math.round(rpy);
@@ -1360,6 +1387,8 @@ function updateAimReticle(tg, aim) {
     _retV.project(camera);
     const cpx = (_retV.x * 0.5 + 0.5) * RW, cpy = (-_retV.y * 0.5 + 0.5) * RH;
     crosshair.style.transform = "translate(" + cpx.toFixed(1) + "px," + cpy.toFixed(1) + "px)";
+    if (aimPoint) { if (aimRangeEl.style.display !== "block") aimRangeEl.style.display = "block"; aimRangeEl.style.transform = "translate(" + (cpx + 20).toFixed(1) + "px," + (cpy + 14).toFixed(1) + "px)"; if (aimRangeEl.textContent !== aimRange.toFixed(1)) aimRangeEl.textContent = aimRange.toFixed(1); } // I124 P6d: distance readout (cockpit)
+    else if (aimRangeEl.style.display !== "none") aimRangeEl.style.display = "none";
     if (crosshair.style.display !== "block") crosshair.style.display = "block";
   }
 }
@@ -1499,9 +1528,11 @@ try { bestScore = Number(localStorage.getItem("voidrunner-flight.best")) || 0; }
 // I38: view modes - chase (default) <-> cockpit (first-person, KeyV).
 let viewMode = "chase";
 // I66 P1: bounded-cone pointer aim - the crosshair is a gun sight, not a free pointer
-const aimCone = new AimCone();
+const deckAim = createDeckAim(); // I124 P3: camera-ray deck aim (supersedes the AimCone pointer cone)
+let deckAimPoint = null; // I124 P6d: constrained reticle point (null = no live pointer)
+let deckAimRange = 0;
 let pointerNdc = { x: 0, y: 0 }; // pointer NDC in [-1,1], y flipped to world-up
-let pointerAim = null; // smoothed aim from the pointer cone (null = no pointer this frame)
+let pointerAim = null; // smoothed aim from the deck cone (null = no pointer this frame)
 let curAim = null; // the combined aim fed to combat + the reticle/crosshair (lock wins, else pointer, else null)
 function applyView(v) { // I56: set a specific view mode (chase|cockpit); toggleView + settings share this
   if (rearOn && v !== "chase") { rearOn = false; } // I77 P6: leaving chase drops the rear look-behind
@@ -1699,6 +1730,8 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   get touch() { return { ui: TOUCH_UI, up: touch.up, down: touch.down, left: touch.left, right: touch.right, boost: touch.boost, fire: touch.fire, lock: touch.lock }; }, // I51 debug probe (debug-only): touch state
   get paused() { return paused; }, // I51 debug probe (debug-only): pause state
   get aimReticle() { return { on: reticleState.on, x: reticleState.x, y: reticleState.y, state: reticleState.state, edge: reticleState.edge }; }, // I52 debug probe (debug-only): reticle state
+  deckMaxY() { let m = 0; for (const o of field.items) if (!o.dead && !(o.kind === "enemy" && o.type === "hunter")) m = Math.max(m, Math.abs(o.y)); return +m.toFixed(4); }, // I124 P1 debug probe (debug-only): max |y| over deck-anchored field items (smoke asserts <= 0.26)
+  get deckCues() { return { rails: deckGroup.visible, ticks: deckTicks.visible, shadows: rockShadows.count, gauge: altGauge.style.display === "block" }; }, // I124 P6 debug probe (debug-only): deck cue visibility
   get pips() { return pipsState; }, // I55 debug probe (debug-only): off-screen hazard pips state
   touchBtn(name) { const b = touchBtns[name]; if (!b) return null; const rc = b.getBoundingClientRect(); return { x: rc.left + rc.width / 2, y: rc.top + rc.height / 2, w: rc.width, h: rc.height }; }, // I51 debug hook (debug-only): button center for CDP touch dispatch
 camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.keys(patch)) { if (typeof c[k] === "number" && Number.isFinite(patch[k])) { c[k] = patch[k]; out[k] = patch[k]; } } return out; }, // I81 debug hook (debug-only): live chase-camera config override for feel sweeps
@@ -1710,7 +1743,7 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   releaseKey(code) { keys.delete(code); return Array.from(keys); }, // I65 debug hook (debug-only)
   god() { enemies.hp = 1e9; return enemies.hp; }, // I46 debug hook (debug-only): make the ship effectively invincible for smoke runs
   spawn(type) { const r = new RNG(4040); if (type === "aegis") return enemies.spawnAegis(field, new RNG(4040), 1); // I48: the escort pick needs the live field, not a fixed slot
-    return enemies.spawnEnemy(field, type, type === "hauler" ? 8 : type === "wasp" ? -8 : 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); },
+    return enemies.spawnEnemy(field, type, 0, 0, type === "phantom" ? flight.z + 40 : type === "hunter" ? flight.z + 60 : type === "sentry" ? flight.z + 40 : type === "gunship" ? flight.z + 50 : type === "hauler" ? flight.z + 36 : type === "wasp" ? flight.z + 40 : type === "sweeper" ? flight.z + 50 : type === "beacon" ? flight.z + 50 : type === "batter" ? flight.z + 40 : flight.z - 10, r, 1); },
   get atmo() { return { sector: atmo.sector, force: atmo.force, curFog: [scene.fog.color.getHexString(), Number(scene.fog.near.toFixed(1)), Number(scene.fog.far.toFixed(1))], starC: STAR_MID.mat.color.getHexString(), dirC: dir.color.getHexString(), ambC: amb.color.getHexString(), neb: [atmo.neb1.getHexString(), atmo.neb2.getHexString()], nebO: +atmo.nebO.toFixed(3), drift: +atmo.drift.toFixed(3), rockC: atmo.rockC.getHexString(), cometC: atmo.cometC.getHexString(), starSample: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { const c = (L.span - 2 * L.behind) / 2; let bi = 0, bd = 1e9; for (let i = 0; i < L.n; i++) { const d = Math.abs(L.pos[i * 3 + 2] - camera.position.z - c); if (d < bd) { bd = d; bi = i; } } return +(L.pos[bi * 3 + 2] - camera.position.z).toFixed(2); }), starPick: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { const c = (L.span - 2 * L.behind) / 2; let bi = 0, bd = 1e9; for (let i = 0; i < L.n; i++) { const d = Math.abs(L.pos[i * 3 + 2] - camera.position.z - c); if (d < bd) { bd = d; bi = i; } } return { i: bi, w: +L.pos[bi * 3 + 2].toFixed(4) }; }), starBox: [STAR_FAR, STAR_MID, STAR_NEAR].map(function (L) { let mn = 1e18, mx = -1e18; for (let i = 0; i < L.n; i++) { const r = L.pos[i * 3 + 2] - camera.position.z; if (r < mn) mn = r; if (r > mx) mx = r; } return [+mn.toFixed(2), +mx.toFixed(2)]; }), cz: +camera.position.z.toFixed(3), nebSize: nebCv.width }; }, // I54 + I72 debug probe (debug-only)
   get vista() { return { cur: atmo.sector, op: vistas.map(v => Number(v.userData.op.toFixed(3))), n: vistas[0].children.length, size: nebCv.width }; }, // I72: n = V0 mesh count
   get dress() { return { n: 16, counts: dressAll.map(d => d.im.count), sector: atmo.sector, glb: { chunk: dressChunk.glb, sliver: dressSliver.glb, rock: dressRock.glb }, zs: dressAll.flatMap(d => d.st.map((it) => Number(it.z.toFixed(1)))), xs: dressAll.flatMap(d => d.st.map((it) => Number(it.x.toFixed(1)))) }; }, // I60 debug probe // I59 P2 debug probe (debug-only)
@@ -1903,8 +1936,19 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   const combatShip = { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed, radius: CONFIG.ship.radius, graze: CONFIG.ship.graze };
   const tg = targeting.step(dt, combatShip, field, { lock: lockHeld || touch.lock });
   const pointerActive = !TOUCH_UI && (Math.abs(pointerNdc.x) > 1e-6 || Math.abs(pointerNdc.y) > 1e-6); // I66 P1: a live pointer drives the bounded cone
-  pointerAim = pointerActive ? aimCone.step(dt, pointerNdc.x, pointerNdc.y) : (aimCone.reset(), null);
-  curAim = tg.aim || pointerAim; // I66 P1: lock-on wins; else the bounded pointer cone; else null (free +Z)
+  if (pointerActive) { // I124 P3: camera-ray aim against the live field (nearest collider wins, else the deck)
+    const aimTg = [];
+    for (const o of field.items) if (!o.dead) aimTg.push({ x: o.x, y: o.y, z: o.z, r: o.radius, id: o.id });
+    const ra = deckAim.step(dt, { x: rig.x, y: rig.y, z: rig.z, lookX: rig.lookX, lookY: rig.lookY, lookZ: rig.lookZ, fov: rig.fov() * (Math.PI / 180), aspect: camera.aspect }, { x: pointerNdc.x, y: pointerNdc.y }, { x: flight.x, y: flight.y, z: flight.z }, aimTg);
+    pointerAim = ra.dir;
+    deckAimPoint = ra.point;
+    deckAimRange = ra.range;
+  } else {
+    deckAim.reset();
+    pointerAim = null;
+    deckAimPoint = null;
+  }
+  curAim = tg.aim || pointerAim; // I124 P3: lock-on wins; else the deck-cone pointer aim; else null (free +Z)
   const ev = combat.step(dt, combatShip, field, { fire: AUTOFIRE || mouseFire || keys.has("Space") || touch.fire, aim: curAim, missile: keys.has("Space"), missileTarget: tg.lockedId !== null ? tg.lockedId : (tg.best ? tg.best.id : null), rateMul: (powerups.active("rapid") ? CONFIG.powerup.types.rapid.rate : 1) * fireMulFor(weaponDef(loadoutId)), spreadArc: powerups.active("spread") ? CONFIG.powerup.types.spread.arc : 0, scoreMul: powerups.active("overdrive") ? CONFIG.powerup.types.overdrive.mult : 1, dmgMul: dmgMulFor(weaponDef(loadoutId)), bolts: boltOffsets(weaponDef(loadoutId)) }); // I92 seams (bit-identical when inactive) + I115 loadout
   if (ev.shots > 0) spawnMuzzle();
   if (ev.shots > 0) sfx.play("shot"); // I94
@@ -2227,7 +2271,8 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
       chargeRing.scale.setScalar((tg.best.radius * 1.35 + 0.3) * (1 + (1 - tg.charge) * 1.5));
     } else chargeRing.visible = false;
   }
-  updateAimReticle(tg, curAim); // I52+I66: chase reticle / cockpit crosshair (DOM, render-only)
+  updateAimReticle(tg, curAim, deckAimPoint, deckAimRange); // I52+I66+I124: chase reticle / cockpit crosshair project the constrained deck-aim point
+  { const showAlt = menu.screen === "play" && !paused; if (showAlt) { if (altGauge.style.display !== "block") altGauge.style.display = "block"; const ay = Math.max(0, Math.min(9, flight.y)); altMark.style.top = (137 - (ay / 9) * 137).toFixed(1) + "px"; } else if (altGauge.style.display !== "none") altGauge.style.display = "none"; } // I124 P6c: altitude gauge (deck marker at bottom)
   updateHazardPips(tg); // I55: off-screen hazard pips (DOM, render-only)
   const cz = camera.position.z;
   for (const L of [STAR_FAR, STAR_MID, STAR_NEAR]) {
@@ -2244,6 +2289,8 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
     L.pts.position.y = -flight.y * L.parK; // I81: altitude parallax (background shifts as the ship climbs; view-independent, no wrap needed in the wide bands)
   }
   dust.position.set(0, 0, flight.z); // I66 P4: world-anchored cloud layer (the height cue) - the ship climbs/descends past it
+  deckGroup.position.set(0, 0, flight.z); // I124 P6a: rails/ticks track the ship's forward z (like the dust)
+  { let sn = 0; for (const o of field.items) { if (o.kind === "asteroid" && !o.dead && (o.size === "L" || o.size === "M")) { const s = o.radius * 1.6; _shM4.makeScale(s, 1, s); _shM4.setPosition(o.x, 0.025, o.z); rockShadows.setMatrixAt(sn++, _shM4); } } rockShadows.count = sn; rockShadows.instanceMatrix.needsUpdate = true; } // I124 P6b: L/M rock ground shadows
   for (let i = 0; i < DUST_N; i++) {
     let dz = dustPos[i * 3 + 2] - 2.0 * dt;
     if (dz < -DUST_ZB) dz += DUST_ZA + DUST_ZB;

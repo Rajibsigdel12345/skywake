@@ -139,6 +139,8 @@ FLAT.flight.lateral.damping = 0;
 FLAT.flight.vertical.damping = 0;
 FLAT.flight.bounds.halfW = 1e6;
 FLAT.flight.bounds.halfH = 1e6;
+FLAT.flight.bounds.yFloor = -1e6;
+FLAT.flight.bounds.yFloorRamp = 0; // I124: deck floor off for the viewRoll purity asserts (yFloorRamp=0 -> 'y>=0' true at y=0 -> floor force 0, hard floor far below)
 
 test("I39: viewRoll +PI/2 - up steers toward world +x, no vertical", () => {
   const f = new FlightController(FLAT);
@@ -164,3 +166,36 @@ test("I39: viewRoll preserves input magnitude (orthogonal rotation)", () => {
   const a1 = Math.hypot(f.vx / DT, f.vy / DT);
   assert.ok(Math.abs(a1 - a0) / a0 < 1e-12, "rotation preserves the input acceleration norm");
 });
+// I124 P2: asymmetric altitude bounds - the combat deck is a floor, the halfH a ceiling.
+test("I124: full down from the ceiling settles in the deck-floor ramp band", () => {
+  const f = new FlightController();
+  f.y = 9; f.vy = 0;
+  STEP(f, { down: true }, 300); // 5 s
+  assert.ok(f.y >= -0.05 && f.y < 4, "settled in the deck-floor ramp band (y=" + f.y.toFixed(3) + ")");
+  assert.ok(Math.abs(f.vy) < 0.5, "no runaway velocity at the floor");
+});
+
+test("I124: a resting ship at deck level is not lifted by the cushion (no input)", () => {
+  const f = new FlightController();
+  f.y = 0; f.vy = 0;
+  STEP(f, {}, 60); // 1 s of nothing
+  assert.ok(Math.abs(f.y) < 1e-9, "cushion gate holds a resting ship exactly on the deck");
+});
+
+test("I124: full up settles at the ceiling equilibrium, not a hard stop", () => {
+  const f = new FlightController();
+  f.y = 0; f.vy = 0;
+  STEP(f, { up: true }, 300); // 5 s
+  assert.ok(f.y > 6.5 && f.y < 9.05, "equilibrium just under the halfH ceiling (y=" + f.y.toFixed(3) + ")");
+  assert.ok(Math.abs(f.vy) < 0.5, "balanced at the ceiling");
+});
+
+test("I124: hard floor backstop pins y at deck - 15% ramp margin and kills downward v", () => {
+  const f = new FlightController();
+  f.y = -1; f.vy = -50;
+  f.step(DT, {});
+  const yf = CONFIG.flight.bounds.yFloor - CONFIG.flight.bounds.yFloorRamp * 0.15;
+  assert.equal(f.y, yf, "hard floor at " + yf);
+  assert.equal(f.vy, 0, "downward velocity zeroed at the hard floor");
+});
+

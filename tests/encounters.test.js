@@ -153,8 +153,8 @@ test("I13: V formation - leader first, wings behind at exact offsets (crafted RN
   assert.equal(wr.z, lead.z + f13.vGap);
   assert.equal(wl.x, lead.x - f13.vSpread);
   assert.equal(wr.x, lead.x + f13.vSpread);
-  assert.equal(wl.y, lead.y + f13.vRise);
-  assert.equal(wr.y, lead.y - f13.vRise);
+  assert.equal(wl.y, 0); // I124 re-pin WITH MEASUREMENT: wings decked to the 2.5D combat deck (vRise nullified at the spawn call site; x/z offsets exact, dist 15 >= minU 14 so no push)
+  assert.equal(wr.y, 0); // I124 re-pin (was lead.y - f13.vRise = -4)
 });
 
 test("I13: ambush flank pair - straddles the corridor at exact |x|, mirrored y, z-staggered (crafted RNG)", () => {

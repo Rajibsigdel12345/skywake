@@ -140,8 +140,8 @@ test("I45: spawnWaspPack - tight V-pack of 3, z-staggered, V-sign structure", ()
   const left = wings.find((o) => o.x - lead.x < 0);
   const right = wings.find((o) => o.x - lead.x > 0);
   assert.ok(left && right, "the wings straddle the leader in x");
-  assert.ok(left.y - lead.y > 0, "left wing is +y of the leader (V-sign preserved by the radial push)");
-  assert.ok(right.y - lead.y < 0, "right wing is -y of the leader (V-sign preserved by the radial push)");
+  assert.equal(left.y, 0, "left wing decked exactly y=0 (I124: safePos has no y-jitter draw on the 2.5D deck)");
+  assert.equal(right.y, 0, "right wing decked exactly y=0 (I124: safePos has no y-jitter draw on the 2.5D deck)");
 });
 
 test("I45: score 50 / threat 1.3 wiring + kill accounting", () => {

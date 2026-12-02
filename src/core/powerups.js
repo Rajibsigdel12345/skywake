@@ -77,7 +77,7 @@ export class PowerUpField {
       id: this.nextId++,
       type,
       x: pos.x, y: pos.y, z: pos.z,
-      vx: dx * p.drift, vy: dy * p.drift, vz: dz * p.drift,
+      vx: dx * p.drift, vy: 0, vz: dz * p.drift, // I124 P1: deck drop (dy draw kept for the RNG stream; vy zeroed, no renormalize)
       life: p.dropLife,
       dead: false,
       magnetPull: false,

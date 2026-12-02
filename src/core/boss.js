@@ -247,7 +247,7 @@ export class Warden {
     const closing = sp - radial;
     const t = dist / (closing > 4 ? closing : sp);
     let ax = ship.x + ship.vx * t - this.x;
-    let ay = ship.y + ship.vy * t - this.y;
+    let ay = 0 - this.y; // I124 P4: deck-bound boss bolt
     let az = ship.z + ship.vz * t - this.z;
     const al = Math.hypot(ax, ay, az) || 1;
     return { ax: ax / al, ay: ay / al, az: az / al };

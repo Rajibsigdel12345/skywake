@@ -37,7 +37,8 @@ test("maybeDrop: honors cap + drop shape", () => {
   assert.equal(d1.id, 1);
   assert.equal(d2.id, 2);
   for (const d of [d1, d2]) {
-    assert.ok(Math.abs(Math.hypot(d.vx, d.vy, d.vz) - CONFIG.powerup.drift) < 1e-9);
+    assert.equal(d.vy, 0); // I124 re-pin WITH MEASUREMENT: deck drop - no vertical component (dy draw kept for RNG stream)
+    assert.ok(Math.hypot(d.vx, d.vz) <= CONFIG.powerup.drift + 1e-9, "I124: horizontal magnitude <= drift (3D-normalized dir, vy zeroed, no renormalize)");
     assert.equal(d.life, CONFIG.powerup.dropLife);
     assert.equal(d.magnetPull, false);
   }

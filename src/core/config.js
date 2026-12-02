@@ -14,7 +14,9 @@ export const CONFIG = Object.freeze({
     vertical: { accel: 42, maxSpeed: 20, damping: 3.2 },
     bounds: {
       halfW: 14,        // flight volume half-width (doc 2.2)
-      halfH: 9,         // flight volume half-height
+      halfH: 9,         // flight volume half-height (deck ceiling; I124: deck at y=0 is the floor)
+      yFloor: 0,       // I124: altitude lane floor = the combat deck (asymmetric bounds)
+      yFloorRamp: 2,   // I124: soft ramp band (u) above the deck floor
       soft: 120,        // soft boundary force (must exceed lateral.accel)
       ramp: 0.8,        // force ramps 0->1 between 80% and 100% of the half extent
     },
@@ -26,7 +28,7 @@ export const CONFIG = Object.freeze({
     height: 8.5,         // I81: lower overhead (C1 sweep winner: ship prominent, horizon/anchors stay in frame)
     lookAhead: 12,      // I81: tighter look-ahead with the closer rig (doc 3.2: threats visible early)
     smoothing: 7.0,     // damper lambda (frame-rate independent exponential)
-    yFollow: 0.32,      // I83: more altitude resistance -> stronger climb/dive world-shear + cam pitch (I76 look-target follow unchanged)
+    yFollow: 1.0,       // I124: full altitude follow -> ship fixed in frame, deck reads below when climbing (I83 0.32 superseded)
     yLookFollow: 1.0,   // I76: look target follows ship altitude at this rate (1.0 = ship framing invariant at every altitude)
     chaseBank: 0.35,    // I76: chase camera roll = this fraction of ship bank (third-person presence; 0 = flat)
     cloudDeck: { y: 14, size: 400, opacity: 0.16 }, // I78: readable cloud floor/ceiling (height-reference sheets at y = +/-14)

@@ -2464,3 +2464,35 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   B = exactly the two GLB deltas 62,784 + 65,608; ceiling 15,000,000
   B unchanged)].
   LIVEVERIFY123 PASS (liveVerify123.cjs after the 593b15a gh-pages push): the 4 touched dist files (src/core/config.js + src/main.js + assets/splitter.glb [pin DDF140E05EABFC16] + assets/carrier.glb [pin D575FBB50949EDE0]) served sha16 MATCH (all 200); I123 CLOSED.
+## I124 - 2.5D combat deck - deck anchors, deckAim, camera yFollow, P6 cues
+
+  Code-only (no new GLBs; P7 deferred to I125). Turned the free-space 3D
+  arena into a 2.5D combat deck: every collider is anchored to a reference
+  height (y~0) so aim is unambiguous, while a dust layer + rock shadows +
+  rails/ticks sell the far/near + above/below depth illusion.
+  P1 deck anchors + clamp: asteroidField.js spawns rocks/enemies at y=0
+  (deck-anchored) with a soft y-clamp; boss.js, flight.js, powerups.js
+  re-pinned to the deck. P2 asymmetric bounds (config flight.bounds).
+  P3 camera-ray deck aim: NEW src/core/deckAim.js (createDeckAim: camera-ray
+  vs the live field, nearest collider wins else the deck; NaN-safe)
+  supersedes the AimCone pointer cone in main.js (import + decl + per-frame
+  block + updateAimReticle now takes aimPoint/aimRange). NOTE: the P3
+  spawn-y replace is plain 0 - a trailing // comment in the __vr.spawn
+  debug-hook ternary would swallow the following , 0, -> syntax error; the
+  real deck-anchoring is the asteroidField.js clamp. P4 deck-bound enemy
+  bullets (enemies.js). P5 camera yFollow 1.0 (config). P6 depth cues:
+  longitudinal side rails + transverse range ticks (reference height, not a
+  floor), soft L/M rock ground shadows, a vertical HUD altitude gauge (deck
+  marker at bottom), a constrained reticle that projects the deck-aim point
+  + a distance readout (#aimrange, chase + cockpit). Render-only, +3 draw
+  calls, 0 new assets.
+  Tests re-pinned + NEW tests/deckAim.test.js: npm test 558 -> 572 (14 new).
+  SMOKE124 PASS (single-arm headless CDP, 4353 serve / 9353 CDP, 1280x720,
+  ?debug=1, 14 s god-mode): boot VR / p95 frame 0.1 ms < 25 / noNaN /
+  console 0-0 / deckMaxY 0 <= 0.26 / posY 0 >= -0.1 / deckCues rails +
+  ticks + shadows=6 + gauge all on / #aimrange block after setNdc(0.2,0) /
+  #vr-crosshair block after setView(cockpit).
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,876,098 B / 116 (I123 close)
+  pre, B1 10,882,141 B / 117 post (+6,043 B / +1 file
+  dist/src/core/deckAim.js; code-only, ceiling 15,000,000 B unchanged)].
+  LIVEVERIFY124 PENDING (liveVerify124.cjs after the gh-pages push).

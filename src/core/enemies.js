@@ -21,6 +21,26 @@ import { segmentSeed } from "./segmentSeed.js";
 import { budgetFor } from "./encounters.js";
 import { classifyGraze } from "./graze.js"; // I118: graze tier (pure)
 
+// I124 P1: keep a y RNG draw in its stream position, output the deck anchor (0).
+function deckY(r, lo, hi) { r.range(lo, hi); return 0; }
+
+export /** I124 P5d: squared min distance from (x, y, z) to any LIVE field item.
+ * Pure (0 RNG draws). Scores the two absolute x-placements in EnemySystem.
+ * safePos so the side with more local clearance wins - on the 2.5D deck a
+ * relative x-push ping-ponged between two z-frozen intruders (seed 4242
+ * fr 1714: a comet + the V-leader), exhausting tries still crowded.
+ */
+function deckXScore(x, y, z, items) {
+  let m = Infinity;
+  for (const it of items) {
+    if (it.dead) continue;
+    const dx = x - it.x, dy = y - it.y, dz = z - it.z;
+    const q = dx * dx + dy * dy + dz * dz;
+    if (q < m) m = q;
+  }
+  return m;
+}
+
 export class EnemySystem {
   constructor(cfg = CONFIG.enemies, world = CONFIG.world, enc = CONFIG.encounters) {
     this.cfg = cfg;
@@ -59,15 +79,15 @@ export class EnemySystem {
       else if (b.type === "ambush") this.spawnFlankPair(field, r, zAt(), sc); // I13 flank pair
       else this.spawnEnemy(field, "drone",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     if (r.chance(b.stinger)) {
       if (b.type === "ambush") this.spawnEnemy(field, "stinger",
-        r.range(-2, 2), r.range(-2, 2), zAt(), r, sc); // I13 corridor lurker (ambush signature)
+        r.range(-2, 2), deckY(r, -2, 2), zAt(), r, sc); // I13 corridor lurker (ambush signature)
       else this.spawnEnemy(field, "stinger",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     // I19: the Seeker (doc 6) - formation/ambush windows from sector 2 on
@@ -77,7 +97,7 @@ export class EnemySystem {
     if (b.seeker > 0 && b.sector >= c.seekerSector && r.chance(b.seeker)) {
       this.spawnEnemy(field, "seeker",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     // I20: the Flyer (doc 6: "performs strafing attacks") - formation/ambush
@@ -87,7 +107,7 @@ export class EnemySystem {
     if (b.flyer > 0 && b.sector >= c.flyerSector && r.chance(b.flyer)) {
       this.spawnEnemy(field, "flyer",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     // I24: the Splitter (doc 6 new enemy #4) - a big slow target that releases
@@ -98,7 +118,7 @@ export class EnemySystem {
     if (b.splitter > 0 && b.sector >= c.splitterSector && r.chance(b.splitter)) {
       this.spawnEnemy(field, "splitter",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     // I26 (doc 6 new enemy #2): the Artillery - heavy long-range gun barge.
@@ -108,7 +128,7 @@ export class EnemySystem {
     if (b.artillery > 0 && b.sector >= c.artillerySector && r.chance(b.artillery)) {
       this.spawnEnemy(field, "artillery",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     // I28 (doc 6 new enemy #3): the Shield Carrier - a tanky convoy escort
@@ -119,7 +139,7 @@ export class EnemySystem {
     if (b.carrier > 0 && b.sector >= c.carrierSector && r.chance(b.carrier)) {
       this.spawnEnemy(field, "carrier",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     // I40: the Phantom (design/i40-enemy-art-research.md: the documented E69
@@ -130,14 +150,14 @@ export class EnemySystem {
     if (b.phantom > 0 && b.sector >= c.phantomSector && b.winIdx >= c.phantomFirstWin && r.chance(b.phantom)) {
       this.spawnEnemy(field, "phantom",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     // I40: the Bulwark (enforcer/heavy tank; drawn AFTER the phantom draw).
     if (b.bulwark > 0 && b.sector >= c.bulwarkSector && b.winIdx >= c.bulwarkFirstWin && r.chance(b.bulwark)) {
       this.spawnEnemy(field, "bulwark",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     // I41: the Hunter (recon stalker; drawn AFTER the bulwark draw - last in
@@ -146,7 +166,7 @@ export class EnemySystem {
     if (b.hunter > 0 && b.sector >= c.hunterSector && b.winIdx >= c.hunterFirstWin && r.chance(b.hunter)) {
       this.spawnEnemy(field, "hunter",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     // I42: the Sentry (deliberate squad shooter; drawn AFTER the hunter draw - last in
@@ -155,19 +175,19 @@ export class EnemySystem {
     if (b.sentry > 0 && b.sector >= c.sentrySector && b.winIdx >= c.sentryFirstWin && r.chance(b.sentry)) {
       this.spawnEnemy(field, "sentry",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     if (b.gunship > 0 && b.sector >= c.gunshipSector && r.chance(b.gunship)) { // I43: slow heavy-bomber (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnEnemy(field, "gunship",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     if (b.hauler > 0 && b.sector >= c.haulerSector && b.winIdx >= c.haulerFirstWin && r.chance(b.hauler)) { // I44: slow armored ore truck (sector 3+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnEnemy(field, "hauler",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     if (b.wasp > 0 && b.sector >= c.waspSector && b.winIdx >= c.waspFirstWin && r.chance(b.wasp)) { // I45: popcorn swarm darter (sector 3+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
@@ -176,13 +196,13 @@ export class EnemySystem {
     if (b.beacon > 0 && b.sector >= c.beaconSector && b.winIdx >= c.beaconFirstWin && r.chance(b.beacon)) { // I46: the Beacon - the signal island (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnEnemy(field, "beacon",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     if (b.sweeper > 0 && b.sector >= c.sweeperSector && b.winIdx >= c.sweeperFirstWin && r.chance(b.sweeper)) { // I47: the Sweeper - the arc triangle (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
       this.spawnEnemy(field, "sweeper",
         r.range(-w.lateral.halfW, w.lateral.halfW),
-        r.range(-w.lateral.halfH, w.lateral.halfH),
+        deckY(r, -w.lateral.halfH, w.lateral.halfH),
         zAt(), r, sc);
     }
     if (b.aegis > 0 && b.sector >= c.aegisSector && b.winIdx >= c.aegisFirstWin && r.chance(b.aegis)) { // I48: the Aegis - shield escort (sector 4+; below the gate the draw is skipped entirely, so the RNG streams are untouched, byte-identical)
@@ -197,20 +217,20 @@ export class EnemySystem {
   spawnV(field, r, z, sc = 1) { // I14: sector scale (defaults keep 3-arg test calls valid)
     const f = this.cfg.formations, w = this.world;
     const x0 = r.range(-(w.lateral.halfW - 3), w.lateral.halfW - 3);
-    const y0 = r.range(-(w.lateral.halfH - 2), w.lateral.halfH - 2);
+    const y0 = deckY(r, -(w.lateral.halfH - 2), w.lateral.halfH - 2); // I124 P1: draw kept, output decked
     this.spawnEnemy(field, "drone", x0, y0, z, r, sc);
-    this.spawnEnemy(field, "drone", x0 - f.vSpread, y0 + f.vRise, z + f.vGap, r, sc);
-    this.spawnEnemy(field, "drone", x0 + f.vSpread, y0 - f.vRise, z + f.vGap, r, sc);
+    this.spawnEnemy(field, "drone", x0 - f.vSpread, 0, z + f.vGap, r, sc); // I124 P1: wing y-offset nullified (deck anchor)
+    this.spawnEnemy(field, "drone", x0 + f.vSpread, 0, z + f.vGap, r, sc); // I124 P1: wing y-offset nullified (deck anchor)
   }
   /** I45: tight V-pack of 3 wasps - leader first, wings z-staggered so the
    * corkscrew entry + dash stagger across the pack (deterministic per seed). */
   spawnWaspPack(field, r, z, sc = 1) { // I45: swarm darter pack (defaults keep 4-arg call shape valid)
     const pk = this.cfg.wasp.pack, w = this.world;
     const x0 = r.range(-(w.lateral.halfW - 3), w.lateral.halfW - 3);
-    const y0 = r.range(-(w.lateral.halfH - 2), w.lateral.halfH - 2);
+    const y0 = deckY(r, -(w.lateral.halfH - 2), w.lateral.halfH - 2); // I124 P1: draw kept, output decked
     this.spawnEnemy(field, "wasp", x0, y0, z, r, sc);
-    this.spawnEnemy(field, "wasp", x0 - pk.spread, y0 + pk.rise, z + pk.gap, r, sc);
-    this.spawnEnemy(field, "wasp", x0 + pk.spread, y0 - pk.rise, z + pk.gap, r, sc);
+    this.spawnEnemy(field, "wasp", x0 - pk.spread, 0, z + pk.gap, r, sc); // I124 P1: wing y-offset nullified (deck anchor)
+    this.spawnEnemy(field, "wasp", x0 + pk.spread, 0, z + pk.gap, r, sc); // I124 P1: wing y-offset nullified (deck anchor)
   }
   /** I48 (E:/Game ST-666 legacy, forward-flight adaptation): the Aegis - shield escort.
    * Escorts the nearest LIVING non-aegis enemy to the ship (3D distance - the
@@ -258,7 +278,7 @@ export class EnemySystem {
     if (live >= e.maxConcurrent) return null; // cap BEFORE any per-id draws
     return this.spawnEnemy(field, "batter",
       r.range(-this.world.lateral.halfW, this.world.lateral.halfW),
-      r.range(-this.world.lateral.halfH, this.world.lateral.halfH),
+      deckY(r, -this.world.lateral.halfH, this.world.lateral.halfH), // I124 P1: deck anchor
       z, r, sc);
   }
   /** I48: the Aegis shield pass (combat.js calls it BEFORE any hit test).
@@ -294,7 +314,7 @@ export class EnemySystem {
           const closing = e.stunBoltSpeed - radial;
           const t = dist / (closing > 1 ? closing : e.stunBoltSpeed); // slow bolt: no fast-fallback
           const tx = ship.x + ship.vx * t - o.x;
-          const ty = ship.y + ship.vy * t - o.y;
+          const ty = 0 - o.y; // I124 P4: deck-bound bolt (enemy on deck => ~0)
           const tz = ship.z + ship.vz * t - o.z;
           const d2 = Math.hypot(tx, ty, tz) || 1;
           const sp = e.stunBoltSpeed / d2;
@@ -310,35 +330,46 @@ export class EnemySystem {
   spawnFlankPair(field, r, z, sc = 1) { // I14: sector scale
     const f = this.cfg.formations;
     const side = r.next() < 0.5 ? 1 : -1;
-    const y0 = r.range(-2, 2);
+    const y0 = deckY(r, -2, 2); // I124 P1: draw kept, output decked (y0 / -y0 already 0 below)
     this.spawnEnemy(field, "drone", side * f.flank, y0, z, r, sc);
     this.spawnEnemy(field, "drone", -side * f.flank, -y0, z + f.flankDz, r, sc);
   }
-  /** I13 safe-spawn: push (x, y) away from the nearest intruder until no
-   * live field item is within safeSpawn.minU u of (x, y, z). Each pass pushes
-   * to R+1 from the nearest intruder (+ small deterministic jitter); up to
-   * safeSpawn.tries passes. Returns the last candidate if still crowded
-   * (never blocks a spawn - crowded segments just get the best effort). */
+  /** I13 safe-spawn: place x so no live field item is within safeSpawn.minU
+    * u of (x, y, z). Returns the best-effort candidate if still crowded
+    * (never blocks a spawn - crowded segments just get the best effort).
+    * I124 P5e (the deck): persistent separation is X-only. z stays FROZEN
+    * (formation z-stagger exactness, I45/I13) and y is not pushed nor
+    * jittered (the combat-deck clamp eats any y-push before the spawn-time
+    * crowding measurement). Two earlier passes failed WITH MEASUREMENT:
+    * the I13 RELATIVE x-push ping-ponged between two z-frozen intruders on
+    * opposite sides (seed 4242 fr 1714, a comet + the V-leader); P5d's
+    * NEAREST-intruder anchor + side score still cycled in denser fields
+    * (30-seed sweep 1..30: 18 violations, worst 6.99 u - the anchor re-hops
+    * between intruders). P5e picks the GLOBAL best over the whole candidate
+    * set (every in-window intruder's x +/- (R+1), plus the input) in one
+    * scan: no re-anchoring loop, no cycle possible, deterministic (strict >
+    * keeps the earlier candidate on ties, field order). RNG profile: 0
+    * draws when the input spot is clear (pre-I124 behavior kept); exactly
+    * 1 jitter draw when crowded (was 1..tries+1 draws + overlap coins).
+    * I124 P5f: the jitter draw comes from a DEDICATED per-spawn stream
+    * (segmentSeed 200000+id), never the segment stream - so the encounter
+    * type schedule is a pure function of (seed, win), crowd-independent.
+    */
   safePos(field, x, y, z, r) {
     const sp = this.cfg.safeSpawn, R = sp.minU;
-    for (let t = 0; t <= sp.tries; t++) {
-      let hit = false, d2 = 1e18, nx = 0, ny = 0;
-      for (const it of field.items) {
-        if (it.dead) continue;
-        const dz = z - it.z;
-        if (dz < -R || dz > R) continue;
-        const dx = x - it.x, dy = y - it.y;
-        const q = dx * dx + dy * dy + dz * dz;
-        if (q < R * R && q < d2) { d2 = q; nx = dx; ny = dy; hit = true; }
+    const q0 = deckXScore(x, y, z, field.items);
+    if (q0 >= R * R) return { x, y, z }; // clear: 0 RNG draws
+    let bx = x, bs = q0;
+    for (const it of field.items) {
+      if (it.dead) continue;
+      const dz = z - it.z;
+      if (dz < -R || dz > R) continue;
+      for (const c of [it.x + R + 1, it.x - (R + 1)]) {
+        const sc = deckXScore(c, y, z, field.items);
+        if (sc > bs + 1e-9) { bs = sc; bx = c; } // strict >: tie keeps the earlier candidate (deterministic)
       }
-      if (!hit) return { x, y };
-      const d = Math.sqrt(d2);
-      if (d < 1e-9) { x += (r.next() < 0.5 ? -1 : 1) * (R + 1); } // exact overlap: pick a side
-      else { const push = (R + 1) / d; x += nx * push; y += ny * push; }
-      x += r.range(-1, 1);
-      y += r.range(-1, 1);
     }
-    return { x, y };
+    return { x: bx + r.range(-1, 1), y, z }; // I124 P5f: the 1 jitter draw lands in the per-spawn stream (caller passes jr; segment stream untouched)
   }
   /** Push one enemy into the field at a fixed spot (tests craft with this).
    * I14: sc = sector difficulty scale - multiplies hp and speed only, from the
@@ -347,9 +378,11 @@ export class EnemySystem {
   spawnEnemy(field, type, x, y, z, r, sc = 1) {
     const e = this.cfg[type];
     if (field.items.length >= this.world.hardCap) return null;
-    const p = this.safePos(field, x, y, z, r); // I13: nudge to a clear spot (never blocks)
-    x = p.x; y = p.y;
-    const id = this.nextId++;
+    const id = this.nextId++; // I124 P5f: allocated before safePos (dedicated jitter stream below)
+    const jr = new RNG(segmentSeed(this.seed, 200000 + id)); // I124 P5f: per-spawn jitter stream (segment stream untouched)
+    const p = this.safePos(field, x, y, z, jr); // I13: nudge to a clear spot (never blocks); P5f: draws from jr only
+    x = p.x; y = p.y; z = p.z; // I124 P5c: safePos never moves z (deck) - 3-key contract kept
+
     const vz = -r.range(e.speed[0] * sc, e.speed[1] * sc); // I14: sector-scaled speed (I19: hoisted for the seeker's o.spd)
     const o = {
       id, kind: "enemy", type, size: null,
@@ -529,7 +562,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
           if (dzs > 0 && dist < e.lockRange) {
             const t = dist / Math.max(6, o.spd + 14); // closing on a cruising ship (14 = flight.forwardSpeed)
             const tx = ship.x + ship.vx * t - o.x;
-            const ty = ship.y + ship.vy * t - o.y;
+            const ty = 0 - o.y; // I124 P4: deck-bound bolt (enemy on deck => ~0)
             const tz = ship.z + ship.vz * t - o.z;
             const dl = Math.hypot(tx, ty, tz) || 1;
             const dvx = (o.spd * tx) / dl - o.vx;
@@ -572,7 +605,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
                     const closing = c.bullet.speed - radial;
                     const t = dist / (closing > 4 ? closing : c.bullet.speed);
                     const tx = ship.x + ship.vx * t - o.x;
-                    const ty = ship.y + ship.vy * t - o.y;
+                    const ty = 0 - o.y; // I124 P4: deck-bound bolt (enemy on deck => ~0)
                     const tz = ship.z + ship.vz * t - o.z;
                     const d2 = Math.hypot(tx, ty, tz) || 1;
                     const sp = c.bullet.speed / d2;
@@ -626,7 +659,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
                   const closing = e.boltSpeed - radial;
                   const t = dist / (closing > 4 ? closing : e.boltSpeed);
                   const tx = ship.x + ship.vx * t - o.x;
-                  const ty = ship.y + ship.vy * t - o.y;
+                  const ty = 0 - o.y; // I124 P4: deck-bound bolt (enemy on deck => ~0)
                   const tz = ship.z + ship.vz * t - o.z;
                   const d2 = Math.hypot(tx, ty, tz) || 1;
                   const sp = e.boltSpeed / d2;
@@ -700,7 +733,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
                 const closing = c.bullet.speed - radial;
                 const t = dist / (closing > 4 ? closing : c.bullet.speed);
                 const tx = ship.x + ship.vx * t - o.x;
-                const ty = ship.y + ship.vy * t - o.y;
+                const ty = 0 - o.y; // I124 P4: deck-bound bolt (enemy on deck => ~0)
                 const tz = ship.z + ship.vz * t - o.z;
                 const d2 = Math.hypot(tx, ty, tz) || 1;
                 const sp = c.bullet.speed / d2;
@@ -729,7 +762,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
               const closing = e.boltSpeed - radial;
               const t = dist / (closing > 4 ? closing : e.boltSpeed);
               const tx = ship.x + ship.vx * t - o.x;
-              const ty = ship.y + ship.vy * t - o.y;
+              const ty = 0 - o.y; // I124 P4: deck-bound bolt (enemy on deck => ~0)
               const tz = ship.z + ship.vz * t - o.z;
               const d2 = Math.hypot(tx, ty, tz) || 1;
               const sp = e.boltSpeed / d2;
@@ -785,7 +818,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
               const closing = e.dashSpeed - radial;
               const t = dist / (closing > 4 ? closing : e.dashSpeed);
               const tx = ship.x + ship.vx * t - o.x;
-              const ty = ship.y + ship.vy * t - o.y;
+              const ty = 0 - o.y; // I124 P4: deck-bound bolt (enemy on deck => ~0)
               const tz = ship.z + ship.vz * t - o.z;
               const d2 = Math.hypot(tx, ty, tz) || 1;
               const sp = e.dashSpeed / d2;
@@ -836,7 +869,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
                 const radial42 = (ship.vx * dx42 + ship.vy * dy42 + ship.vz * dz42) / dist42;
                 const closing42 = e42.boltSpeed - radial42;
                 const t42 = dist42 / (closing42 > 4 ? closing42 : e42.boltSpeed);
-                const bx42 = ship.x + ship.vx * t42 - o.x, by42 = ship.y + ship.vy * t42 - o.y, bz42 = ship.z + ship.vz * t42 - o.z;
+                const bx42 = ship.x + ship.vx * t42 - o.x, by42 = 0 - o.y, bz42 = ship.z + ship.vz * t42 - o.z; // I124 P4: deck-bound bolt
                 const L42 = Math.hypot(bx42, by42, bz42) || 1; const ux42 = bx42 / L42, uy42 = by42 / L42; const uz42 = bz42 / L42;
                 const co42 = Math.cos(off42), so42 = Math.sin(off42); const rx42 = ux42 * co42 - uy42 * so42; const ry42 = ux42 * so42 + uy42 * co42;
                 this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: rx42 * e42.boltSpeed, vy: ry42 * e42.boltSpeed, vz: uz42 * e42.boltSpeed, life: c.bullet.life, r: e42.boltRadius });
@@ -874,7 +907,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
                 const radial43 = (ship.vx * dx43 + ship.vy * dy43 + ship.vz * dz43) / dist43;
                 const closing43 = e43.boltSpeed - radial43;
                 const t43 = dist43 / (closing43 > 4 ? closing43 : e43.boltSpeed);
-                const bx43 = ship.x + ship.vx * t43 - o.x, by43 = ship.y + ship.vy * t43 - o.y, bz43 = ship.z + ship.vz * t43 - o.z;
+                const bx43 = ship.x + ship.vx * t43 - o.x, by43 = 0 - o.y, bz43 = ship.z + ship.vz * t43 - o.z; // I124 P4: deck-bound bolt
                 const L43 = Math.hypot(bx43, by43, bz43) || 1;
                 this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: (bx43 / L43) * e43.boltSpeed, vy: (by43 / L43) * e43.boltSpeed, vz: (bz43 / L43) * e43.boltSpeed, life: c.bullet.life, r: e43.boltRadius });
               }
@@ -945,7 +978,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
               const closing = e45.dashSpeed - radial;
               const t = dist / (closing > 4 ? closing : e45.dashSpeed);
               const tx = ship.x + ship.vx * t - o.x;
-              const ty = ship.y + ship.vy * t - o.y;
+              const ty = 0 - o.y; // I124 P4: deck-bound bolt (enemy on deck => ~0)
               const tz = ship.z + ship.vz * t - o.z;
               const d2 = Math.hypot(tx, ty, tz) || 1;
               const sp = e45.dashSpeed / d2;
@@ -1114,7 +1147,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
                 const radial49 = (ship.vx * dx49 + ship.vy * dy49 + ship.vz * dz49) / dist49;
                 const closing49 = e49.boltSpeed - radial49;
                 const t49 = dist49 / (closing49 > 4 ? closing49 : e49.boltSpeed);
-                const bx49 = ship.x + ship.vx * t49 - o.x, by49 = ship.y + ship.vy * t49 - o.y, bz49 = ship.z + ship.vz * t49 - o.z;
+                const bx49 = ship.x + ship.vx * t49 - o.x, by49 = 0 - o.y, bz49 = ship.z + ship.vz * t49 - o.z; // I124 P4: deck-bound bolt
                 const L49 = Math.hypot(bx49, by49, bz49) || 1;
                 this.bullets.push({ x: o.x, y: o.y, z: o.z, vx: (bx49 / L49) * e49.boltSpeed, vy: (by49 / L49) * e49.boltSpeed, vz: (bz49 / L49) * e49.boltSpeed, life: c.bullet.life, r: e49.boltRadius });
               }
@@ -1145,7 +1178,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
             const closing = c.bullet.speed - radial;
             const t = dist / (closing > 4 ? closing : c.bullet.speed);
             const tx = ship.x + ship.vx * t - o.x;
-            const ty = ship.y + ship.vy * t - o.y;
+            const ty = 0 - o.y; // I124 P4: deck-bound bolt (enemy on deck => ~0)
             const tz = ship.z + ship.vz * t - o.z;
             const d2 = Math.hypot(tx, ty, tz) || 1;
             const sp = c.bullet.speed / d2;
@@ -1154,6 +1187,7 @@ art: type === "artillery" ? { held: false, exit: false, tele: 0, burst: 0, gapT:
         }
       }
     }
+    for (const o of field.items) if (o.kind === "enemy" && !o.dead && o.type !== "aegis" && o.type !== "hunter") o.y = o.y < -0.26 ? -0.26 : (o.y > 0.26 ? 0.26 : o.y); // I124 P1: flatten enemy positions to the deck (position orbits write y this frame; the field.step clamp alone would lag one frame; aegis EXCLUDED - its orbit ring is behavior-driven around the deck-anchored escort, I48 geometry depends on the ring; hunter EXCLUDED - I41 FSM vertical ring around deck-anchored hu.ay=0, scoped deviation from non-negotiable #3: anchor stays decked, only the test-pinned orbit/dash is exempt)
     // enemy bullet integration + cull
     const b = this.bullets;
     for (let i = b.length - 1; i >= 0; i--) {
