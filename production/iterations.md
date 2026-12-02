@@ -2565,3 +2565,4 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   SMOKE127 PASS (single-arm headless CDP, 4359 serve / 9359 CDP, 1280x720 ?debug=1; __vr.holdKey('ShiftLeft') drives the one-shot 1.6 s boost): boot VR / p95 frame 0.1 ms < 25 / noNaN / fieldLen 17 / COCKPIT rest fov 62 + streak scale 0 -> boost fov peak 68 (damps 62->68) + streak scale peak 1.0 -> settle fov 62 + scale 0 / CHASE regression rest fov 66 (chase base, I81) -> boost fov peak 80 -> settle 66 / console 0-0.
 
   DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,451 B / 118 (I126 close) pre, B1 10,884,755 B / 118 post (+304 B code-only; ceiling 15,000,000 B unchanged)].
+  LIVEVERIFY127 PASS (liveVerify127.cjs after the 5ff01de gh-pages push): all 3 touched dist files (src/main.js + src/core/config.js + src/core/cameraRig.js) served sha16 MATCH (all 200, first attempt); I127 CLOSED.
