@@ -2356,3 +2356,40 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
   10,699,792 B / 116 post core edits (+460 B), B1' 10,699,810 B / 116 post seed probe
   (+18 B); ceiling 15,000,000 B].
   LIVEVERIFY120 PASS (liveVerify120.cjs after the faae435 gh-pages push): the 3 touched dist files (src/core/config.js + src/core/enemies.js + src/main.js) served sha16 MATCH (all 200); I120 CLOSED.
+
+
+## I121 - gauntlet mode (invulnerable 60 s score chase, separate best)
+
+  New GAUNTLET menu mode: a 60 s invulnerable score chase reusing the I114 TIME
+  ATTACK timer skeleton (same display/remaining/urgent/TIME-UP path), with its
+  own CONFIG.gauntlet = { duration: 60, warn: 10 } and its own best key
+  'skywake.gauntlet.best' (readGaBest/writeGaBest mirror the TA pair; no
+  campaign-best leak: the death path is unreachable, so the TIME-UP branch is
+  the only exit and it writes to the gauntlet key when gauntletOn). Invuln is
+  the proven I92 siphon extended one line: if (bombInvulnT > 0 || gauntletOn)
+  { enemies.hp = hp0; enemies.over = false; } - death is impossible by
+  construction, the run always ends TIME UP first. Warden disabled (gated with
+  !timeAttackOn && !gauntletOn, boss-free by spec), music taOn OR-ed.
+  stats TIME line reads the active-mode duration via _taMode. Changed files:
+  src/core/config.js (+gauntlet key), src/main.js (gauntletOn flag + restart()
+  reset, GA best pair, GAUNTLET menu button, siphon line, warden gate, music
+  OR, _taMode source, TIME-UP best branch, __vr probes menuGA()/ga/screen [the
+  over-screen is named 'gameover']), tests/gauntlet.test.js NEW (5 tests: config
+  shape pin + taRemaining/taIsOver/taUrgent/taFormat/taBestRecord at gauntlet
+  duration). design/scope-check-I121.md frozen (3,116 B). JS trap measured:
+  a PowerShell double-quoted node -e dropped both quotes of an assert message
+  -> import abort after flyer.test.js -> only 19/49 files loaded (266
+  'passing' tests, exit 1); the single-quoted here-string -> .cjs pattern
+  rewrote it clean. An abnormally LOW pass count vs the baseline (553) is an
+  import abort, not a regression. SMOKE121 PASS (smoke121.cjs, headless CDP
+  fresh ports 4231/9231): SERVED literals ok (gauntlet:{duration:60,warn:10}
+  in dist config; GAUNTLET + skywake.gauntlet.best in dist main); live
+  menuGA() -> screen 'play' at runTime >= 50 (sim halts on death, so reaching
+  the end IS the survival/invuln proof); ends on the TIME UP path: screen
+  'gameover', ga.over true, runTime 61.68 (overshoot = ff 100-step chunk
+  boundary); skywake.gauntlet.best written (score 200-375, kills 0 - headless
+  no input, distance score only); all other localStorage keys byte-identical;
+  ft 0 ms, noNaN, console 0-0. Tests 558/558 (553 I120 baseline + 5 new).
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,699,810 B / 116 (I120 close) pre,
+  B1 10,700,532 B / 116 post (+722 B), B1' 10,700,562 B / 116 post screen
+  probe (+30 B); ceiling 15,000,000 B self-imposed mobile guard].

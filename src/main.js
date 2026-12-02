@@ -1480,7 +1480,7 @@ let grazeCount = 0, kickT = 0; // I118: graze run counter (HUD chip) + heavy-hit
 let hudWin = -1;
 let lastBwOn = false; // I112: boss-window fade state (render-only)
 // I18: run stats + end-of-run score summary state
-let runTime = 0, bossKilled = false, wardenDownT = 0, goShown = false, timeAttackOn = false; // I114: TA flag (title entry, boss-free chase)
+let runTime = 0, bossKilled = false, wardenDownT = 0, goShown = false, timeAttackOn = false, gauntletOn = false; // I114: TA flag (title entry, boss-free chase); I121: GAUNTLET flag (invuln chase)
 const LEVELS = levelTable(); // I57
 let curLevel = -1, levelBase = { score: 0, kills: 0, time: 0 }; // I57: stats base = start of current level
 let ngPlusOn = false, endlessEnc = null; // I63: NG+ run scope (the endless encounter config; null on base)
@@ -1535,6 +1535,9 @@ function saveCampaign() { try { localStorage.setItem(CAMPAIGN_KEY, campaignToRaw
 const TA_KEY = "skywake.timeattack.best"; // I114: TA best (separate from the campaign best)
 function readTaBest() { try { const r = JSON.parse(localStorage.getItem(TA_KEY) || "null"); return r && Number.isFinite(r.score) ? r : { score: 0, distance: 0, kills: 0 }; } catch (e) { return { score: 0, distance: 0, kills: 0 }; } }
 function writeTaBest(o) { try { localStorage.setItem(TA_KEY, JSON.stringify(o)); } catch (e) {} }
+const GA_KEY = "skywake.gauntlet.best"; // I121: GAUNTLET best (separate from the TA + campaign bests)
+function readGaBest() { try { const r = JSON.parse(localStorage.getItem(GA_KEY) || "null"); return r && Number.isFinite(r.score) ? r : { score: 0, distance: 0, kills: 0 }; } catch (e) { return { score: 0, distance: 0, kills: 0 }; } }
+function writeGaBest(o) { try { localStorage.setItem(GA_KEY, JSON.stringify(o)); } catch (e) {} }
 function applyCheckpoint(n) { const c = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(n) || 0)); if (c > 0) { flight.z = LEVELS[c].zStart; } warden.queue = bossQueueFrom(c); warden.i = 0; warden.rebase(); } // I58: resume at the level after the highest cleared (cleared 5 -> replays L5)
 function applyQuality() { renderer.setPixelRatio(Math.min(window.devicePixelRatio, dprCapFor(settings.quality))); }
 applyView(settings.view); // I56: boot - sync the saved view
@@ -1552,6 +1555,7 @@ titleBest.style.cssText = "font:600 14px Consolas,monospace;color:rgba(207,224,2
 const contBtn = makeMenuBtn("CONTINUE", () => { if (menu.screen === "title" && !menu.runAlive && campaignCleared >= 1) { restart(); applyCheckpoint(campaignCleared); menuGo("start-new"); } else { menuGo("start-continue"); } }); // I58: checkpoint fallback when no in-memory run
 const newBtn = makeMenuBtn("NEW GAME", () => { restart(); menuGo("start-new"); });
 const taBtn = makeMenuBtn("TIME ATTACK", () => { restart(); timeAttackOn = true; menuGo("start-new"); }); // I114: 60 s score chase
+const gaBtn = makeMenuBtn("GAUNTLET", () => { restart(); gauntletOn = true; menuGo("start-new"); }); // I121: 60 s invulnerable score chase
 const setBtn = makeMenuBtn("SETTINGS", () => menuGo("settings"));
 const titleHint = document.createElement("div");
 titleHint.style.cssText = "font:13px Consolas,monospace;color:rgba(207,224,255,.55);letter-spacing:.08em;margin-top:16px;text-align:center;line-height:1.5;";
@@ -1560,6 +1564,7 @@ titleEl.appendChild(titleName);
 titleEl.appendChild(titleBest);
 titleEl.appendChild(newBtn);
 titleEl.appendChild(taBtn); // I114
+titleEl.appendChild(gaBtn); // I121
 titleEl.appendChild(contBtn);
 titleEl.appendChild(setBtn);
 titleEl.appendChild(titleHint);
@@ -1718,7 +1723,10 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   winProbe() { const segLen = CONFIG.world.segmentLen; const k = Math.floor(flight.z / segLen); const winIdx = Math.floor(k / CONFIG.encounters.winSegs); return { z: +flight.z.toFixed(2), speed: +flight.speed.toFixed(2), k, winIdx, winSeg: k - winIdx * CONFIG.encounters.winSegs, next: telegraphFor(field.seed, field.enc, flight.z, flight.speed, CONFIG.encounters.telegraph.lead, segLen) }; }, // I119 debug probe (debug-only): window/telegraph state
   get graze() { return { n: grazeCount }; }, // I118 debug probe (debug-only)
 menuTA() { restart(); timeAttackOn = true; return menuGo("start-new"); }, // I114 debug hook (debug-only)
+menuGA() { restart(); gauntletOn = true; return menuGo("start-new"); }, // I121 debug hook (debug-only)
 get ta() { return { on: timeAttackOn, runTime: +runTime.toFixed(2), remaining: +taRemaining(runTime, CONFIG.timeAttack.duration).toFixed(2), over: taIsOver(runTime, CONFIG.timeAttack.duration) }; }, // I114 debug hook
+get ga() { return { on: gauntletOn, runTime: +runTime.toFixed(2), remaining: +taRemaining(runTime, CONFIG.gauntlet.duration).toFixed(2), over: taIsOver(runTime, CONFIG.gauntlet.duration) }; }, // I121 debug hook
+  get screen() { return menu.screen; }, // I121 debug hook (menu screen probe)
   menuCont() { return menuGo("start-continue"); },
   menuSettings() { return menuGo("settings"); },
   menuBack() { return menuGo("back"); },
@@ -1817,7 +1825,7 @@ function restart() {
   targeting.reset();
   enemies.reset(SEED);
   warden.reset(SEED); // I17
-  runTime = 0; bossKilled = false; wardenDownT = 0; goShown = false; timeAttackOn = false; // I18: per-run summary state (bestScore persists); I114: TA off by default
+  runTime = 0; bossKilled = false; wardenDownT = 0; goShown = false; timeAttackOn = false, gauntletOn = false; // I18: per-run summary state (bestScore persists); I114: TA off by default; I121: GAUNTLET off by default
   onbStart(); // I111: (re)arm first-run script + level telegraph
   powerups.clear(); bombInvulnT = 0; shieldPopT = 0; puBannerT = 0; magnetTrailT = 0; __vrHurt = false; // I92
   grazeCount = 0; kickT = 0; grazeChip.textContent = ""; grazeChip.style.display = "none"; // I118: graze counter + kick reset telegraphChip.style.display = "none"; // I119: hide the coming-up chip on a fresh run
@@ -1918,10 +1926,10 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
     sfx.play("graze");
     for (const gp of eEv.grazePts) spawnSpark(gp.x, gp.y, gp.z, 0x9fe8ff);
   }
-  if (!timeAttackOn) warden.step(wdt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17; I114: TA = boss-free score chase
+  if (!timeAttackOn && !gauntletOn) warden.step(wdt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17; I114: TA = boss-free score chase; I121: GAUNTLET boss-free
   const __hurtPre = __vrHurt; // I92 trace
   if (DEBUG && __vrHurt) { __vrHurt = false; enemies.ramDamage(); } // I92 debug hook: damage inside the siphon window
-  if (bombInvulnT > 0) { enemies.hp = hp0; enemies.over = false; } // I92: bomb invuln siphon
+  if (bombInvulnT > 0 || gauntletOn) { enemies.hp = hp0; enemies.over = false; } // I92: bomb invuln siphon; I121: GAUNTLET invuln siphon
   else if (enemies.hp < hp0 && powerups.consumeShieldHit()) { enemies.hp = hp0; enemies.over = false; shieldPopT = 1; sfx.play("shieldPop"); } // I92: shield absorbs (I93: + cue)
   else if (enemies.hp < hp0) { sfx.play("hurt"); if (eEv.heavy) { sfx.play("hurtHeavy"); kickT = 1; } } // I94; I118: heavy-tier deep cue + camera kick
   if (onb && (enemies.hp < hp0 || shieldPopT > 0)) { const sH = onb.onEvent("hurt"); if (sH) onbFire(sH); } // I111: first hit teaches dodge (bomb invuln restored hp above - no false teach)
@@ -1947,7 +1955,7 @@ if (viewMode === "chase") { camera.fov = rig.fov(); camera.updateProjectionMatri
     else if (lv > curLevel && curLevel >= 0) { sfx.play("levelup"); toastText = "LEVEL " + (lv + 1) + " \u00B7 " + LEVELS[lv].name.toUpperCase(); toastT = 2.5; }
     curLevel = lv;
   }
-  const mInt = intensityFor({ levelIdx: lv, bossAhead: warden.status === "ahead", bossActive: warden.status === "active", taOn: timeAttackOn }); // I116: music stem tier
+  const mInt = intensityFor({ levelIdx: lv, bossAhead: warden.status === "ahead", bossActive: warden.status === "active", taOn: timeAttackOn || gauntletOn }); // I116: music stem tier; I121: GAUNTLET chase tier
   if (mInt !== lastMusicInt) { lastMusicInt = mInt; music.setIntensity(mInt); } // I116: set only on change
   if (onb) { // I111: first-run script (time/fallback steps)
     const sT = onb.tick(runTime); if (sT) onbFire(sT);
@@ -2309,24 +2317,25 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     if (chips !== puChips.textContent) puChips.textContent = chips;
   }
   // I114: time-attack timer (render-only; hidden outside TA runs)
-  const _taActive = timeAttackOn && (menu.screen === "play" || menu.screen === "pause");
+  const _taMode = timeAttackOn ? CONFIG.timeAttack : gauntletOn ? CONFIG.gauntlet : null; // I121: GAUNTLET shares the TA timer (own duration)
+  const _taActive = !!_taMode && (menu.screen === "play" || menu.screen === "pause");
   taTimerEl.style.display = _taActive ? "block" : "none";
   if (_taActive) {
-    const _taRem = taRemaining(runTime, CONFIG.timeAttack.duration);
+    const _taRem = taRemaining(runTime, _taMode.duration);
     const _taTxt = taFormat(_taRem);
     if (taTimerEl.textContent !== _taTxt) taTimerEl.textContent = _taTxt;
-    const _taCol = taUrgent(_taRem, CONFIG.timeAttack.warn) ? "#ff8a5e" : "#8fd0ff";
+    const _taCol = taUrgent(_taRem, _taMode.warn) ? "#ff8a5e" : "#8fd0ff";
     if (taTimerEl.style.color !== _taCol) taTimerEl.style.color = _taCol;
   }
-  if (timeAttackOn && menu.screen === "play" && !paused && !enemies.over && !goShown && taIsOver(runTime, CONFIG.timeAttack.duration)) { // I114: TIME UP ends the chase
+  if ((timeAttackOn || gauntletOn) && menu.screen === "play" && !paused && !enemies.over && !goShown && taIsOver(runTime, (gauntletOn ? CONFIG.gauntlet : CONFIG.timeAttack).duration)) { // I114: TIME UP ends the chase; I121: GAUNTLET too
     goShown = true;
     goTitle.textContent = "TIME UP";
-    const _taB = readTaBest();
+    const _taB = gauntletOn ? readGaBest() : readTaBest(); // I121: separate best
     const _taR = taBestRecord(_taB.score, combat.score);
-    if (_taR.record) writeTaBest({ score: combat.score, distance: Math.round(flight.z), kills: combat.kills });
+    if (_taR.record) (gauntletOn ? writeGaBest : writeTaBest)({ score: combat.score, distance: Math.round(flight.z), kills: combat.kills }); // I121
     goStats.textContent = "SCORE " + combat.score + (_taR.record ? "   * NEW BEST *" : "   BEST " + _taR.best) +
       "\nDISTANCE " + Math.round(flight.z) + "   KILLS " + combat.kills +
-      "\nTIME " + CONFIG.timeAttack.duration + "s of " + CONFIG.timeAttack.duration + "s";
+      "\nTIME " + (gauntletOn ? CONFIG.gauntlet.duration : CONFIG.timeAttack.duration) + "s of " + (gauntletOn ? CONFIG.gauntlet.duration : CONFIG.timeAttack.duration) + "s"; // I121
     pendingClear = -1; pendingVictory = false; // I114: boss-free -> nothing queued, be safe
     menuGo("over");
   }

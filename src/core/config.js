@@ -581,6 +581,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     roots: [523.25, 587.33, 659.25, 783.99, 880.0], // C D E G A pentatonic climb L1..L5; s0 = classic C5/G5
   },
   timeAttack: { duration: 60, warn: 10 }, // I114: 60 s score chase (roadmap I114); warn = urgent color threshold
+gauntlet: { duration: 60, warn: 10 }, // I121: 60 s invulnerable score chase; warn = urgent color threshold
   musicStems: {  // I116: dynamic music stems (roadmap I116) - intensity tiers over the I95 pad bed
     bands: [0, 1, 2, 2, 3], // base intensity per level idx L1..L5 (0 = pad-only, bit-identical)
     boss: 3,                // warden ahead/active: full intensity
