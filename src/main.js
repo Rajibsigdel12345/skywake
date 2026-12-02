@@ -21,6 +21,7 @@ import { Targeting } from "./core/targeting.js";
 import { EnemySystem } from "./core/enemies.js";
 import { WardenRun } from "./core/boss.js"; // I17
 import { runSummary, fmtTime } from "./core/runStats.js"; // I18+I57
+import { taRemaining, taIsOver, taUrgent, taFormat, taBestRecord } from "./core/timeAttack.js"; // I114: TA core
 import { windowInfo, sectorOf, sectorOfWrap, makeEndlessEnc } from "./core/encounters.js"; // I54: atmo sector index + I63: NG+ wrap
 import { levelTable, levelAt, levelAtWrap, bossQueue, bossQueueFrom } from "./core/levels.js"; // I57: campaign level table + I58 bossQueueFrom + I63: levelAtWrap
 import { CAMPAIGN_KEY, parseCampaign, campaignToRaw } from "./core/campaignSave.js"; // I58: checkpoint save
@@ -1378,6 +1379,11 @@ goOv.appendChild(goTitle);
 goOv.appendChild(goStats);
 goOv.appendChild(makeMenuBtn("RETRY", () => { restart(); menuGo("retry"); }));
 goOv.appendChild(makeMenuBtn("TITLE", () => menuGo("to-title")));
+const taTimerEl = document.createElement("div"); // I114: time-attack timer (top center, TA runs only)
+taTimerEl.id = "vr-ta-timer";
+taTimerEl.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;font:700 26px Consolas,monospace;color:#8fd0ff;letter-spacing:.2em;text-shadow:0 1px 4px rgba(0,0,0,.9);";
+taTimerEl.textContent = "60.0";
+document.body.appendChild(taTimerEl); // I114: mount timer (fixed overlay, hidden until a TA run)
 const clearOv = el("position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;background:rgba(4,6,15,.6);"); // I57: LEVEL CLEAR interlude
 const clearTitle = document.createElement("div");
 clearTitle.style.cssText = "font:700 30px Consolas,monospace;color:#8fd0ff;letter-spacing:.15em;text-shadow:0 1px 4px rgba(0,0,0,.8);";
@@ -1458,7 +1464,7 @@ let flashOp = 0;
 let hudWin = -1;
 let lastBwOn = false; // I112: boss-window fade state (render-only)
 // I18: run stats + end-of-run score summary state
-let runTime = 0, bossKilled = false, wardenDownT = 0, goShown = false;
+let runTime = 0, bossKilled = false, wardenDownT = 0, goShown = false, timeAttackOn = false; // I114: TA flag (title entry, boss-free chase)
 const LEVELS = levelTable(); // I57
 let curLevel = -1, levelBase = { score: 0, kills: 0, time: 0 }; // I57: stats base = start of current level
 let ngPlusOn = false, endlessEnc = null; // I63: NG+ run scope (the endless encounter config; null on base)
@@ -1506,6 +1512,9 @@ const music = createMusic(); // I95: music bus (off/half/full via settings.music
 music.setLevel(settings.music); // I95: boot - apply saved level
 let campaignCleared = (() => { try { return parseCampaign(localStorage.getItem(CAMPAIGN_KEY)).cleared; } catch (e) { return 0; } })(); // I58: highest cleared level (checkpoint)
 function saveCampaign() { try { localStorage.setItem(CAMPAIGN_KEY, campaignToRaw({ cleared: campaignCleared })); } catch (e) {} } // I58
+const TA_KEY = "skywake.timeattack.best"; // I114: TA best (separate from the campaign best)
+function readTaBest() { try { const r = JSON.parse(localStorage.getItem(TA_KEY) || "null"); return r && Number.isFinite(r.score) ? r : { score: 0, distance: 0, kills: 0 }; } catch (e) { return { score: 0, distance: 0, kills: 0 }; } }
+function writeTaBest(o) { try { localStorage.setItem(TA_KEY, JSON.stringify(o)); } catch (e) {} }
 function applyCheckpoint(n) { const c = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(n) || 0)); if (c > 0) { flight.z = LEVELS[c].zStart; } warden.queue = bossQueueFrom(c); warden.i = 0; warden.rebase(); } // I58: resume at the level after the highest cleared (cleared 5 -> replays L5)
 function applyQuality() { renderer.setPixelRatio(Math.min(window.devicePixelRatio, dprCapFor(settings.quality))); }
 applyView(settings.view); // I56: boot - sync the saved view
@@ -1522,6 +1531,7 @@ const titleBest = document.createElement("div");
 titleBest.style.cssText = "font:600 14px Consolas,monospace;color:rgba(207,224,255,.75);letter-spacing:.15em;margin-bottom:18px;min-height:16px;";
 const contBtn = makeMenuBtn("CONTINUE", () => { if (menu.screen === "title" && !menu.runAlive && campaignCleared >= 1) { restart(); applyCheckpoint(campaignCleared); menuGo("start-new"); } else { menuGo("start-continue"); } }); // I58: checkpoint fallback when no in-memory run
 const newBtn = makeMenuBtn("NEW GAME", () => { restart(); menuGo("start-new"); });
+const taBtn = makeMenuBtn("TIME ATTACK", () => { restart(); timeAttackOn = true; menuGo("start-new"); }); // I114: 60 s score chase
 const setBtn = makeMenuBtn("SETTINGS", () => menuGo("settings"));
 const titleHint = document.createElement("div");
 titleHint.style.cssText = "font:13px Consolas,monospace;color:rgba(207,224,255,.55);letter-spacing:.08em;margin-top:16px;text-align:center;line-height:1.5;";
@@ -1529,6 +1539,7 @@ titleHint.textContent = TOUCH_UI ? "D-PAD steer \u00B7 BST boost \u00B7 FIRE fir
 titleEl.appendChild(titleName);
 titleEl.appendChild(titleBest);
 titleEl.appendChild(newBtn);
+titleEl.appendChild(taBtn); // I114
 titleEl.appendChild(contBtn);
 titleEl.appendChild(setBtn);
 titleEl.appendChild(titleHint);
@@ -1680,6 +1691,8 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   shipScreenSpan() { if (!shipMesh || !shipMesh.visible) return null; const box = new THREE.Box3().setFromObject(shipMesh); if (box.isEmpty()) return null; const el = renderer.domElement; const W = el.clientWidth, H = el.clientHeight; const v = new THREE.Vector3(); let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, nc = 0; const cs = [[box.min.x, box.min.y, box.min.z], [box.max.x, box.min.y, box.min.z], [box.min.x, box.max.y, box.min.z], [box.max.x, box.max.y, box.min.z], [box.min.x, box.min.y, box.max.z], [box.max.x, box.min.y, box.max.z], [box.min.x, box.max.y, box.max.z], [box.max.x, box.max.y, box.max.z]]; for (const q of cs) { v.set(q[0], q[1], q[2]).project(camera); if (v.z > 1 || v.z < -1) continue; const px = (v.x * 0.5 + 0.5) * W, py = (1 - (v.y * 0.5 + 0.5)) * H; if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py; nc++; } if (nc < 2) return null; return { w: +(maxX - minX).toFixed(1), h: +(maxY - minY).toFixed(1), n: nc }; }, // I104 debug probe (debug-only): on-screen ship bbox span in px
   get menu() { return { screen: menu.screen, runAlive: menu.runAlive, over: menu.over, inTitle, view: settings.view, quality: settings.quality, dpr: Number(renderer.getPixelRatio().toFixed(2)) }; }, // I56 debug probe (debug-only): menu state + applied settings
   menuNew() { restart(); return menuGo("start-new"); }, // I56 debug hook (debug-only)
+menuTA() { restart(); timeAttackOn = true; return menuGo("start-new"); }, // I114 debug hook (debug-only)
+get ta() { return { on: timeAttackOn, runTime: +runTime.toFixed(2), remaining: +taRemaining(runTime, CONFIG.timeAttack.duration).toFixed(2), over: taIsOver(runTime, CONFIG.timeAttack.duration) }; }, // I114 debug hook
   menuCont() { return menuGo("start-continue"); },
   menuSettings() { return menuGo("settings"); },
   menuBack() { return menuGo("back"); },
@@ -1746,6 +1759,8 @@ camSet(patch) { const c = CONFIG.camera; const out = {}; for (const k of Object.
   rockScreen() { const out = []; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.length < 10) { const v = o.position.clone().project(camera); if (v.z < 1) out.push({ x: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), y: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight), d: +o.position.distanceTo(camera.position).toFixed(1) }); } }); return out; }, // I75 debug probe (debug-only): rock screen positions + camera distance
   get landmarks() { return { n: landmarks.items.length, zs: landmarks.items.map((it) => +it.z.toFixed(1)), glb: [0, 1, 2, 3, 4].map((s) => !!lmBodies[s]) }; }, // I109 smoke probe (debug-only)
   zTele(z) { flight.z = z; return +flight.z.toFixed(1); }, // I109 smoke hook (debug-only)
+taSet(t) { runTime = Math.max(0, Number(t) || 0); return +runTime.toFixed(2); }, // I114 smoke hook (debug-only)
+  scoreAdd(n) { combat.score += Math.max(0, Math.round(Number(n) || 0)); return combat.score; }, // I114 smoke hook (debug-only)
   get bossFade() { return { on: lastBwOn, cls: document.body.classList.contains("bossfade"), tl1: hudTL1.textContent, narrow: isNarrow(window.innerWidth) }; }, // I112 debug probe (debug-only)
 }; // I38/I39/I40/I44/I45/I54 smoke probe (debug-only)
 window.addEventListener("blur", () => { keys.clear(); mouseFire = false; lockHeld = false; for (const k in touch) touch[k] = false; });
@@ -1772,7 +1787,7 @@ function restart() {
   targeting.reset();
   enemies.reset(SEED);
   warden.reset(SEED); // I17
-  runTime = 0; bossKilled = false; wardenDownT = 0; goShown = false; // I18: per-run summary state (bestScore persists)
+  runTime = 0; bossKilled = false; wardenDownT = 0; goShown = false; timeAttackOn = false; // I18: per-run summary state (bestScore persists); I114: TA off by default
   onbStart(); // I111: (re)arm first-run script + level telegraph
   powerups.clear(); bombInvulnT = 0; shieldPopT = 0; puBannerT = 0; magnetTrailT = 0; __vrHurt = false; // I92
   puBanner.style.display = "none"; puChips.textContent = ""; shieldDome.visible = false; // I92
@@ -1863,7 +1878,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   }
   const eEv = enemies.step(wdt, combatShip, field);
   if (eEv.hits > 0) flashOp = 1;
-  warden.step(wdt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17
+  if (!timeAttackOn) warden.step(wdt, combatShip, field, (x, y, z, vx, vy, vz) => enemies.spawnBossBolt(x, y, z, vx, vy, vz)); // I17; I114: TA = boss-free score chase
   const __hurtPre = __vrHurt; // I92 trace
   if (DEBUG && __vrHurt) { __vrHurt = false; enemies.ramDamage(); } // I92 debug hook: damage inside the siphon window
   if (bombInvulnT > 0) { enemies.hp = hp0; enemies.over = false; } // I92: bomb invuln siphon
@@ -2250,20 +2265,54 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     }
     if (chips !== puChips.textContent) puChips.textContent = chips;
   }
+  // I114: time-attack timer (render-only; hidden outside TA runs)
+  const _taActive = timeAttackOn && (menu.screen === "play" || menu.screen === "pause");
+  taTimerEl.style.display = _taActive ? "block" : "none";
+  if (_taActive) {
+    const _taRem = taRemaining(runTime, CONFIG.timeAttack.duration);
+    const _taTxt = taFormat(_taRem);
+    if (taTimerEl.textContent !== _taTxt) taTimerEl.textContent = _taTxt;
+    const _taCol = taUrgent(_taRem, CONFIG.timeAttack.warn) ? "#ff8a5e" : "#8fd0ff";
+    if (taTimerEl.style.color !== _taCol) taTimerEl.style.color = _taCol;
+  }
+  if (timeAttackOn && menu.screen === "play" && !paused && !enemies.over && !goShown && taIsOver(runTime, CONFIG.timeAttack.duration)) { // I114: TIME UP ends the chase
+    goShown = true;
+    goTitle.textContent = "TIME UP";
+    const _taB = readTaBest();
+    const _taR = taBestRecord(_taB.score, combat.score);
+    if (_taR.record) writeTaBest({ score: combat.score, distance: Math.round(flight.z), kills: combat.kills });
+    goStats.textContent = "SCORE " + combat.score + (_taR.record ? "   * NEW BEST *" : "   BEST " + _taR.best) +
+      "\nDISTANCE " + Math.round(flight.z) + "   KILLS " + combat.kills +
+      "\nTIME " + CONFIG.timeAttack.duration + "s of " + CONFIG.timeAttack.duration + "s";
+    pendingClear = -1; pendingVictory = false; // I114: boss-free -> nothing queued, be safe
+    menuGo("over");
+  }
   if (enemies.over && !goShown) { // I18: end-of-run score summary (once per run; sim halts on over so values are frozen)
     goShown = true;
+    goTitle.textContent = timeAttackOn ? "SHOT DOWN" : "RUN OVER"; // I114
     const sum = runSummary({ z: flight.z, score: combat.score, kills: combat.kills, time: runTime, bossKilled, best: bestScore, seed: field.seed, enc: field.enc });
-    commitBest(sum); // I57: shared best-score commit
-    const goFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); // I63: the level the run ended on (NG+ wraps)
-    const goLv = goFull.idx;
-    const gv = CONFIG.boss.variants ? CONFIG.boss.variants[goLv] : null;
-    const gName = gv && gv.name ? gv.name : "WARDEN";
-    goStats.textContent = "SCORE " + sum.score + (sum.newBest ? "   * NEW BEST *" : "   BEST " + sum.best) +
-      "\nDISTANCE " + sum.distance + "   " + (ngPlusOn ? "NG+" + (goFull.cycle + 1) + " L" + (goLv + 1) : "LEVEL " + (goLv + 1)) + " " + LEVELS[goLv].name.toUpperCase() +
-      "\nTIME " + sum.time + "   KILLS " + sum.kills +
-      "\n" + (bossDown[goLv] ? gName + " DESTROYED" : gName + " INTACT");
-    pendingClear = -1; pendingVictory = false; // I57: death supersedes any queued interlude
-    menuGo("over"); // I56: menu -> gameover (RETRY / TITLE button stack)
+    if (timeAttackOn) { // I114: TA death - separate TA best, campaign best untouched
+      const _taB2 = readTaBest();
+      const _taR2 = taBestRecord(_taB2.score, sum.score);
+      if (_taR2.record) writeTaBest({ score: sum.score, distance: sum.distance, kills: sum.kills });
+      goStats.textContent = "SCORE " + sum.score + (_taR2.record ? "   * NEW BEST *" : "   BEST " + _taR2.best) +
+        "\nDISTANCE " + sum.distance + "   KILLS " + sum.kills +
+        "\nTIME " + sum.time;
+      pendingClear = -1; pendingVictory = false;
+      menuGo("over");
+    } else {
+      commitBest(sum); // I57: shared best-score commit
+      const goFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); // I63: the level the run ended on (NG+ wraps)
+      const goLv = goFull.idx;
+      const gv = CONFIG.boss.variants ? CONFIG.boss.variants[goLv] : null;
+      const gName = gv && gv.name ? gv.name : "WARDEN";
+      goStats.textContent = "SCORE " + sum.score + (sum.newBest ? "   * NEW BEST *" : "   BEST " + sum.best) +
+        "\nDISTANCE " + sum.distance + "   " + (ngPlusOn ? "NG+" + (goFull.cycle + 1) + " L" + (goLv + 1) : "LEVEL " + (goLv + 1)) + " " + LEVELS[goLv].name.toUpperCase() +
+        "\nTIME " + sum.time + "   KILLS " + sum.kills +
+        "\n" + (bossDown[goLv] ? gName + " DESTROYED" : gName + " INTACT");
+      pendingClear = -1; pendingVictory = false; // I57: death supersedes any queued interlude
+      menuGo("over"); // I56: menu -> gameover (RETRY / TITLE button stack)
+    }
   }
   { // I112: boss window -> de-emphasize secondary HUD (render-only; same window as the boss banner)
     const bwOn = bossWindowActive({ screen: menu.screen, wardenDownT, status: warden.status, bossAlive: !!(warden.warden && !warden.warden.dead) });

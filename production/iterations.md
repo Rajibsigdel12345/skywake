@@ -2131,3 +2131,33 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
   menuNew+god, zTele(615) crossed the Belt Gate landmark -> flyby toast + chime
   call site (headless AudioContext-less no-op, no throw); zTele(1300) telegraph
   call site; ft 16.6ms, noNaN, console 0-0, 0 exceptions.
+## I114 - time-attack mode (60 s score chase, separate best, boss-free)
+- New mode from the title: TIME ATTACK button (between NEW GAME and CONTINUE) ->
+  restart(); timeAttackOn = true. 60 s forward-flight score chase (roadmap backlog 4).
+  Boss-free: warden.step gated by !timeAttackOn; no level-clear/victory interludes.
+  Run ends on TIME UP (timer 0) or ship death (SHOT DOWN); non-TA death keeps RUN OVER.
+- Separate best in localStorage skywake.timeattack.best (readTaBest/writeTaBest); a TA
+  run never commits the campaign best (if (timeAttackOn) {...} else commitBest).
+  RETRY/NEW GAME always restart a CAMPAIGN run (restart() resets timeAttackOn=false);
+  TA is title-entry only. Causal discipline: every TA effect guarded by timeAttackOn
+  (false in all existing modes) -> endless/campaign/NG+ bit-identical.
+- Core: src/core/timeAttack.js (pure, LF): taRemaining/taIsOver/taUrgent/taFormat/
+  taBestRecord - NaN-safe; taIsOver true at e>=d; taFormat 1-decimal clamped 0.0.
+  tests/timeAttack.test.js +6 (488/488). config.timeAttack {duration 60, warn 10}.
+- HUD: #vr-ta-timer top-center div, SS.d countdown, urgent #ff8a5e in last 10 s,
+  shown only while a TA run is play/pause. Debug hooks: __vr.menuTA / .ta / .taSet /
+  .scoreAdd (smoke hook).
+  BUGFIX during smoke: taTimerEl was created but never appended to the DOM (plain
+  createElement, unlike the el() helper) - mounted with document.body.appendChild.
+- design/scope-check-I114.md FROZEN (design record). npm test 488/488.
+- npm run build: dist 10,689,889 B / 111 files (+2,961 B / +1 file = dist/src/core/
+  timeAttack.js vs I113 10,686,928 B / 110). Ceiling 15,000,000 B - no renegotiation.
+- SMOKE114 PASS (smoke114.cjs, headless CDP, port 4218, 1280x720 ?debug=1):
+  served timeAttack.js exports + main.js string markers ok; in-page REAL config+core
+  import ok; title shows TIME ATTACK, timer hidden at title (display none); menuTA ->
+  play, timer block counting down, boss null mid-run; scoreAdd(250) + taSet(59.95) ->
+  TIME UP gameover, best persisted {score 250, distance 17, kills 0}, timer none;
+  back at title timer hidden; ft 0.1 ms, noNaN, console 0-0, 0 exceptions.
+  (Smoke fixes in the same pass: ft2 Promise eval needed awaitPromise=true; best-
+  persistence check now scores via the debug scoreAdd hook - a 0-point run correctly
+  records no best.)
