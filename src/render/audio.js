@@ -139,7 +139,7 @@ export function createSfx() {
         case "whoosh": whooshSweep(); break; // I134: near-pass flyby (audio twin of the approach streak)
         case "shieldDown": tone("sawtooth", 700, 90, 0.35, 0.16); noiseBurst(0.2, 0.1, 900); break; // I137: carrier shield break (the convoy-exposed cue)
         case "aegisStun": tone("triangle", 520, 210, 0.3, 0.14); tone("triangle", 390, 160, 0.35, 0.1, 0.12); break; // I137: aegis powered down (two-note drop)
-case "overflight": tone("sine", 660, 1180, 0.13, 0.1); break; // I125: soft rising pass-over chirp
+        case "overflight": tone("sine", 660, 1180, 0.13, 0.1); break; // I125: soft rising pass-over chirp
         case "hurtHeavy": tone("sawtooth", 120, 40, 0.3, 0.35); noiseBurst(0.2, 0.35, 250); break; // I118: deep heavy-artillery hit
         case "levelup": tone("sine", 440, 440, 0.09, 0.2, 0); tone("sine", 660, 660, 0.09, 0.2, 0.09); tone("sine", 880, 880, 0.12, 0.2, 0.18); break;
         case "chime": { const ct = chimeTones(sector, CONFIG.chime.roots); tone("sine", ct.f1, ct.f1, 0.7, 0.06, 0); tone("sine", ct.f2, ct.f2, 0.9, 0.05, 0.14); break; } // I110: landmark flyby (distant bell)
