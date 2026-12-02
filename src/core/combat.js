@@ -51,7 +51,7 @@ export class Combat {
    */
   step(dt, ship, field, input) {
     const c = this.cfg;
-    const ev = { shots: 0, hits: 0, missiles: 0, negated: 0, destroyed: [] }; // I48: negated = Aegis shield-eaten bullets
+    const ev = { shots: 0, hits: 0, missiles: 0, negated: 0, destroyed: [], shieldDown: 0 }; // I48: negated = Aegis shield-eaten bullets; I137: shieldDown = carrier shields crossing offline this frame
     this.fireCd -= dt;
     if (input.fire && this.fireCd <= 0 && this.bullets.length < c.bullets.max) {
       const bolts = (Array.isArray(input.bolts) && input.bolts.length > 0) ? input.bolts : [-1, 1]; // I115: weapon bolt offsets (default twin, bit-identical)

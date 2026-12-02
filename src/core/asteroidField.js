@@ -169,6 +169,7 @@ export class AsteroidField {
         const dx = o.x - it.x, dy = o.y - it.y, dz = o.z - it.z;
         if (dx * dx + dy * dy + dz * dz <= SR * SR) {
           sh.hp -= d; // shield absorbs the full hit
+          if (sh.hp <= 0) ev.shieldDown = (ev.shieldDown || 0) + 1; // I137: the crossing (to offline) is the VULNERABLE signal
           return;
         }
       }

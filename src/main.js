@@ -876,6 +876,7 @@ const artilleryMat = new THREE.MeshStandardMaterial({ color: 0x4a4f5a, roughness
 const artilleryTeleMat = artilleryMat.clone(); artilleryTeleMat.emissiveIntensity = 2.2; // I26: aim-tele / burst pulse
 const carrierMat = new THREE.MeshStandardMaterial({ color: 0x3a4a52, roughness: 0.55, metalness: 0.55, flatShading: true, vertexColors: true, emissive: 0x37d9b5, emissiveIntensity: 0.7 }); // I28: teal shield-carrier signature
 const carrierBubbleMat = new THREE.MeshBasicMaterial({ color: 0x37d9b5, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }); // I28: shield bubble (shared material, pulse via opacity)
+const carrierBubbleDownMat = new THREE.MeshBasicMaterial({ color: 0xfff2c8, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }); // I137 G2: shield OFFLINE (yellow/white = exposed; hard-flickered per frame)
 const phantomMat = new THREE.MeshStandardMaterial({ color: 0x6b4a7a, roughness: 0.4, metalness: 0.6, flatShading: true, vertexColors: true, emissive: 0x9a4aff, emissiveIntensity: 0.35 }); // I40: ghost-violet cloak signature (research #5: distinct base color)
 const phantomTeleMat = phantomMat.clone(); phantomTeleMat.emissive = new THREE.Color(0x9a4aff); phantomTeleMat.emissiveIntensity = 2.2; // I40: decloak flash + strike aim-tele (per-mesh swap, no allocation)
 const phantomCloakMat = new THREE.MeshStandardMaterial({ color: 0x6b4a7a, roughness: 0.4, metalness: 0.6, flatShading: true, vertexColors: true, transparent: true, opacity: 0.07, depthWrite: false, emissive: 0x9a4aff, emissiveIntensity: 0.25 }); // I40: cloak shimmer (research #3: never fully invisible)
@@ -915,6 +916,8 @@ const sweeperArcTeleMat = sweeperArcMat.clone(); sweeperArcTeleMat.emissiveInten
 const aegisBodyMat = new THREE.MeshStandardMaterial({ color: 0x66a8bc, roughness: 0.6, metalness: 0.4, flatShading: true, vertexColors: true, emissive: 0x0b1c20, emissiveIntensity: 0.3 }); // I48: ice-cyan hull
 const aegisShieldMat = new THREE.MeshStandardMaterial({ color: 0x8fd8e8, roughness: 0.4, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x2a7fb8, emissiveIntensity: 0.6 }); // I48: shield arc (idle)
 const aegisShieldTeleMat = aegisShieldMat.clone(); aegisShieldTeleMat.emissiveIntensity = 2.4; // I48: negation/stun flash
+const aegisStunMat = aegisShieldMat.clone(); aegisStunMat.emissive = new THREE.Color(0xffe9a8); // I137 G2: aegis STUN state (yellow/white; emissive hard-flickered per frame)
+const vulnPrev = new Map(); // I137 G2: per-item previous aegis FSM state for the one-shot stun cue (render-only, cleared off-play)
 const batterBodyMat = new THREE.MeshStandardMaterial({ color: 0xe280a8, roughness: 0.6, metalness: 0.4, flatShading: true, vertexColors: true, emissive: 0x1c0b10, emissiveIntensity: 0.3 }); // I49: rose hull
 const batterBarrelMat = new THREE.MeshStandardMaterial({ color: 0x5c3346, roughness: 0.5, metalness: 0.5, flatShading: true, vertexColors: true, emissive: 0x200b12, emissiveIntensity: 0.3 }); // I49: gun barrel (idle, low emissive)
 const batterTeleMat = batterBarrelMat.clone(); batterTeleMat.emissive = new THREE.Color(0xff3b30); batterTeleMat.emissiveIntensity = 2.4; // I49: charge tele (burns red-hot while charging, the RM-safe cue)
@@ -1990,7 +1993,7 @@ get ga() { return { on: gauntletOn, runTime: +runTime.toFixed(2), remaining: +ta
   menuToTitle() { return menuGo("to-title"); },
   menuNext() { return menuGo("next-level"); }, // I57 debug hook
   ngPlus() { startNGPlus(); return menuGo("ng-plus"); }, // I63 debug hook
-  ff(steps) { let n = 0; for (let i = 0; i < steps; i++) { if (menu.screen !== "play" || paused || enemies.over) break; simStep(0.1); n++; } return n; }, // I57: real sim substeps (dt 0.1)
+  ff(steps, dt) { let n = 0; for (let i = 0; i < steps; i++) { if (menu.screen !== "play" || paused || enemies.over) break; simStep(dt > 0 ? dt : 0.1); n++; } return n; }, // I57: real sim substeps (dt 0.1; I137: optional dt param for substep precision)
   renderFrame() { frame(); return true; }, // I57 smoke: deterministic render tick (labels are set in the render pass)
   bossKill() { const b = warden.warden; if (!b || b.dead) return false; b.hp = 0; b.dead = true; onBossDestroyed({ x: b.x, y: b.y, z: b.z }); return true; }, // I57 debug hook
   bossDmg(frac) { const b = warden.warden; if (!b || b.dead) return false; b.hp = Math.max(0.001, b.maxHp * frac); return b.hp; }, // I73 debug hook (set the hp fraction; no RNG, no kill)
@@ -2051,6 +2054,8 @@ get ga() { return { on: gauntletOn, runTime: +runTime.toFixed(2), remaining: +ta
   rockScreen() { const out = []; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.length < 10) { const v = o.position.clone().project(camera); if (v.z < 1) out.push({ x: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), y: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight), d: +o.position.distanceTo(camera.position).toFixed(1) }); } }); return out; }, // I75 debug probe (debug-only): rock screen positions + camera distance
   get landmarks() { return { n: landmarks.items.length, zs: landmarks.items.map((it) => +it.z.toFixed(1)), glb: [0, 1, 2, 3, 4].map((s) => !!lmBodies[s]) }; }, // I109 smoke probe (debug-only)
   zTele(z) { flight.z = z; return +flight.z.toFixed(1); }, // I109 smoke hook (debug-only)
+  xTele(x) { flight.x = x; flight.vx = 0; return +flight.x.toFixed(2); }, // I137 smoke hook (debug-only; vx zeroed: soft-boundary drift fix)
+  bullets() { const a = combat.bullets; return { n: a.length, f: a.length ? { x: +a[0].x.toFixed(2), y: +a[0].y.toFixed(2), z: +a[0].z.toFixed(2), vx: +a[0].vx.toFixed(2), vy: +a[0].vy.toFixed(2), vz: +a[0].vz.toFixed(2) } : null }; }, // I137 smoke probe (debug-only)
 taSet(t) { runTime = Math.max(0, Number(t) || 0); return +runTime.toFixed(2); }, // I114 smoke hook (debug-only)
   scoreAdd(n) { combat.score += Math.max(0, Math.round(Number(n) || 0)); return combat.score; }, // I114 smoke hook (debug-only)
   get bossFade() { return { on: lastBwOn, cls: document.body.classList.contains("bossfade"), tl1: hudTL1.textContent, narrow: isNarrow(window.innerWidth) }; }, // I112 debug probe (debug-only)
@@ -2181,6 +2186,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   if (ev.shots > 0 && viewMode === "cockpit") recoil = 1; // I77 P2: fire recoil (capped, not additive; render-only)
   if (ev.hits > 0) sfx.play("hit"); // I94
   if (ev.destroyed.length > 0) sfx.play("boom"); // I94
+if (ev.shieldDown > 0) sfx.play("shieldDown"); // I137 G2: carrier shield crossing offline -> convoy-exposed cue (core event, fires exactly once)
   for (const d of ev.destroyed) {
     spawnDestruction(d.x, d.y, d.z, d, settings.quality); // I136: archetype-tiered destruction (golden keeps gold; boss keeps its kill ring)
     if (d.kind === "boss") onBossDestroyed(d); // I17+I57: kill ring + down beat + interlude
@@ -2347,6 +2353,7 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
     if (vignette.style.display !== vdisp) vignette.style.display = vdisp; }
   if (viewFadeT > 0) { viewFadeT = Math.max(0, viewFadeT - dt / 0.22); viewFadeEl.style.opacity = (viewFadeT * 0.4).toFixed(3); } // I128 P3: dark-dip decay (render-only, ~220 ms)
   // bind hazards to pools by stable id (per-class geometry -> no 1:1 index map)
+if (menu.screen !== "play") vulnPrev.clear(); // I137 G2: render-only prev-state reset off-play
   const seen = new Set();
   for (const o of field.items) {
     if (o.dead || o.kind === "boss") continue; // I17: the Warden renders via its own mesh (below)
@@ -2370,17 +2377,23 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
       tmpDir.set(o.vx, o.vy, o.vz);
       if (tmpDir.lengthSq() > 1e-9) m.quaternion.setFromUnitVectors(X_AXIS, tmpDir.normalize());
       else m.quaternion.identity();
+const vpSt = vulnPrev.get(o.id); // I137 G2: previous aegis FSM state (undefined on first sight)
       if (o.type === "flyer") { // I20: the aim-tele burns bright (0.5 s aim-brake)
         const tele = o.fly && o.fly.st === 1 && o.fly.teleT > 0;
         m.traverse((n) => { if (n.isMesh && (n.material === flyerMat || n.material === flyerTeleMat)) n.material = tele ? flyerTeleMat : flyerMat; });
       } else if (o.type === "artillery") { // I26: the aim-tele + the committed burst burn bright
         const tele = o.art && (o.art.tele > 0 || o.art.burst > 0);
         m.traverse((n) => { if (n.isMesh && (n.material === artilleryMat || n.material === artilleryTeleMat)) n.material = tele ? artilleryTeleMat : artilleryMat; });
-      } else if (o.type === "carrier") { // I28: the shield bubble tracks shield.hp
+      } else if (o.type === "carrier") { // I28: the shield bubble tracks shield.hp; I137 G2: offline = yellow-white hard flicker (the convoy is exposed)
         const sh = o.shield;
         const up = !!(sh && sh.hp > 0);
-        carrierBubbleMat.opacity = up ? 0.09 + 0.05 * (0.5 + 0.5 * Math.sin(runTime * 3.0)) : 0.0;
-        m.traverse((n) => { if (n.name === "vrCarrierBubble") n.visible = up; });
+        if (up) {
+          carrierBubbleMat.opacity = 0.09 + 0.05 * (0.5 + 0.5 * Math.sin(runTime * 3.0));
+          m.traverse((n) => { if (n.name === "vrCarrierBubble") { n.visible = true; n.material = carrierBubbleMat; n.scale.setScalar(1); } });
+        } else {
+          carrierBubbleDownMat.opacity = 0.05 + 0.09 * (Math.sin(runTime * 18.0) > 0 ? 1 : 0.22); // I137: hard flicker (stepped, not a smooth pulse)
+          m.traverse((n) => { if (n.name === "vrCarrierBubble") { n.visible = true; n.material = carrierBubbleDownMat; n.scale.setScalar(1 + 0.05 * Math.sin(runTime * 14.0)); } });
+        }
       } else if (o.type === "phantom") { // I40: cloak shimmer / decloak flash / strike aim-tele
         const ph = o.ph;
         const mode = ph && (ph.st === 1 || ph.st === 2) ? "tele" : ph && o.cloaked ? "cloak" : "base";
@@ -2417,14 +2430,18 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
       } else if (o.type === "sweeper") { // I47: the arc burns while sweeping (the RM-safe tele cue)
         const tele = o.sw && o.sw.st === 2;
         m.traverse((n) => { if (!n.isMesh) return; if (n.material === sweeperArcMat || n.material === sweeperArcTeleMat) n.material = tele ? sweeperArcTeleMat : sweeperArcMat; });
-      } else if (o.type === "aegis") { // I48: the shield faces the escort (+X through it); the arc flashes on negation + while stunned
+      } else if (o.type === "aegis") { // I48: the shield faces the escort (+X through it); the arc flashes on negation; I137 G2: stunned = its own yellow-white flicker state
         const a48 = o.ae;
         if (a48) {
           if (a48.st === 2) tmpDir.set(a48.fvx || 0, a48.fvy || 0, 0);
           else tmpDir.set(a48.fx || 0, a48.fy || 0, 0);
           if (tmpDir.lengthSq() > 1e-9) m.quaternion.setFromUnitVectors(X_AXIS, tmpDir.normalize());
-          const tele = a48.st === 1 || a48.negFlash > 0;
-          m.traverse((n) => { if (!n.isMesh) return; if (n.material === aegisShieldMat || n.material === aegisShieldTeleMat) n.material = tele ? aegisShieldTeleMat : aegisShieldMat; });
+          const stun = a48.st === 1; // I137 G2: stunned = cannot negate = the escort is exposed (the VULNERABLE window)
+          if (menu.screen === "play" && vpSt !== 1 && stun) sfx.play("aegisStun"); // I137 G2: entering the stun window (one-shot, render-tracked)
+          vulnPrev.set(o.id, a48.st);
+          aegisStunMat.emissiveIntensity = Math.sin(runTime * 16.0) > 0 ? 2.6 : 0.5; // I137: hard flicker (animated state, not color alone)
+          const pick = stun ? aegisStunMat : a48.negFlash > 0 ? aegisShieldTeleMat : aegisShieldMat;
+          m.traverse((n) => { if (!n.isMesh) return; if (n.material === aegisShieldMat || n.material === aegisShieldTeleMat || n.material === aegisStunMat) n.material = pick; });
         }
       } else if (o.type === "batter") { // I49: the gun barrel faces the ship (+Z model forward); the barrel burns while charging
         const b49 = o.bt;

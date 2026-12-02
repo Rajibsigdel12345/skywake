@@ -18,10 +18,10 @@ import { chimeTones } from "../core/chimeScale.js"; // I113: per-sector chime mo
 import { clampIntensity } from "../core/musicStems.js"; // I116: music intensity clamp
 import { CONFIG } from "../core/config.js"; // I113: chime roots
 
-export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup", "chime", "graze", "hurtHeavy", "whoosh"]); // I118: + graze tick + heavy hit
+export const SFX_CUES = Object.freeze(["pickup", "slowmo", "shieldPop", "overdrive", "bomb", "shot", "hit", "boom", "hurt", "levelup", "chime", "graze", "hurtHeavy", "whoosh", "shieldDown", "aegisStun"]); // I118: + graze tick + heavy hit
 
 // I94: per-cue minimum replay gaps (ms) for rapid-fire cues (rate limit).
-const MIN_GAPS = { shot: 60, hit: 60, boom: 90, hurt: 250, levelup: 500, chime: 1500, graze: 90, hurtHeavy: 250, whoosh: 450 }; // I118
+const MIN_GAPS = { shot: 60, hit: 60, boom: 90, hurt: 250, levelup: 500, chime: 1500, graze: 90, hurtHeavy: 250, whoosh: 450, shieldDown: 300, aegisStun: 400 }; // I118; I137
 
 export function createSfx() {
   let ctx = null;
@@ -137,6 +137,8 @@ export function createSfx() {
         case "hurt": tone("sawtooth", 180, 60, 0.25, 0.3); noiseBurst(0.15, 0.3, 400); break;
         case "graze": tone("sine", 1400, 900, 0.06, 0.05); break; // I118: quiet high graze tick
         case "whoosh": whooshSweep(); break; // I134: near-pass flyby (audio twin of the approach streak)
+        case "shieldDown": tone("sawtooth", 700, 90, 0.35, 0.16); noiseBurst(0.2, 0.1, 900); break; // I137: carrier shield break (the convoy-exposed cue)
+        case "aegisStun": tone("triangle", 520, 210, 0.3, 0.14); tone("triangle", 390, 160, 0.35, 0.1, 0.12); break; // I137: aegis powered down (two-note drop)
 case "overflight": tone("sine", 660, 1180, 0.13, 0.1); break; // I125: soft rising pass-over chirp
         case "hurtHeavy": tone("sawtooth", 120, 40, 0.3, 0.35); noiseBurst(0.2, 0.35, 250); break; // I118: deep heavy-artillery hit
         case "levelup": tone("sine", 440, 440, 0.09, 0.2, 0); tone("sine", 660, 660, 0.09, 0.2, 0.09); tone("sine", 880, 880, 0.12, 0.2, 0.18); break;
