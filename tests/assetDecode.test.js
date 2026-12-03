@@ -195,7 +195,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_sentry.glb": 150000, // I42 cap; I89 v3 store-first remaster (Kenney turret_double CC0) measured 132,772 B,
     "enemy_gunship.glb": 335000, // I43 cap; I106 v2 remaster (Blender from-scratch, store-first recon doc'd) measured 319,060 B,
     "enemy_hauler.glb": 350000, // I44 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v4 271,956 B; I133 v2 measured 314,816 B),
-    "enemy_wasp.glb": 360000, // I108 v2 remaster cap (measured 253,136 B),
+    "enemy_wasp.glb": 172500, // I146 v3 remaster re-pin WITH MEASUREMENT (v2 360,000 cap / 253,136 B; v3 measured 121,152 B; cap=max(est top 150,000+15%, measured 121,152+15%)=172,500, I141 s3 rule),
     "enemy_beacon.glb": 335000, // I107 v2 remaster cap (measured 316,940 B)
     "enemy_sweeper.glb": 177500, // I145 v3 remaster re-pin WITH MEASUREMENT (v2 420,000 cap / 401,952 B; v3 measured 154,168 B; cap=max(est top 140,000+15%, measured 154,168+15%)=177,500, I141 s3 rule)
     "enemy_aegis.glb": 210000, // I68 v2 (measured 170,880 B; raw 347,512 B; I48 was 60,000 cap / 39,900 B)
@@ -418,13 +418,13 @@ test("I133: hauler v2 GLB remaster - 5 flat identity nodes + per-prim tris EXACT
   assert.equal(p["VR_Stack"].color, true);
 });
 
-test("I108: wasp v2 GLB - 3 flat identity nodes + per-prim tris EXACT (8,526 total) + COLOR_0", () => {
+test("I146: wasp v3 GLB - 3 flat identity nodes + per-prim tris EXACT (8,504 total) + COLOR_0", () => {
   const d = all()["enemy_wasp.glb"];
   const p = byName(d);
-  assert.equal(p["VR_Wasp_Hull"].tris, 5150);
-  assert.equal(p["VR_Wasp_Nose"].tris, 976);
-  assert.equal(p["VR_Wasp_Wing"].tris, 2400);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8526);
+  assert.equal(p["VR_Wasp_Hull"].tris, 5048);
+  assert.equal(p["VR_Wasp_Nose"].tris, 1288);
+  assert.equal(p["VR_Wasp_Wing"].tris, 2168);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8504);
   assert.equal(p["VR_Wasp_Hull"].color, true);
   assert.equal(p["VR_Wasp_Nose"].color, true);
   assert.equal(p["VR_Wasp_Wing"].color, true);
