@@ -197,7 +197,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_hauler.glb": 350000, // I44 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v4 271,956 B; I133 v2 measured 314,816 B),
     "enemy_wasp.glb": 360000, // I108 v2 remaster cap (measured 253,136 B),
     "enemy_beacon.glb": 335000, // I107 v2 remaster cap (measured 316,940 B)
-    "enemy_sweeper.glb": 420000, // I47 v2 remaster cap (measured 401,952 B)
+    "enemy_sweeper.glb": 177500, // I145 v3 remaster re-pin WITH MEASUREMENT (v2 420,000 cap / 401,952 B; v3 measured 154,168 B; cap=max(est top 140,000+15%, measured 154,168+15%)=177,500, I141 s3 rule)
     "enemy_aegis.glb": 210000, // I68 v2 (measured 170,880 B; raw 347,512 B; I48 was 60,000 cap / 39,900 B)
     "enemy_batter.glb": 167000, // I144 v3 remaster re-pin WITH MEASUREMENT (v2 400,000 cap / 367,712 B; v3 measured 136,500 B; cap = max(est band top 145,000+15%, measured 136,500+15%) = 167,000, I141 s3 rule)
     "landmark_beltgate.glb": 150000, // I109 cap (measured 111,140 B)
@@ -442,13 +442,13 @@ test("I107: beacon v2 GLB - 3 flat identity nodes + per-prim tris EXACT (9,408 t
   assert.equal(p["VR_Beacon_Lamp"].color, true);
 });
 
-test("I47: sweeper GLB - 3 flat identity nodes + per-prim tris EXACT (8,734 total) + COLOR_0", () => {
+test("I145: sweeper v3 GLB - 3 flat identity nodes + per-prim tris EXACT (9,068 total) + COLOR_0", () => {
   const d = all()["enemy_sweeper.glb"];
   const p = byName(d);
-  assert.equal(p["VR_Sweeper_Hull"].tris, 1566);
-  assert.equal(p["VR_Sweeper_Greeble"].tris, 2068);
-  assert.equal(p["VR_Sweeper_Arc"].tris, 5100);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8734);
+  assert.equal(p["VR_Sweeper_Hull"].tris, 1720);
+  assert.equal(p["VR_Sweeper_Greeble"].tris, 2316);
+  assert.equal(p["VR_Sweeper_Arc"].tris, 5032);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 9068);
   assert.equal(p["VR_Sweeper_Hull"].color, true);
   assert.equal(p["VR_Sweeper_Greeble"].color, true);
   assert.equal(p["VR_Sweeper_Arc"].color, true);
