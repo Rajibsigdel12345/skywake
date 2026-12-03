@@ -199,7 +199,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "enemy_beacon.glb": 335000, // I107 v2 remaster cap (measured 316,940 B)
     "enemy_sweeper.glb": 420000, // I47 v2 remaster cap (measured 401,952 B)
     "enemy_aegis.glb": 210000, // I68 v2 (measured 170,880 B; raw 347,512 B; I48 was 60,000 cap / 39,900 B)
-    "enemy_batter.glb": 400000, // I67 v2 (measured 367,712 B; raw 668,268 B)
+    "enemy_batter.glb": 167000, // I144 v3 remaster re-pin WITH MEASUREMENT (v2 400,000 cap / 367,712 B; v3 measured 136,500 B; cap = max(est band top 145,000+15%, measured 136,500+15%) = 167,000, I141 s3 rule)
     "landmark_beltgate.glb": 150000, // I109 cap (measured 111,140 B)
     "landmark_gravecomet.glb": 400000, // I109 cap (measured 299,260 B)
     "landmark_brokenstation.glb": 170000, // I109 cap (measured 124,196 B)
@@ -464,12 +464,12 @@ test("I142: aegis v3 GLB - 2 flat identity nodes + per-prim tris EXACT (7,192 to
   assert.equal(p["VR_Aegis_Shield"].color, true);
 });
 
-test("I67: batter v2 GLB - 2 flat identity nodes + per-prim tris EXACT (7,792 total) + COLOR_0", () => {
+test("I144: batter v3 GLB - 2 flat identity nodes + per-prim tris EXACT (8,888 total) + COLOR_0", () => {
   const d = all()["enemy_batter.glb"];
   const p = byName(d);
-  assert.equal(p["VR_Batter_Hull"].tris, 6748);
-  assert.equal(p["VR_Batter_Barrel"].tris, 1044);
-  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 7792);
+  assert.equal(p["VR_Batter_Hull"].tris, 7592);
+  assert.equal(p["VR_Batter_Barrel"].tris, 1296);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 8888);
   assert.equal(p["VR_Batter_Hull"].color, true);
   assert.equal(p["VR_Batter_Barrel"].color, true);
 });
