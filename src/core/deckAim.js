@@ -90,6 +90,43 @@ export function createDeckAim() {
         const h = raySphere({ x: ox, y: oy, z: oz }, { x: dx, y: dy, z: dz }, t.x, t.y, t.z, (t.r == null ? 0.5 : t.r));
         if (h && h.t < bestT) { bestT = h.t; hx = h.x; hy = h.y; hz = h.z; hitId = (t.id == null ? null : t.id); hitTgt = t; }
       }
+      // I147 P1: aim snap - the strict ray missed every collider, but if it passed within the
+      // snap cone (rad) of a target CENTRE (ahead of the camera only) the player MEANT that
+      // target: resolve to it so the shot hits what the reticle reads as pointing at.
+      // Resolution point = ray-sphere with the inflated radius (r + snapPad), else the centre.
+      // snap = 0 -> bit-identical legacy path. Deterministic: inclusive cone gate, min-angle
+      // via strict <, field order first-wins. Powerups never snap; behind-camera never snaps.
+      // I147 P1b (erratum vs the frozen scope check, recorded in production/iterations.md):
+      // snap is GATED to the combat arena (|t.x - ship.x| <= flight.halfW + 1) - without it a
+      // screen-edge ray (49 deg off axis) lands inside the 9 deg cone of an OFF-ARENA rock
+      // (x=+60) and kills it, breaking the I134 bounded gun-sight pin. Off-arena rocks keep
+      // the legacy free-aim bounds; in-arena rocks get point = hit.
+      let snapped = false;
+      const snapCone = (coneCfg.snap == null ? 0 : coneCfg.snap) || 0;
+      if (hx === null && snapCone > 0) {
+        let snapTgt = null, snapId = null, bestAng = Infinity;
+        const snapHalfW = (coneCfg.snapHalfW == null ? CONFIG.flight.bounds.halfW + 1 : coneCfg.snapHalfW);
+        for (const t of (targets || [])) {
+          if (t.kind === "powerup") continue;
+          if (Math.abs(t.x - ship.x) > snapHalfW) continue; // I147 P1b: off-arena never snaps
+          const wx = t.x - ox, wy = t.y - oy, wz = t.z - oz;
+          const wl = Math.hypot(wx, wy, wz) || 1;
+          const fwd = wx * dx + wy * dy + wz * dz;
+          if (fwd <= 0) continue;
+          const ang = Math.acos(Math.min(1, fwd / wl));
+          if (ang > snapCone) continue;
+          if (ang < bestAng) { bestAng = ang; snapTgt = t; snapId = (t.id == null ? null : t.id); }
+        }
+        if (snapTgt !== null) {
+          snapped = true;
+          hitTgt = snapTgt;
+          hitId = snapId;
+          const sr = (snapTgt.r == null ? 0.5 : snapTgt.r) + (coneCfg.snapPad == null ? 0 : coneCfg.snapPad);
+          const h2 = raySphere({ x: ox, y: oy, z: oz }, { x: dx, y: dy, z: dz }, snapTgt.x, snapTgt.y, snapTgt.z, sr);
+          if (h2) { hx = h2.x; hy = h2.y; hz = h2.z; }
+          else { hx = snapTgt.x; hy = snapTgt.y; hz = snapTgt.z; }
+        }
+      }
       if (hx === null && Math.abs(dy) > 1e-6) {
         const td = (0 - oy) / dy;
         if (td > 0) { hx = ox + dx * td; hy = 0; hz = oz + dz * td; }
@@ -141,7 +178,7 @@ export function createDeckAim() {
         lead = leadDir({ x: ship.x, y: ship.y + CCM.muzzle.y, z: ship.z + CCM.muzzle.z }, { x: ship.vx || 0, y: ship.vy || 0, z: ship.vz || 0 }, hitTgt, CCM.speed);
       }
 
-      return { yaw: s.yaw, pitch: s.pitch, dir, point, range, hitId, clamped, lead };
+      return { yaw: s.yaw, pitch: s.pitch, dir, point, range, hitId, clamped, lead, snapped }; // I147 P1: snapped = a snap pass resolved the target
     }
   };
 }

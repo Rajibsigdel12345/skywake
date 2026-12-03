@@ -2193,7 +2193,7 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   const pointerActive = !TOUCH_UI && (Math.abs(pointerNdc.x) > 1e-6 || Math.abs(pointerNdc.y) > 1e-6); // I66 P1: a live pointer drives the bounded cone
   if (pointerActive) { // I124 P3: camera-ray aim against the live field (nearest collider wins, else the deck)
     const aimTg = [];
-    for (const o of field.items) if (!o.dead) aimTg.push({ x: o.x, y: o.y, z: o.z, r: o.radius, id: o.id, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0 }); // I130 P3: velocities feed the lead aim
+    for (const o of field.items) if (!o.dead) aimTg.push({ x: o.x, y: o.y, z: o.z, r: o.radius, id: o.id, kind: o.kind, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0 }); // I147 P1: kind feeds the powerup snap exclusion // I130 P3: velocities feed the lead aim
     const ra = deckAim.step(dt, { x: rig.x, y: rig.y, z: rig.z, lookX: rig.lookX, lookY: rig.lookY, lookZ: rig.lookZ, fov: rig.fov() * (Math.PI / 180), aspect: camera.aspect, roll: rig.roll }, { x: pointerNdc.x, y: pointerNdc.y }, { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed }, aimTg); // I130 P3: ship velocity for the lead aim
     pointerAim = ra.lead || ra.dir; // I130 P3: lead aim wins on a locked collider; deck free-aim keeps the sight direction
     deckAimPoint = ra.point;

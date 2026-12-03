@@ -254,3 +254,99 @@ test("I139 P3: cockpit-style camera under roll aims true", () => {
   assert.ok(r.clamped === false, "inside the cone");
   assert.ok(Math.abs(Math.hypot(r.point.x - 2, r.point.y - 0, r.point.z - 20) - 1.5) < 0.2, "reticle on the collider surface");
 });
+
+// I147 P1: aim snap - a ray within the snap cone of a target CENTRE (strict
+// miss only) resolves to that target, so point = hit. Straight-down-the-deck
+// camera at z=-10 looking +z: a yaw offset theta crosses the z=30 plane at
+// x = 40*tan(theta).
+const SNAPCFG = { maxYaw: 0.5, maxPitch: 0.4, damp: 24, lockCone: { maxYaw: 1.1, maxPitch: 0.7 }, snap: 0.16, snapPad: 0.75 };
+const SNAPCAM = CAM(0, 0, -10, 0, 0, 10); // straight +z, deck level
+const SNAPSHIP = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 14 };
+const SNAPTF = Math.tan(F * 0.5) * A;
+const ndcForTheta = (th) => ({ x: Math.tan(th) / SNAPTF, y: 0 });
+const SNAPROCK = [{ x: 0, y: 0, z: 30, r: 1.5, id: "r1" }];
+
+test("I147 P1: ray 0.10 rad off the rock centre (strict miss) snaps to the rock", () => {
+  const r = SET(createDeckAim(), SNAPCAM, ndcForTheta(0.10), SNAPSHIP, SNAPROCK, SNAPCFG);
+  assert.equal(r.hitId, "r1", "the snap pass resolves the rock");
+  assert.equal(r.snapped, true);
+  assert.ok(r.lead, "a snap-resolved target feeds the lead aim");
+  // ray crosses z=30 at x~4.02 > r+pad (2.25) -> resolution = the rock centre
+  assert.ok(Math.hypot(r.point.x, r.point.y, r.point.z - 30) < 0.2, "reticle on the rock centre");
+});
+
+test("I147 P1: ray 0.05 rad off (inflated sphere hits) resolves onto the inflated surface", () => {
+  const r = SET(createDeckAim(), SNAPCAM, ndcForTheta(0.05), SNAPSHIP, SNAPROCK, SNAPCFG);
+  assert.equal(r.hitId, "r1");
+  assert.equal(r.snapped, true);
+  assert.ok(Math.abs(Math.hypot(r.point.x, r.point.y, r.point.z - 30) - 2.25) < 0.3, "point on the inflated (r+pad) sphere");
+});
+
+test("I147 P1: ray 0.30 rad off (beyond the snap cone) keeps the legacy fallback", () => {
+  const cam = CAM(0, 3, -10, 0, 0, 10); // elevated so a yaw-only ray still meets the deck
+  const r = SET(createDeckAim(), cam, ndcForTheta(0.30), SNAPSHIP, SNAPROCK, SNAPCFG);
+  assert.equal(r.hitId, null, "no snap beyond the cone");
+  assert.equal(r.snapped, false);
+  assert.ok([r.point.x, r.point.y, r.point.z, r.range, r.yaw, r.pitch].every(Number.isFinite), "outputs finite");
+});
+
+test("I147 P1: min centre-angle wins over ray proximity (deterministic pick)", () => {
+  const tg = [{ x: 0, y: 0, z: 30, r: 1.5, id: "A" }, { x: 6, y: 0, z: 30, r: 1.5, id: "B" }];
+  const r = SET(createDeckAim(), SNAPCAM, ndcForTheta(0.10), SNAPSHIP, tg, SNAPCFG);
+  // the ray crosses x~4.02 (nearer to B), but angle(A)=0 < angle(B)=atan(6/40)~0.149
+  assert.equal(r.hitId, "A", "the min-angle candidate wins");
+});
+
+test("I147 P1: a target behind the camera never snaps", () => {
+  const r = SET(createDeckAim(), SNAPCAM, ndcForTheta(0.10), SNAPSHIP, [{ x: 0, y: 0, z: -15, r: 1.5, id: "behind" }], SNAPCFG);
+  assert.equal(r.hitId, null);
+  assert.equal(r.snapped, false);
+});
+
+test("I147 P1: powerups never snap (pickups stay deck-resolvable)", () => {
+  const r = SET(createDeckAim(), SNAPCAM, ndcForTheta(0.10), SNAPSHIP, [{ x: 0, y: 0, z: 30, r: 1.5, id: "p1", kind: "powerup" }], SNAPCFG);
+  assert.equal(r.hitId, null);
+  assert.equal(r.snapped, false);
+});
+
+test("I147 P1: snap=0 is bit-identical to the legacy path", () => {
+  const zero = Object.assign({}, SNAPCFG, { snap: 0 });
+  const a = SET(createDeckAim(), SNAPCAM, ndcForTheta(0.10), SNAPSHIP, SNAPROCK, zero);
+  const b = SET(createDeckAim(), SNAPCAM, ndcForTheta(0.10), SNAPSHIP, SNAPROCK, LEGACYCFG);
+  assert.deepEqual(
+    { p: a.point, d: a.dir, rg: a.range, h: a.hitId, c: a.clamped, l: a.lead, s: a.snapped, y: a.yaw, pi: a.pitch },
+    { p: b.point, d: b.dir, rg: b.range, h: b.hitId, c: b.clamped, l: b.lead, s: b.snapped, y: b.yaw, pi: b.pitch },
+    "snap=0 output is the legacy output, snapped=false");
+});
+
+test("I147 P1: determinism - twin runs with snap are bit-identical", () => {
+  const run = () => {
+    const d = createDeckAim();
+    const out = [];
+    const ths = [0.05, 0.1, 0.15, 0.3, 0.0];
+    for (let i = 0; i < 20; i++) {
+      const r = d.step(1, SNAPCAM, ndcForTheta(ths[i % 5]), SNAPSHIP, SNAPROCK, SNAPCFG);
+      out.push(JSON.stringify({ p: r.point, h: r.hitId, s: r.snapped }));
+    }
+    return out;
+  };
+  assert.deepEqual(run(), run());
+});
+
+test("I147 P1b: an off-arena rock (x=+60) never snaps, even inside the snap cone (I134 bounded sight kept)", () => {
+  const cam = CAM(0, 3, -10, 0, 0, 10);
+  const rock = [{ x: 60, y: 0, z: 30, r: 1.5, id: "off" }];
+  // precondition (measured): the screen-edge ray is 0.1323 rad from the rock centre - INSIDE
+  // the 0.16 cone - so this test only proves the arena gate, not cone geometry
+  const r = SET(createDeckAim(), cam, { x: -1, y: 0 }, SNAPSHIP, rock, SNAPCFG);
+  assert.equal(r.hitId, null, "the off-arena rock is never snap-locked");
+  assert.equal(r.snapped, false);
+  assert.ok(Math.abs(r.point.x) <= 15.01, "the reticle stays on the arena deck");
+});
+
+test("I147 P1b: an arena-edge rock (x=-14, inside halfW 14) still snaps", () => {
+  const r = SET(createDeckAim(), SNAPCAM, ndcForTheta(0.28), SNAPSHIP, [{ x: -14, y: 0, z: 30, r: 1.5, id: "edge" }], SNAPCFG);
+  assert.equal(r.hitId, "edge", "the in-arena edge rock snaps");
+  assert.equal(r.snapped, true);
+  assert.ok(Math.hypot(r.point.x + 14, r.point.y, r.point.z - 30) < 0.2, "reticle on the edge rock centre");
+});

@@ -204,3 +204,21 @@ test("nothing survives past the cull line behind the ship", () => {
     for (const o of f.items) assert.ok(o.z >= ship.z - (C.cullBehind + 1), "no item survives past the cull line");
   }
 });
+
+test("I147 P2: fragments spawn decked (vy = 0, y = 0) - the x/z burst stays", () => {
+  const f = new AsteroidField(); f.reset(11);
+  const parent = f.makeAsteroid("M", 0, 0, 20, 0, 0, -4, new RNG(5));
+  f.items.push(parent);
+  const ship = { x: 0, y: 0, z: 20, radius: 1.4 };
+  const hits = f.step(DT, ship);
+  assert.equal(hits.length, 1, "the ram produces one hit");
+  const frags = f.items.filter((o) => o.kind === "asteroid" && o.frag && Math.abs(o.z - 20) < 2);
+  assert.ok(frags.length >= 2, "an M ram spawns S children (got " + frags.length + ")");
+  for (const k of frags) {
+    assert.equal(k.vy, 0, "fragment vy is decked");
+    assert.equal(k.y, 0, "fragment sits on the deck");
+    assert.ok(Number.isFinite(k.vx) && Math.abs(k.vx) <= 7.001, "x burst within fragBurst");
+  }
+  // the burst did NOT vanish: at least one fragment drifted sideways
+  assert.ok(frags.some((k) => Math.abs(k.vx) > 0.5), "the x/z radial burst is intact");
+});

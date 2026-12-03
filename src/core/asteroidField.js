@@ -139,7 +139,7 @@ export class AsteroidField {
       const child = this.makeAsteroid(
         childSize, o.x, o.y, o.z,
         o.vx + Math.cos(ang) * burst,
-        o.vy + Math.sin(ang) * burst,
+        0, // I147 P2: fragment vertical velocity decked (the ang/burst draws are KEPT in the RNG stream - I124 pattern); x/z burst unchanged
         o.vz + o.rng.range(-1.5, 1.5),
         o.rng
       );

@@ -56,6 +56,8 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
     maxPitch: 0.40,  // rad of nose pitch at full mouse height - I74: widened from 0.34 (22.9 deg vertical reach)
     damp: 24,        // damper lambda for the smoothed crosshair - I130 P2: 14 -> 24 (diag130b measured lag)
     lockCone: { maxYaw: 1.1, maxPitch: 0.7 }, // I130 P1: wider cone for LOCKED (hit) targets - any in-arena rock reachable; free aim keeps the legacy sight
+    snap: 0.16,        // I147 P1: aim-snap cone (rad, ~9 deg) - ray within this of a target CENTRE resolves to that target (point = hit)
+    snapPad: 0.75,     // I147 P1: u added to the collider radius for the snap ray-sphere resolution
   },
   // Phase 2 world: deterministic segments + asteroids + comets (doc 8.2)
   world: {
