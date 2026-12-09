@@ -21,6 +21,9 @@ cpSync(join(root, 'index.html'), join(dist, 'index.html'));
 }
 // I104: Blender-pass GLB assets load at runtime from assets/ (dev + dist).
 try { cpSync(join(root, 'assets'), join(dist, 'assets'), { recursive: true }); } catch { /* optional dir */ }
+// I148: boss_archon.glb is spec'd future L5 boss content (design/e75-d4-boss-spec.md),
+// referenced nowhere in src - keep it in the repo but out of dist (byte budget).
+{ try { rmSync(join(dist, 'assets', 'boss_archon.glb'), { force: true }); } catch { /* optional */ } }
 for (const d of ['src', 'public']) {
   const src = join(root, d);
   try { cpSync(src, join(dist, d), { recursive: true }); } catch { /* optional dir */ }

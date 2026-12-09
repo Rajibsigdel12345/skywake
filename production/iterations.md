@@ -2105,7 +2105,7 @@ Residual (I90+): I89 = LAST planned store-first remaster (per I88 residual). Rem
   TL1 + opacity 1; ft 16.6ms, noNaN, console 0-0. Arm B 360x640 portrait
   ?debug=1&touch=1: narrow=true, hint 11px wraps (180x46, scrollWidth<=360),
   hudTL1 12px fits (194/194), boss fade works at 360. Screenshots verified
-  (ahead/active/360 menu/360 boss).
+  (ahead/active/360 menu/360 boss).
 
 ## I113 - Per-sector chime motifs (2026-12-02)
 
@@ -2583,7 +2583,7 @@ I119 - Encounter telegraph chip (POLISH P1) - preview next window type 3 s ahead
 
   SMOKE128 PASS (fresh single-arm headless CDP, 4361 serve / 9361 CDP, 1280x720 ?debug=1): boot VR / ftms 0 / noNaN / fieldLen 11 / fade cut -> {mode:cockpit, t:1} (synchronous trigger) / vSettle0 {t:0, opacity:0} (fresh chase boot, no prior fade) / vAfter {t:0, opacity:0} (dipped then fully decayed) / I127 regression COCKPIT rest fov 62 + scale 0 -> boost fov peak 68 + scale peak 1.0 -> settle fov 62 + scale 0 / CHASE rest fov 66 -> boost fov peak 80 -> settle 66 / console 0-0.
 
-  DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,755 B / 118 (I127 close) pre, B1 10,885,051 B / 118 post (+296 B code-only; ceiling 15,000,000 B unchanged)].
+  DIST RE-BASELINE WITH MEASUREMENT [B0 10,884,755 B / 118 (I127 close) pre, B1 10,885,051 B / 118 post (+296 B code-only; ceiling 15,000,000 B unchanged)].
   LIVEVERIFY128 PASS (liveVerify128.cjs after the 32dc25d gh-pages push): the 1 touched dist file (src/main.js) served sha16 MATCH (200, first attempt); I128 CLOSED.
 
 ## I129 - single-lane flight: deck-locked ship (vertical disabled), point = hit (CLOSED)
@@ -2976,3 +2976,13 @@ Scope FROZEN design/scope-check-I138.md: G3, first zone pair. Campaign zones get
 - Tests: tests/deckAim.test.js +10 (8 P1 + 2 P1b arena-gate; SNAPCFG snap 0.16 / snapPad 0.75 / lockCone + SNAPCAM/SNAPSHIP fixtures + ndcForTheta helper), tests/asteroidField.test.js +1 (M ram -> frags vy===0 + y===0, burst intact). npm test 653/653 GREEN (was 642; +11).
 - SMOKE147 PASS 15/15 (smoke147.cjs, ports 4407/9407, headless dist prod ?debug=1): G1 served sha16 567CAE1304EBD619 / 121,152 B (wasp unchanged by L1); S-snap POS: wasp at ship.x z+32 (r 1.0 -> 1.79 deg on screen), pointer NDC +0.080 x (~5.3 deg off-center: OUTSIDE the strict sphere, INSIDE the 9-deg cone) -> aimHit === wasp id 1000000 (the snap pass resolves LIVE in the browser) + aimPt finite; S-sneg NEG: pointer (-0.6, 0.4) far off -> aimHit null (deck fallback, no false lock) + aimPt finite; S1 ship pos finite no NaN; S3 cockpit children=13 / trim w 1.9 + ship hidden; G4 cursor none + PWA manifest (start_url+scope ../, 512+192) + sw.js; C1 desktop 0-0 no NaN; C-mobile 844x390 0-0.
 - npm run build clean; dist 10,434,539 B / 122 files (WITH MEASUREMENT; +607 B code-only vs I146 10,433,932 B / 122; ceiling 15,000,000 B UNCHANGED, headroom 4,565,461 B). L1 SHIPPED (P1+P1b+P2); L2 (P3 lock-reticle cue + P4 chase cam pitch) and L3 (P5 pace decision + close + deploy) follow per the frozen scope-check.
+
+## I148-L1 - DEAD WEIGHT sweep (asset purge + dead-code removal) - dist 9,957,880 B / 110 WITH MEASUREMENT (-476,916 B / -12 files)
+- Scope: post-review dead-weight sweep (2026-12-09 codebase review, roadmap item A); user-approved 2026-12-09: delete legacy assets outright, remove the dead setGLB path, delete playtest.mjs, drop dead v2* exports, dedupe clamp. I147-L2 WIP (config.js / main.js / cameraRig.test.js) left untouched + uncommitted; no overlap with any file touched here.
+- Assets deleted (11 files, 234,290 B): arena_ring.glb 43,116 + shield.glb 16,464 + warden.glb 82,264 + floor_surface.png 16,382 + 7x powerup_*.glb 76,064. Verified zero references in src/ + tests/ + scripts/ + public/; assetDecode.test.js FILES list unaffected (the "I37 warden boss v2" test decodes boss.glb - the ACTIVE boss - which stays).
+- boss_archon.glb (241,800 B): KEPT in repo (spec'd future L5 boss, design/e75-d4-boss-spec.md; integration never done) but EXCLUDED from dist - one rmSync after the wholesale assets copy in build.mjs (I148 comment).
+- src/render/powerupMesh.js: removed the dead glbGeo swap table + setGLB() + its export + the sync() glbGeo branch (verified never called from main.js; glbGeo was always empty at runtime -> behavior bit-identical; the 7 powerup GLBs were shipped-but-never-loaded dead weight).
+- scripts/playtest.mjs DELETED: imported nonexistent src/core/game.js (legacy arena API, pre-redesign), unwired in package.json, crashed on run; retained in git history.
+- src/core/math.js: removed the 10 dead v2* exports (only consumer was the deleted playtest tool; live consumers use clamp/damp via flight.js only). src/core/targeting.js: local clamp duplicate -> import from ./math.js (identical semantics). angDiff/dampAngle also currently unused but LEFT (out of approved scope; follow-up candidate).
+- AGENTS.md: assets line re-pinned (34 -> 36 GLBs; floor texture + powerups removed from inventory; archon noted dist-excluded).
+- npm test 653/653 GREEN (nothing pinned any deleted item). npm run build clean; vendor pins unchanged (three.module A65DE049A7F38B40 / three.core 7AB0784CD2532367 / three.webgpu F549248412C62B9A / three.tsl 7FF9ACF50F006017). dist 9,957,880 B / 110 files (WITH MEASUREMENT; -476,916 B = -476,090 assets exact + -826 minified src code; ceiling 15,000,000 B UNCHANGED, headroom 5,042,120 B). No render-behavior change -> no browser smoke required per the quality bar (setGLB never executed; assets unreferenced).

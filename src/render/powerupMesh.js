@@ -47,7 +47,6 @@ const LETTERS = { rapid: 'R', spread: 'S', shield: 'H', bomb: 'B', magnet: 'M', 
 export function createPowerupRenderer(scene) {
   const max = 4; // pool headroom over maxActiveDrops
   const geos = {}, mats = {};
-  const glbGeo = {}; // per-type GLB emblem geometry, swapped in when the asset resolves (I93 store pass)
   for (const [t, def] of Object.entries(TYPES)) {
     geos[t] = def.make();
     { // white value identity for the procedural fallback geos (material uses vertexColors)
@@ -92,7 +91,7 @@ export function createPowerupRenderer(scene) {
       if (d.dead || i >= max) continue;
       const idx = i++;
       const m = pool[idx];
-      m.geometry = glbGeo[d.type] || geos[d.type];
+      m.geometry = geos[d.type];
       m.material = mats[d.type];
       m.position.set(d.x, d.y, d.z); // I92 3D: drops at flat corridor coords (no floor bob)
       m.rotation.y = t * 1.4 + d.id;
@@ -110,21 +109,5 @@ export function createPowerupRenderer(scene) {
     for (; i < max; i++) { pool[i].visible = false; badges[i].visible = false; }
   }
 
-  // Swap a type's geometry to its GLB emblem (first mesh of the loaded scene).
-  // In-code per-type materials stay authoritative (GLB materials unused); a
-  // no-COLOR_0 GLB is kept safe under vertexColors by the white-identity guard.
-  function setGLB(type, obj) {
-    let g = null;
-    obj.traverse((o) => {
-      if (!g && o.isMesh) g = o.geometry;
-    });
-    if (!g) return;
-    if (!g.hasAttribute('color')) {
-      const col = new Float32Array(g.attributes.position.count * 3).fill(1);
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    }
-    glbGeo[type] = g;
-  }
-
-  return { sync, pool, badges, setGLB };
+  return { sync, pool, badges }; // I148: dead setGLB emblem-swap path removed (never called; powerup GLBs deleted)
 }

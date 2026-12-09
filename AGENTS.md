@@ -19,7 +19,7 @@ Lineage: copy-migrated 2026-11-29 from E:\Game (Void Runner, stable at 11fba63, 
 - `src/` - new code, target tree per the doc: `src/core/` pure game logic (NO three.js, NO DOM, unit-testable) with Flight/Combat/Entities/Encounters/World subsystems, and `src/render/` three.js rendering. `src/main.js` is a bootstrap stub until phase 1 lands.
 - `src/render/assetLoader.js` + `src/render/audio.js` - migrated from E:\Game, reusable as-is (GLTF + meshopt loading with procedural fallback; WebAudio-synthesized SFX).
 - `vendor/` - three.js r187 pinned (Quality bar pins). Do not re-download or version-bump without an ADR.
-- `assets/` - 34 Blender GLBs (all EXT_meshopt_compressed) + floor texture + skybox, 100% reusable: ship v10 Mk.II airship warship, 13-ship enemy fleet, rocks v13, bosses (monolith + archon), garnish + powerups.
+- `assets/` - 36 Blender GLBs (all EXT_meshopt_compressed) + rock/nebula textures + skybox, 100% reusable: ship v10 Mk.II airship warship, 13-ship enemy fleet, rocks v13, bosses (monolith active; archon = spec'd L5, kept in repo but dist-excluded per I148), garnish.
 - `design/` + `docs/architecture/` - reference from the old project (GDD, art direction, enemy research, balance research, ADRs). Read for context; they describe the OLD arena loop and are not binding for the new one.
 - `scripts/` - serve/build/test/vendor/playtest tooling (build.mjs entry may need adapting as src/main.js grows).
 - `public/` - PWA: manifest, icons, service worker.

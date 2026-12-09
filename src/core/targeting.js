@@ -10,8 +10,7 @@
 // clamped to maxDeflect from +Z: aim assist, not aimbot - the cannon still
 // fires straight bullets that can miss a moving target.
 import { CONFIG } from "./config.js";
-
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+import { clamp } from "./math.js"; // I148: shared helper (was a local duplicate of math.js clamp)
 
 export class Targeting {
   constructor(cfg = CONFIG.targeting) {
