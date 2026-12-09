@@ -2,7 +2,7 @@
 import { cpSync, rmSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { transform } from 'esbuild'; // ST-271 (I287): per-module src minify
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
@@ -128,6 +128,42 @@ const VENDOR_MINIFY = [
     console.log('build: dist/vendor/' + rel + ' minified sha256-16 ' + h);
   }
   console.log('build: vendor ESM bundles minified (esbuild, deterministic)');
+}
+
+// I148-B1: SW cache versioning + boot-shell precache injection. public/sw.js keeps placeholder
+// source; this stamps the dist copy. CACHE = content hash over EVERY dist file -> any code/asset
+// change auto-invalidates the cache-first SW on deploy (the static 'vr-shell-v1' never did, so
+// deploys could serve stale modules); identical rebuilds keep the same name (deterministic, no
+// forced re-download). PRECACHE = boot-critical shell only (index + src + vendor + public, ~2.1 MB):
+// GLB/textures stay runtime cache-first (covered after the first online session) so install never
+// front-loads the ~7.8 MB asset payload on mobile.
+{
+  const crypto = await import('node:crypto');
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]);
+  const files = walk(dist).sort();
+  const h = crypto.createHash('sha256');
+  for (const f of files) {
+    h.update(relative(dist, f).split(sep).join('/'));
+    h.update(readFileSync(f));
+  }
+  const ver = h.digest('hex').slice(0, 8);
+  const precache = ['./', './index.html'];
+  for (const f of files) {
+    const rel = relative(dist, f).split(sep).join('/');
+    if (rel.startsWith('src/') || rel.startsWith('vendor/') || rel.startsWith('public/')) precache.push('./' + rel);
+  }
+  const swPath = join(dist, 'sw.js');
+  let sw = readFileSync(swPath, 'utf8');
+  const cacheLine = "const CACHE = 'vr-shell-v1';";
+  const precacheLine = "const PRECACHE = ['./', './index.html'];";
+  if (!sw.includes(cacheLine) || !sw.includes(precacheLine)) {
+    throw new Error('build: sw.js stamp targets not found - sync the placeholders in public/sw.js');
+  }
+  sw = sw.replace(cacheLine, "const CACHE = 'vr-shell-" + ver + "'; // I148-B1: content-hash stamped by build.mjs");
+  sw = sw.replace(precacheLine, 'const PRECACHE = ' + JSON.stringify(precache) + '; // I148-B1: boot-shell precache injected by build.mjs');
+  writeFileSync(swPath, sw);
+  console.log('build: dist/sw.js stamped vr-shell-' + ver + ' + ' + precache.length + '-entry boot-shell precache');
 }
 
 console.log('build: dist/ assembled (static, import-map modules)');
