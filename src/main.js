@@ -1404,18 +1404,18 @@ hint.id = "vr-hint"; // I112: boss-fade target
 hint.textContent = "A / D or <- / -> steer  -  SHIFT boost  -  LMB / SPACE fire + missile  -  RMB lock-on  -  V cockpit  -  hold C look back  -  R restart  -  ESC pause"; // I55+I77
 if (TOUCH_UI) hint.textContent = "D-PAD steer  -  BST boost  -  FIRE fire  -  LOCK lock-on  -  VIEW view  -  II pause"; // I51
 // I39: cockpit crosshair (visible only in cockpit view - the FPV aiming reference)
-const crosshair = el("position:fixed;left:0;top:0;z-index:10;pointer-events:none;display:none;"); crosshair.id = "vr-crosshair"; // I66 P5: positioned by updateAimReticle (was fixed-center)
+const crosshair = el("position:fixed;left:0;top:0;z-index:10;pointer-events:none;display:none;color:#8fd0ff;"); crosshair.id = "vr-crosshair"; // I66 P5: positioned by updateAimReticle (was fixed-center); I147 P3: root color so the ticks inherit via currentColor
 crosshair.innerHTML =
-  '<div style="position:absolute;left:-15px;top:-1px;width:10px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
-  '<div style="position:absolute;left:5px;top:-1px;width:10px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
-  '<div style="position:absolute;top:-15px;left:-1px;width:2px;height:10px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
-  '<div style="position:absolute;top:5px;left:-1px;width:2px;height:10px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
+  '<div style="position:absolute;left:-15px;top:-1px;width:10px;height:2px;background:currentColor;box-shadow:0 0 5px currentColor;"></div>' +
+  '<div style="position:absolute;left:5px;top:-1px;width:10px;height:2px;background:currentColor;box-shadow:0 0 5px currentColor;"></div>' +
+  '<div style="position:absolute;top:-15px;left:-1px;width:2px;height:10px;background:currentColor;box-shadow:0 0 5px currentColor;"></div>' +
+  '<div style="position:absolute;top:5px;left:-1px;width:2px;height:10px;background:currentColor;box-shadow:0 0 5px currentColor;"></div>' +
   '<div style="position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#dff4ff;box-shadow:0 0 6px #35c8ff;"></div>' +
   '<div id="vr-gunsight" style="position:absolute;left:-18px;top:-18px;width:36px;height:36px;border:1.5px solid rgba(143,208,255,.5);border-radius:50%;"></div>' + // I74 P4: gun-sight ring (DOM only, 0 draw calls)
-  '<div style="position:absolute;left:-1px;top:-27px;width:2px;height:9px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
-  '<div style="position:absolute;left:-1px;top:18px;width:2px;height:9px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
-  '<div style="position:absolute;left:-27px;top:-1px;width:9px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>' +
-  '<div style="position:absolute;left:18px;top:-1px;width:9px;height:2px;background:#8fd0ff;box-shadow:0 0 5px #35c8ff;"></div>'; // I74 P4: long N/S/W/E ticks
+  '<div style="position:absolute;left:-1px;top:-27px;width:2px;height:9px;background:currentColor;box-shadow:0 0 5px currentColor;"></div>' +
+  '<div style="position:absolute;left:-1px;top:18px;width:2px;height:9px;background:currentColor;box-shadow:0 0 5px currentColor;"></div>' +
+  '<div style="position:absolute;left:-27px;top:-1px;width:9px;height:2px;background:currentColor;box-shadow:0 0 5px currentColor;"></div>' +
+  '<div style="position:absolute;left:18px;top:-1px;width:9px;height:2px;background:currentColor;box-shadow:0 0 5px currentColor;"></div>'; // I74 P4: long N/S/W/E ticks
 const vignette = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:radial-gradient(ellipse 72% 66% at 50% 46%, rgba(0,0,0,0) 52%, rgba(2,4,10,0.5) 100%);"); // I77 P4: windshield vignette (cockpit presence; under the crosshair z10)
 vignette.id = "vr-vignette";
 const streakA = el("position:fixed;inset:0;z-index:9;pointer-events:none;display:none;background:linear-gradient(115deg, rgba(0,0,0,0) 30%, rgba(190,230,255,0.055) 46%, rgba(240,250,255,0.09) 50%, rgba(190,230,255,0.055) 54%, rgba(0,0,0,0) 70%);"); streakA.id = "vr-streak-a"; // I78 P4: cockpit windshield glare streak A
@@ -1583,7 +1583,8 @@ function updateAimReticle(tg, aim, aimPoint, aimRange) {
       rpy = Math.min(RH - RM, Math.max(RM, rpy));
     }
     const rState = tg.aim ? "lock" : (tg.best ? "track" : "free");
-    reticleEl.style.color = rState === "lock" ? "#9dffb0" : rState === "track" ? "#ffd28a" : "#8fd0ff";
+    reticleEl.style.color = rState === "lock" ? "#9dffb0" : deckAimHitId !== null ? "#ffd28f" : rState === "track" ? "#ffd28a" : "#8fd0ff"; // I147 P3: amber = a shot fired now lands (aim-snap resolved a target)
+    reticleState.tint = reticleEl.style.color; // I147 P3: probe hook
     reticleEl.style.opacity = rEdge ? "0.55" : "1";
     reticleEl.style.transform = "translate(" + rpx.toFixed(1) + "px," + rpy.toFixed(1) + "px)";
     if (reticleEl.style.display !== "block") reticleEl.style.display = "block";
@@ -1603,6 +1604,7 @@ function updateAimReticle(tg, aim, aimPoint, aimRange) {
     _retV.project(camera);
     const cpx = (_retV.x * 0.5 + 0.5) * RW, cpy = (-_retV.y * 0.5 + 0.5) * RH;
     crosshair.style.transform = "translate(" + cpx.toFixed(1) + "px," + cpy.toFixed(1) + "px)";
+    const cht = deckAimHitId !== null ? "#ffd28f" : "#8fd0ff"; if (crosshair.style.color !== cht) crosshair.style.color = cht; // I147 P3: cockpit crosshair amber when a shot lands
     if (aimPoint) { if (aimRangeEl.style.display !== "block") aimRangeEl.style.display = "block"; aimRangeEl.style.transform = "translate(" + (cpx + 20).toFixed(1) + "px," + (cpy + 14).toFixed(1) + "px)"; if (aimRangeEl.textContent !== aimRange.toFixed(1)) aimRangeEl.textContent = aimRange.toFixed(1); } // I124 P6d: distance readout (cockpit)
     else if (aimRangeEl.style.display !== "none") aimRangeEl.style.display = "none";
     if (crosshair.style.display !== "block") crosshair.style.display = "block";
@@ -1959,7 +1961,7 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   rockById(id) { const o = field.items.find((i) => i.id === id); return o ? { x: +o.x.toFixed(2), y: +o.y.toFixed(2), z: +o.z.toFixed(2), vz: +o.vz.toFixed(2), hp: o.hp, dead: !!o.dead } : null; }, // I92 smoke probe (debug-only)
   get touch() { return { ui: TOUCH_UI, up: touch.up, down: touch.down, left: touch.left, right: touch.right, boost: touch.boost, fire: touch.fire, lock: touch.lock }; }, // I51 debug probe (debug-only): touch state
   get paused() { return paused; }, // I51 debug probe (debug-only): pause state
-  get aimReticle() { return { on: reticleState.on, x: reticleState.x, y: reticleState.y, state: reticleState.state, edge: reticleState.edge }; }, // I52 debug probe (debug-only): reticle state
+  get aimReticle() { return { on: reticleState.on, x: reticleState.x, y: reticleState.y, state: reticleState.state, edge: reticleState.edge, tint: reticleState.tint || null }; }, // I52 debug probe (debug-only): reticle state; I147 P3: tint
   deckMaxY() { let m = 0; for (const o of field.items) if (!o.dead && !(o.kind === "enemy" && o.type === "hunter")) m = Math.max(m, Math.abs(o.y)); return +m.toFixed(4); }, // I124 P1 debug probe (debug-only): max |y| over deck-anchored field items (smoke asserts <= 0.26)
   get deckCues() { return { rails: deckGroup.visible, ticks: deckTicks.visible, shadows: rockShadows.count, gauge: altGauge.style.display === "block" }; }, // I124 P6 debug probe (debug-only): deck cue visibility
   get pips() { return pipsState; }, // I55 debug probe (debug-only): off-screen hazard pips state
@@ -2059,7 +2061,7 @@ get ga() { return { on: gauntletOn, runTime: +runTime.toFixed(2), remaining: +ta
   shipScreen() { _shipScreenV.set(flight.x, flight.y, flight.z).project(camera); return { x: +_shipScreenV.x.toFixed(2), y: +_shipScreenV.y.toFixed(2) }; }, // I78 debug probe (debug-only): ship world pos in NDC (lower-third framing check)
   streaks() { return { shown: streakA.style.display !== "none", n: 2, scale: streakScaleT }; }, // I78 P4 debug probe + I127 streak scale (debug-only)
   ahead() { return { shown: aheadEl.style.display !== "none", n: aheadN, text: aheadEl.textContent }; }, // I78 P5 debug probe (debug-only)
-  crosshairState() { return { shown: crosshair.style.display !== "none", glow: /drop-shadow/.test(crosshair.style.filter) }; }, // I78 K12 debug probe (debug-only)
+  crosshairState() { return { shown: crosshair.style.display !== "none", glow: /drop-shadow/.test(crosshair.style.filter), tint: crosshair.style.color || null }; }, // I78 K12 debug probe (debug-only); I147 P3: tint
   fieldApproach() { const a = [], c = []; for (const o of field.items) { if (o.dead) continue; if (o.kind === "asteroid") a.push(-o.vz); else if (o.kind === "comet") c.push(-o.vz); } const st = (v) => v.length ? { n: v.length, min: +Math.min.apply(null, v).toFixed(2), max: +Math.max.apply(null, v).toFixed(2) } : { n: 0, min: null, max: null }; return { asteroids: st(a), comets: st(c) }; }, // I74 debug probe (debug-only): live approach-speed bands
   rockProbe() { const out = { rocks: [] }; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && out.rocks.length < 3) { const g = o.geometry; const c = g.getAttribute("color"); const n = g.getAttribute("normal"); let col = null; if (c) { let s = 0; const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let i = 0; i < c.count; i++) { const r = c.getX(i), gg = c.getY(i), b = c.getZ(i); s += r + gg + b; if (r < mn[0]) mn[0] = r; if (r > mx[0]) mx[0] = r; if (gg < mn[1]) mn[1] = gg; if (gg > mx[1]) mx[1] = gg; if (b < mn[2]) mn[2] = b; if (b > mx[2]) mx[2] = b; } col = { mean: +(s / (c.count * 3)).toFixed(3), mn: mn.map((v) => +v.toFixed(3)), mx: mx.map((v) => +v.toFixed(3)) }; } else col = "ABSENT"; let norm = null; if (n) { let s = 0, zero = 0; for (let i = 0; i < n.count; i++) { const l = Math.hypot(n.getX(i), n.getY(i), n.getZ(i)); if (l < 1e-6) zero++; s += l; } norm = { meanLen: +(s / n.count).toFixed(3), zero: zero }; } out.rocks.push({ x: o.position.x.toFixed(1), y: o.position.y.toFixed(1), z: o.position.z.toFixed(1), verts: g.attributes.position.count, indexed: g.index !== null, col: col, norm: norm }); } }); out.glb = { L: !!glbRocks.L[0], M: !!glbRocks.M[0], S: !!glbRocks.S[0], comet: !!glbComet, golden: !!glbGolden }; out.mat = { color: rockMat.color.getHexString(), vc: rockMat.vertexColors }; return out; }, // I75 debug probe (debug-only): live rock geometry/material state
   rockProbe2() { const out = {}; const f = scene.fog; out.fog = f ? { type: f.isFog ? "linear" : "exp2", near: f.near, far: f.far, density: f.density, color: f.color.getHexString() } : null; const lights = []; scene.traverse((o) => { if (o.isLight) lights.push({ t: o.type, i: o.intensity, c: o.color.getHexString(), p: [o.position.x, o.position.y, o.position.z].map((v) => +v.toFixed(1)), vis: o.visible }); }); out.lights = lights; out.renderer = { tm: renderer.toneMapping, cs: renderer.outputColorSpace, exp: renderer.toneMappingExposure }; const m = rockMat; out.rockMat = { color: m.color.getHexString(), emissive: m.emissive.getHexString(), side: m.side, flat: m.flatShading, obc: !!m.onBeforeCompile, op: m.opacity, tr: m.transparent, env: m.envMapIntensity }; let best = null; scene.traverse((o) => { if (o.isMesh && o.material === rockMat && o.visible && !best) best = o; }); if (best) { const g = best.geometry; const pos = g.getAttribute("position"); const nrm = g.getAttribute("normal"); const c = [0, 0, 0]; for (let i = 0; i < pos.count; i++) { c[0] += pos.getX(i); c[1] += pos.getY(i); c[2] += pos.getZ(i); } c[0] /= pos.count; c[1] /= pos.count; c[2] /= pos.count; let ssum = 0, neg = 0; for (let i = 0; i < pos.count; i++) { const vx = pos.getX(i) - c[0], vy = pos.getY(i) - c[1], vz = pos.getZ(i) - c[2]; const l = Math.hypot(vx, vy, vz) || 1; const d = (nrm.getX(i) * vx + nrm.getY(i) * vy + nrm.getZ(i) * vz) / l; ssum += d; if (d < 0) neg++; } out.rock0 = { outward: +(ssum / pos.count).toFixed(3), negFrac: +(neg / pos.count).toFixed(3) }; } return out; }, // I75 debug probe (debug-only): fog/lights/material/normal-orientation
