@@ -943,6 +943,34 @@ ENEMY_FX.sweeper = sweeperArcMat.emissive.getHex();
 ENEMY_FX.aegis = aegisShieldMat.emissive.getHex();
 ENEMY_FX.batter = batterTeleMat.emissive.getHex();
 const DFLASH_MAX = 10, DSHARD_MAX = 96, DRING_MAX = 12; // I136: pool caps (the 64-shard per-frame budget keeps occupancy safe)
+
+// I148-C2: data-driven telegraph table for the 10 simple bool-tele types (was: 10 near-identical
+// per-type traverse branches in frame()). pairs = interchangeable [base, tele] material sets;
+// tele(o) = the per-type FSM-state predicate (identical to the branches this replaces).
+// Multi-state (phantom) and animated (carrier/aegis/batter) types keep bespoke branches.
+const TELE_TABLE = {
+  flyer: { pairs: [[flyerMat, flyerTeleMat]], tele: (o) => !!(o.fly && o.fly.st === 1 && o.fly.teleT > 0) }, // I20: aim-tele (0.5 s aim-brake)
+  artillery: { pairs: [[artilleryMat, artilleryTeleMat]], tele: (o) => !!(o.art && (o.art.tele > 0 || o.art.burst > 0)) }, // I26: aim-tele + committed burst
+  bulwark: { pairs: [[bulwarkCoreMat, bulwarkCoreTeleMat], [bulwarkMat, bulwarkTeleMat]], tele: (o) => !!(o.bw && o.bw.tele > 0) }, // I40: heavy-bolt tele (hull + core)
+  hunter: { pairs: [[hunterCoreMat, hunterCoreTeleMat], [hunterMat, hunterTeleMat]], tele: (o) => !!(o.hu && (o.hu.st === 2 || o.hu.st === 3)) }, // I41: telegraph + dash (hull + core)
+  sentry: { pairs: [[sentryChargeMat, sentryChargeTeleMat]], tele: (o) => !!(o.sn && (o.sn.st === 2 || o.sn.st === 3)) }, // I42: charge node
+  gunship: { pairs: [[gunshipBayMat, gunshipBayTeleMat]], tele: (o) => !!(o.gs && (o.gs.st === 2 || o.gs.st === 3)) }, // I43: payload bay
+  hauler: { pairs: [[haulerHatchMat, haulerHatchTeleMat]], tele: (o) => !!(o.hl && (o.hl.st === 2 || o.hl.st === 3)) }, // I44: sponson bays
+  wasp: { pairs: [[waspNoseMat, waspNoseTeleMat]], tele: (o) => !!(o.wp && (o.wp.st === 2 || (o.wp.st === 1 && o.wp.t <= o.wp.tele))) }, // I45: nose (corkscrew tele tail + dash)
+  beacon: { pairs: [[beaconLampMat, beaconLampTeleMat]], tele: (o) => !!(o.bc && o.bc.st === 2) }, // I46: lamp while charging
+  sweeper: { pairs: [[sweeperArcMat, sweeperArcTeleMat]], tele: (o) => !!(o.sw && o.sw.st === 2) }, // I47: arc while sweeping
+};
+// I148-C2: shared telegraph swap - meshes outside the pairs are left untouched (same as the old branches).
+function applyTelePairs(m, pairs, tele) {
+  m.traverse((n) => {
+    if (!n.isMesh) return;
+    for (let i = 0; i < pairs.length; i++) {
+      const b = pairs[i][0], t = pairs[i][1];
+      if (n.material === b) { if (tele) n.material = t; return; }
+      if (n.material === t) { if (!tele) n.material = b; return; }
+    }
+  });
+}
 const dflashIM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), DFLASH_MAX); // I136: flash pool
 const dshardIM = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.5, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), DSHARD_MAX); // I136: shard pool
 const dringIM = new THREE.InstancedMesh(new THREE.RingGeometry(0.72, 1.0, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), DRING_MAX); // I136: ring pool (billboarded)
@@ -1087,6 +1115,7 @@ makeGroupPool("batter", 2, batterBodyMat); // I49: artillery-kiter pool
     bub.scale.setScalar(bubScale);
     bub.visible = false;
     g.add(bub);
+    g.userData.bubble = bub; // I148-C2: cached ref (frame() telegraph reads it directly - no name-lookup traverse)
   }
 }
 
@@ -1135,6 +1164,7 @@ else if (kind === "sweeper") n.material = sweeperBodyMat; // I47: hull
   for (const m of p.meshes) {
     m.remove(m.userData.body); // procedural stand-in; shared geo - no dispose
     m.add(wrap.clone(true));
+    m.userData.teleKey = undefined; // I148-C2: GLB swap invalidates the tele gate (fresh meshes carry base mats)
   }
 }
 
@@ -1330,6 +1360,8 @@ const streakMatTpl = new THREE.MeshBasicMaterial({ color: 0xcfefff, transparent:
 const streakPool = { meshes: [] };
 for (let i = 0; i < STREAK_MAX; i++) { const sm = new THREE.Mesh(streakConeGeo, streakMatTpl.clone()); sm.visible = false; sm.frustumCulled = false; scene.add(sm); streakPool.meshes.push(sm); }
 let streakCount = 0; // I134 P2: live visible-streak count (debug + smoke probe)
+let lastBoostKey = ""; // I148-C2: hudTR boost/missile readout change key (render-only; was: unconditional per-frame assemble + write)
+let lastBossW = ""; // I148-C2: boss HP fill width change gate (render-only)
 const _streakV = new THREE.Vector3();
 const _STREAK_Y = new THREE.Vector3(0, 1, 0);
 const nearWhoosh = new Map(); // I134 P3: per-item near-band armed state (render-only whoosh)
@@ -1954,6 +1986,17 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
     get aegisDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "aegis") a.push({ st: o.ae.st, t: o.ae.t === undefined ? "U" : Number(o.ae.t.toFixed(3)), neg: o.ae.negations, age: Number(o.ae.age.toFixed(1)), dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I48 debug probe (debug-only): per-entry FSM state
     get batter() { const a = []; let ch = false; for (const o of field.items) if (o.kind === "enemy" && o.type === "batter" && !o.dead) { a.push(o.bt.st); if (o.bt.charged) ch = true; } return { n: a.length, sts: a, charged: ch, bolts: enemies.bullets.length }; }, // I49 smoke probe (debug-only): OBJECT shape (I47 lesson)
     get batterDebug() { const a = []; for (const o of field.items) if (o.kind === "enemy" && o.type === "batter") a.push({ st: o.bt.st, age: Number(o.bt.age.toFixed(1)), charged: o.bt.charged, ring: Number(o.bt.ring.toFixed(1)), exit: !!o.bt.exit, dead: !!o.dead, vz: Number(o.vz.toFixed(1)) }); return a; }, // I49 debug probe (debug-only): per-entry FSM state
+  teleProbe(type) { // I148-C2: telegraph verification probe (debug-only): FSM tele predicate vs rendered tele-material mesh count on bound pool meshes
+    const p = pools[type]; if (!p) return null;
+    let o = null; for (const it of field.items) if (it.kind === "enemy" && it.type === type && !it.dead) { o = it; break; }
+    const pairs = TELE_TABLE[type] ? TELE_TABLE[type].pairs : type === "phantom" ? [[phantomMat, phantomTeleMat]] : type === "batter" ? [[batterBarrelMat, batterTeleMat]] : null;
+    const fsm = o ? (TELE_TABLE[type] ? TELE_TABLE[type].tele(o) : type === "phantom" ? !!(o.ph && (o.ph.st === 1 || o.ph.st === 2)) : type === "batter" ? !!(o.bt && o.bt.charged) : false) : false;
+    let teleN = 0;
+    for (const m of p.meshes) { if (!m.visible) continue; m.traverse((x) => { if (x.isMesh) for (const pr of pairs || []) if (x.material === pr[1]) teleN++; }); }
+    let bub = null;
+    if (type === "carrier") { for (const m of p.meshes) { if (!m.visible || !m.userData.bubble) continue; bub = { vis: m.userData.bubble.visible, down: m.userData.bubble.material === carrierBubbleDownMat, scale: +m.userData.bubble.scale.x.toFixed(3) }; break; } }
+    return { bound: o ? 1 : 0, fsm, teleN, bub };
+  },
   get powerups() { const a = {}; for (const t of ["rapid", "spread", "shield", "magnet", "overdrive", "slowmo"]) if (powerups.timeLeft[t] > 0) a[t] = +powerups.timeLeft[t].toFixed(2); return { active: a, drops: powerups.drops.map((d) => ({ id: d.id, type: d.type, z: +d.z.toFixed(1), pull: !!d.magnetPull, life: +d.life.toFixed(1) })), shieldHits: powerups.shieldHits, bombInvuln: +bombInvulnT.toFixed(2) }; }, // I92 smoke probe (debug-only)
   get score() { return combat.score; }, // I92 smoke probe (debug-only)
   get kills() { return combat.kills; }, // I92 smoke probe (debug-only)
@@ -2452,58 +2495,31 @@ if (menu.screen !== "play") vulnPrev.clear(); // I137 G2: render-only prev-state
       if (tmpDir.lengthSq() > 1e-9) m.quaternion.setFromUnitVectors(X_AXIS, tmpDir.normalize());
       else m.quaternion.identity();
 const vpSt = vulnPrev.get(o.id); // I137 G2: previous aegis FSM state (undefined on first sight)
-      if (o.type === "flyer") { // I20: the aim-tele burns bright (0.5 s aim-brake)
-        const tele = o.fly && o.fly.st === 1 && o.fly.teleT > 0;
-        m.traverse((n) => { if (n.isMesh && (n.material === flyerMat || n.material === flyerTeleMat)) n.material = tele ? flyerTeleMat : flyerMat; });
-      } else if (o.type === "artillery") { // I26: the aim-tele + the committed burst burn bright
-        const tele = o.art && (o.art.tele > 0 || o.art.burst > 0);
-        m.traverse((n) => { if (n.isMesh && (n.material === artilleryMat || n.material === artilleryTeleMat)) n.material = tele ? artilleryTeleMat : artilleryMat; });
+      const tbl = TELE_TABLE[o.type]; // I148-C2: table-driven telegraph for the 10 simple bool types (was: per-type traverse branches)
+      if (tbl) {
+        const key = tbl.tele(o) ? 1 : 0;
+        if (m.userData.teleKey !== key) { applyTelePairs(m, tbl.pairs, key === 1); m.userData.teleKey = key; } // state-change gate: steady-state enemies cost zero per frame
       } else if (o.type === "carrier") { // I28: the shield bubble tracks shield.hp; I137 G2: offline = yellow-white hard flicker (the convoy is exposed)
         const sh = o.shield;
+        const bub = m.userData.bubble; // I148-C2: cached bubble child (was: per-frame name-lookup traverse)
         const up = !!(sh && sh.hp > 0);
-        if (up) {
-          carrierBubbleMat.opacity = 0.09 + 0.05 * (0.5 + 0.5 * Math.sin(runTime * 3.0));
-          m.traverse((n) => { if (n.name === "vrCarrierBubble") { n.visible = true; n.material = carrierBubbleMat; n.scale.setScalar(1); } });
-        } else {
-          carrierBubbleDownMat.opacity = 0.05 + 0.09 * (Math.sin(runTime * 18.0) > 0 ? 1 : 0.22); // I137: hard flicker (stepped, not a smooth pulse)
-          m.traverse((n) => { if (n.name === "vrCarrierBubble") { n.visible = true; n.material = carrierBubbleDownMat; n.scale.setScalar(1 + 0.05 * Math.sin(runTime * 14.0)); } });
+        if (bub) {
+          if (up) {
+            carrierBubbleMat.opacity = 0.09 + 0.05 * (0.5 + 0.5 * Math.sin(runTime * 3.0));
+            bub.visible = true; bub.material = carrierBubbleMat; bub.scale.setScalar(1);
+          } else {
+            carrierBubbleDownMat.opacity = 0.05 + 0.09 * (Math.sin(runTime * 18.0) > 0 ? 1 : 0.22); // I137: hard flicker (stepped, not a smooth pulse)
+            bub.visible = true; bub.material = carrierBubbleDownMat; bub.scale.setScalar(1 + 0.05 * Math.sin(runTime * 14.0));
+          }
         }
       } else if (o.type === "phantom") { // I40: cloak shimmer / decloak flash / strike aim-tele
         const ph = o.ph;
         const mode = ph && (ph.st === 1 || ph.st === 2) ? "tele" : ph && o.cloaked ? "cloak" : "base";
-        m.traverse((n) => { if (n.isMesh && (n.material === phantomMat || n.material === phantomTeleMat || n.material === phantomCloakMat)) n.material = mode === "tele" ? phantomTeleMat : mode === "cloak" ? phantomCloakMat : phantomMat; });
-      } else if (o.type === "bulwark") { // I40: the heavy-bolt tele burns bright (hull + core column)
-        const tele = o.bw && o.bw.tele > 0;
-        m.traverse((n) => {
-          if (!n.isMesh) return;
-          if (n.material === bulwarkCoreMat || n.material === bulwarkCoreTeleMat) n.material = tele ? bulwarkCoreTeleMat : bulwarkCoreMat;
-          else if (n.material === bulwarkMat || n.material === bulwarkTeleMat) n.material = tele ? bulwarkTeleMat : bulwarkMat;
-        });
-      } else if (o.type === "hunter") { // I41: telegraph + committed dash burn bright (hull + core)
-        const tele = o.hu && (o.hu.st === 2 || o.hu.st === 3);
-        m.traverse((n) => {
-          if (!n.isMesh) return;
-          if (n.material === hunterCoreMat || n.material === hunterCoreTeleMat) n.material = tele ? hunterCoreTeleMat : hunterCoreMat;
-          else if (n.material === hunterMat || n.material === hunterTeleMat) n.material = tele ? hunterTeleMat : hunterMat;
-        });
-      } else if (o.type === "sentry") { // I42: the charge node burns bright while planted + bursting
-        const tele = o.sn && (o.sn.st === 2 || o.sn.st === 3);
-        m.traverse((n) => { if (!n.isMesh) return; if (n.material === sentryChargeMat || n.material === sentryChargeTeleMat) n.material = tele ? sentryChargeTeleMat : sentryChargeMat; });
-      } else if (o.type === "gunship") { // I43: the payload bay burns bright while arming + firing
-        const tele = o.gs && (o.gs.st === 2 || o.gs.st === 3);
-        m.traverse((n) => { if (!n.isMesh) return; if (n.material === gunshipBayMat || n.material === gunshipBayTeleMat) n.material = tele ? gunshipBayTeleMat : gunshipBayMat; });
-      } else if (o.type === "hauler") { // I44: the sponson bays burn bright while arming + unloading
-        const tele = o.hl && (o.hl.st === 2 || o.hl.st === 3);
-        m.traverse((n) => { if (!n.isMesh) return; if (n.material === haulerHatchMat || n.material === haulerHatchTeleMat) n.material = tele ? haulerHatchTeleMat : haulerHatchMat; });
-      } else if (o.type === "wasp") { // I45: the nose burns during the tele tail of the corkscrew + the committed dash
-        const tele = o.wp && (o.wp.st === 2 || (o.wp.st === 1 && o.wp.t <= o.wp.tele));
-        m.traverse((n) => { if (!n.isMesh) return; if (n.material === waspNoseMat || n.material === waspNoseTeleMat) n.material = tele ? waspNoseTeleMat : waspNoseMat; });
-      } else if (o.type === "beacon") { // I46: the lamp burns while charging (the RM-safe tele cue)
-        const tele = o.bc && o.bc.st === 2;
-        m.traverse((n) => { if (!n.isMesh) return; if (n.material === beaconLampMat || n.material === beaconLampTeleMat) n.material = tele ? beaconLampTeleMat : beaconLampMat; });
-      } else if (o.type === "sweeper") { // I47: the arc burns while sweeping (the RM-safe tele cue)
-        const tele = o.sw && o.sw.st === 2;
-        m.traverse((n) => { if (!n.isMesh) return; if (n.material === sweeperArcMat || n.material === sweeperArcTeleMat) n.material = tele ? sweeperArcTeleMat : sweeperArcMat; });
+        if (m.userData.teleKey !== mode) { // I148-C2: state-change gate (3-way mode key)
+          m.traverse((n) => { if (n.isMesh && (n.material === phantomMat || n.material === phantomTeleMat || n.material === phantomCloakMat)) n.material = mode === "tele" ? phantomTeleMat : mode === "cloak" ? phantomCloakMat : phantomMat; });
+          m.userData.teleKey = mode;
+        }
+        // I148-C2: bulwark/hunter/sentry/gunship/hauler/wasp/beacon/sweeper moved to TELE_TABLE above (same predicates, same material pairs, state-gated)
       } else if (o.type === "aegis") { // I48: the shield faces the escort (+X through it); the arc flashes on negation; I137 G2: stunned = its own yellow-white flicker state
         const a48 = o.ae;
         if (a48) {
@@ -2522,8 +2538,11 @@ const vpSt = vulnPrev.get(o.id); // I137 G2: previous aegis FSM state (undefined
         if (b49) {
           tmpDir.set(b49.fx || 0, b49.fy || 0, 0);
           if (tmpDir.lengthSq() > 1e-9) m.quaternion.setFromUnitVectors(Z_AXIS, tmpDir.normalize());
-          const tele = b49.charged;
-          m.traverse((n) => { if (!n.isMesh) return; if (n.material === batterBarrelMat || n.material === batterTeleMat) n.material = tele ? batterTeleMat : batterBarrelMat; });
+          const key = b49.charged ? 1 : 0; // I148-C2: state-change gate (aim stays per-frame)
+          if (m.userData.teleKey !== key) {
+            m.traverse((n) => { if (!n.isMesh) return; if (n.material === batterBarrelMat || n.material === batterTeleMat) n.material = b49.charged ? batterTeleMat : batterBarrelMat; });
+            m.userData.teleKey = key;
+          }
         }
       }
     } else {
@@ -2780,16 +2799,21 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     puBannerT = Math.max(0, puBannerT - dt);
   } else if (puBanner.style.display !== "none") puBanner.style.display = "none";
   { // I92: active power-up chips (string write on change only)
-    let chips = "";
-    for (const t of ["rapid", "spread", "shield", "magnet", "overdrive", "slowmo"]) {
-      if (powerups.timeLeft[t] > 0) chips += (chips ? "   " : "") + PU_CHIPS[t] + " " + powerups.timeLeft[t].toFixed(1);
+    // I148-C2: idle gate - nothing active + chip already empty = skip the per-frame concat
+    let anyPu = false;
+    for (const t of ["rapid", "spread", "shield", "magnet", "overdrive", "slowmo"]) if (powerups.timeLeft[t] > 0) { anyPu = true; break; }
+    if (anyPu || puChips.textContent !== "") {
+      let chips = "";
+      for (const t of ["rapid", "spread", "shield", "magnet", "overdrive", "slowmo"]) {
+        if (powerups.timeLeft[t] > 0) chips += (chips ? "   " : "") + PU_CHIPS[t] + " " + powerups.timeLeft[t].toFixed(1);
+      }
+      if (chips !== puChips.textContent) puChips.textContent = chips;
     }
-    if (chips !== puChips.textContent) puChips.textContent = chips;
   }
   // I114: time-attack timer (render-only; hidden outside TA runs)
   const _taMode = timeAttackOn ? CONFIG.timeAttack : gauntletOn ? CONFIG.gauntlet : null; // I121: GAUNTLET shares the TA timer (own duration)
   const _taActive = !!_taMode && (menu.screen === "play" || menu.screen === "pause");
-  taTimerEl.style.display = _taActive ? "block" : "none";
+  { const td = _taActive ? "block" : "none"; if (taTimerEl.style.display !== td) taTimerEl.style.display = td; } // I148-C2: write guard (was: unconditional per-frame)
   if (_taActive) {
     const _taRem = taRemaining(runTime, _taMode.duration);
     const _taTxt = taFormat(_taRem);
@@ -2842,8 +2866,10 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     const line = lastBwOn ? "HP " + enemies.hp : "Z " + Math.round(flight.z) + "   SPD " + flight.speed.toFixed(1) + "   H " + field.items.length + "   SCORE " + combat.score + "   K " + combat.kills + "   HP " + enemies.hp;
     if (hudTL1.textContent !== line) hudTL1.textContent = line;
   }
-  altNeedle.style.top = (50 - (flight.y / ALT_HALF) * 49).toFixed(1) + "%"; // I76 P3: altitude needle (center = y 0; top = +max; bottom = -max)
-  { const altS = "ALT " + (flight.y >= 0 ? "+" : "-") + String(Math.abs(Math.round(flight.y))).padStart(2, "0"); if (altText.textContent !== altS) altText.textContent = altS; } // I78 P3: ALT numeric readout (string write on change only)
+  if (altTrack.style.display !== "none") { // I148-C2: ALT gauge retired I129 (track stays display:none) - skip the dead per-frame needle/text writes; a re-show would restore them
+    altNeedle.style.top = (50 - (flight.y / ALT_HALF) * 49).toFixed(1) + "%"; // I76 P3: altitude needle (center = y 0; top = +max; bottom = -max)
+    { const altS = "ALT " + (flight.y >= 0 ? "+" : "-") + String(Math.abs(Math.round(flight.y))).padStart(2, "0"); if (altText.textContent !== altS) altText.textContent = altS; } // I78 P3: ALT numeric readout (string write on change only)
+  }
   { const aheadShow = rearOn && menu.screen === "play" && !paused; let an = 0; // I78 P5: rear AHEAD threat counter (live field threats z > ship+6, + warden)
     if (aheadShow) { const az = flight.z + 6;
       for (const o of field.items) { if (!o.dead && (o.kind === "asteroid" || o.kind === "comet" || o.kind === "enemy") && o.z > az) an++; }
@@ -2852,19 +2878,20 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
     if (aheadShow && an > 0) { if (aheadEl.style.display !== "block") aheadEl.style.display = "block"; const at = "\u25B2 " + an + " AHEAD"; if (aheadEl.textContent !== at) aheadEl.textContent = at; }
     else if (aheadEl.style.display !== "none") aheadEl.style.display = "none"; }
   { // I17+I57: Warden banner (ahead -> phase + hp bar -> DESTROYED beat -> hidden); hidden on ALL non-play screens (was title-only, I56)
-    if (menu.screen !== "play") bossBanner.style.display = "none";
+    // I148-C2: write guards (display/label/width on change only - was: unconditional per-frame writes)
+    if (menu.screen !== "play") { if (bossBanner.style.display !== "none") bossBanner.style.display = "none"; }
     else {
       const b = warden.warden;
       if (wardenDownT > 0) {
-        bossBanner.style.display = "block";
-        bossHpBar.style.display = "none";
-        bossLabel.textContent = (warden.lastName || "WARDEN") + " DESTROYED"; // I57: variant name
+        if (bossBanner.style.display !== "block") bossBanner.style.display = "block";
+        if (bossHpBar.style.display !== "none") bossHpBar.style.display = "none";
+        const dl = (warden.lastName || "WARDEN") + " DESTROYED"; if (bossLabel.textContent !== dl) bossLabel.textContent = dl; // I57: variant name
       } else if (warden.status === "ahead" || (warden.status === "active" && b && !b.dead)) {
-        bossBanner.style.display = "block";
-        bossHpBar.style.display = "block";
-        if (!b) { bossLabel.textContent = (warden.pendingName || "WARDEN") + " AHEAD"; bossHpFill.style.width = "100%"; }
-        else { bossLabel.textContent = (b.name || "WARDEN") + "  PHASE " + b.phase; bossHpFill.style.width = (100 * b.hp / b.maxHp).toFixed(1) + "%"; }
-      } else bossBanner.style.display = "none";
+        if (bossBanner.style.display !== "block") bossBanner.style.display = "block";
+        if (bossHpBar.style.display !== "block") bossHpBar.style.display = "block";
+        if (!b) { const pl = (warden.pendingName || "WARDEN") + " AHEAD"; if (bossLabel.textContent !== pl) bossLabel.textContent = pl; if (lastBossW !== "100%") { lastBossW = "100%"; bossHpFill.style.width = "100%"; } }
+        else { const bl = (b.name || "WARDEN") + "  PHASE " + b.phase; if (bossLabel.textContent !== bl) bossLabel.textContent = bl; const bw = (100 * b.hp / b.maxHp).toFixed(1) + "%"; if (bw !== lastBossW) { lastBossW = bw; bossHpFill.style.width = bw; } }
+      } else { if (bossBanner.style.display !== "none") bossBanner.style.display = "none"; }
     }
   }
   const wNow = Math.floor(Math.floor(flight.z / CONFIG.world.segmentLen) / CONFIG.encounters.winSegs);
@@ -2883,15 +2910,21 @@ for (const belt of [DUST_DEEP, DUST_HIGH]) { // I69 P2: parallax belts - track t
       if (telegraphChip.textContent !== txt) telegraphChip.textContent = txt;
     } else if (telegraphChip.style.display !== "none") telegraphChip.style.display = "none";
   }
-  let boost = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
-  if (tg && tg.locked) boost = "LOCK   " + boost;
-  boost = (combat.missileCd > 0 ? "M " + Math.max(0, combat.missileCd).toFixed(1) : "M OK") + "   " + boost;
-  if (DEBUG) {
-    let ec = 0;
-    for (const o of field.items) if (o.kind === "enemy" && !o.dead) ec++;
-    boost = "E " + ec + " Eb " + enemies.bullets.length + " B " + combat.bullets.length + " Ml " + combat.missiles.length + "   " + boost;
+  { // I148-C2: boost/missile readout - key-gated assemble + write (was: unconditional per-frame)
+    const bk = (flight.boosting ? "B" : flight.boostReady ? "R" : "C" + Math.max(0, flight.boostCd).toFixed(1)) + (tg && tg.locked ? "L" : "") + (combat.missileCd > 0 ? "M" + Math.max(0, combat.missileCd).toFixed(1) : "K");
+    if (bk !== lastBoostKey || DEBUG) { // DEBUG (?debug=1, smoke runs): force the write so diagnostic counts stay live
+      lastBoostKey = bk;
+      let boost = flight.boosting ? "BOOST" : flight.boostReady ? "BOOST READY" : "BOOST " + Math.max(0, flight.boostCd).toFixed(1) + "s";
+      if (tg && tg.locked) boost = "LOCK   " + boost;
+      boost = (combat.missileCd > 0 ? "M " + Math.max(0, combat.missileCd).toFixed(1) : "M OK") + "   " + boost;
+      if (DEBUG) {
+        let ec = 0;
+        for (const o of field.items) if (o.kind === "enemy" && !o.dead) ec++;
+        boost = "E " + ec + " Eb " + enemies.bullets.length + " B " + combat.bullets.length + " Ml " + combat.missiles.length + "   " + boost;
+      }
+      hudTR.textContent = boost;
+    }
   }
-  hudTR.textContent = boost;
   if (rendererArm === "webgpu") { const _rr = renderer.render(scene, camera); if (_rr && _rr.catch) _rr.catch((e) => console.warn("[I135] webgpu render:", e && e.message || e)); } // I135: r187 webgpu render is sync (undefined) - guard so older/newer promise shapes stay safe
   else renderer.render(scene, camera);
 }
