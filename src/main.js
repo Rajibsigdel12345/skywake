@@ -1333,6 +1333,15 @@ let streakCount = 0; // I134 P2: live visible-streak count (debug + smoke probe)
 const _streakV = new THREE.Vector3();
 const _STREAK_Y = new THREE.Vector3(0, 1, 0);
 const nearWhoosh = new Map(); // I134 P3: per-item near-band armed state (render-only whoosh)
+// I148-C1: per-frame render churn pools (render-only; values overwritten every frame, no state carried).
+// aimTg/cand pools truncate to the live count each frame: steady state = zero allocation, fluctuating
+// load allocates only the delta. Consumers (deckAim.step / streak bind / whoosh prune) read within-frame
+// only - no references survive a frame, so entry reuse is safe.
+const _aimTgPool = [];    // simStep: deckAim target entries
+const _ofLive = new Set();     // simStep: overflight live-id set
+const _seenBind = new Set();   // frame(): hazard pool-bind seen set
+const _candPool = [];    // frame(): approach-streak candidates
+const _whooshSeen = new Set(); // frame(): near-pass whoosh seen set
 const Q = new URLSearchParams(location.search);
 const AUTOFIRE = Q.get("autofire") === "1";
 const DEBUG = Q.get("debug") === "1";
@@ -2194,8 +2203,18 @@ function simStep(dt) { // I57: the sim body (frame() calls it once per play fram
   const tg = targeting.step(dt, combatShip, field, { lock: lockHeld || touch.lock });
   const pointerActive = !TOUCH_UI && (Math.abs(pointerNdc.x) > 1e-6 || Math.abs(pointerNdc.y) > 1e-6); // I66 P1: a live pointer drives the bounded cone
   if (pointerActive) { // I124 P3: camera-ray aim against the live field (nearest collider wins, else the deck)
-    const aimTg = [];
-    for (const o of field.items) if (!o.dead) aimTg.push({ x: o.x, y: o.y, z: o.z, r: o.radius, id: o.id, kind: o.kind, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0 }); // I147 P1: kind feeds the powerup snap exclusion // I130 P3: velocities feed the lead aim
+    // I148-C1: pooled entries (was: fresh 9-prop object literal per field item per frame)
+    let aimN = 0;
+    for (const o of field.items) {
+      if (o.dead) continue;
+      let e = _aimTgPool[aimN];
+      if (e === undefined) e = _aimTgPool[aimN] = { x: 0, y: 0, z: 0, r: 0, id: null, kind: null, vx: 0, vy: 0, vz: 0 };
+      e.x = o.x; e.y = o.y; e.z = o.z; e.r = o.radius; e.id = o.id; e.kind = o.kind; // I147 P1: kind feeds the powerup snap exclusion
+      e.vx = o.vx || 0; e.vy = o.vy || 0; e.vz = o.vz || 0; // I130 P3: velocities feed the lead aim
+      aimN++;
+    }
+    _aimTgPool.length = aimN;
+    const aimTg = _aimTgPool;
     const ra = deckAim.step(dt, { x: rig.x, y: rig.y, z: rig.z, lookX: rig.lookX, lookY: rig.lookY, lookZ: rig.lookZ, fov: rig.fov() * (Math.PI / 180), aspect: camera.aspect, roll: rig.roll }, { x: pointerNdc.x, y: pointerNdc.y }, { x: flight.x, y: flight.y, z: flight.z, vx: flight.vx, vy: flight.vy, vz: flight.speed }, aimTg); // I130 P3: ship velocity for the lead aim
     pointerAim = ra.lead || ra.dir; // I130 P3: lead aim wins on a locked collider; deck free-aim keeps the sight direction
     deckAimPoint = ra.point;
@@ -2231,7 +2250,8 @@ if (ev.shieldDown > 0) sfx.play("shieldDown"); // I137 G2: carrier shield crossi
   }
   { // I125: overflight bonus - a close pass above a large rock's crown (pure geometry, NO RNG, once per rock)
     const OFC = CONFIG.world.overflight;
-    const live = new Set();
+    _ofLive.clear(); // I148-C1: pooled (was: per-frame new Set)
+    const live = _ofLive;
     for (const o of field.items) {
       if (o.kind !== "asteroid" || OFC.sizes.indexOf(o.size) === -1) continue;
       live.add(o.id);
@@ -2407,7 +2427,8 @@ b.rotation.x = -THREE.MathUtils.clamp(pitch, -0.12, 0.12);
   if (viewFadeT > 0) { viewFadeT = Math.max(0, viewFadeT - dt / 0.22); viewFadeEl.style.opacity = (viewFadeT * 0.4).toFixed(3); } // I128 P3: dark-dip decay (render-only, ~220 ms)
   // bind hazards to pools by stable id (per-class geometry -> no 1:1 index map)
 if (menu.screen !== "play") vulnPrev.clear(); // I137 G2: render-only prev-state reset off-play
-  const seen = new Set();
+  _seenBind.clear(); // I148-C1: pooled (was: per-frame new Set)
+  const seen = _seenBind;
   for (const o of field.items) {
     if (o.dead || o.kind === "boss") continue; // I17: the Warden renders via its own mesh (below)
     seen.add(o.id);
@@ -2518,7 +2539,9 @@ const vpSt = vulnPrev.get(o.id); // I137 G2: previous aegis FSM state (undefined
     }
   }
   { // I134 P2: bind approach streaks (render-only; 0 core sim; self-clears off-play)
-    const cands = [];
+    // I148-C1: pooled candidate array + entries (was: per-frame array + object literals);
+    // consumed within this block only (streak bind), so reuse is safe.
+    let candN = 0;
     if (settings.quality !== "low" && menu.screen === "play" && !paused && !enemies.over) {
       const s = flight;
       const pushCand = (o) => {
@@ -2529,12 +2552,17 @@ const vpSt = vulnPrev.get(o.id); // I137 G2: previous aegis FSM state (undefined
         const rlx = (o.vx || 0) - s.vx, rly = (o.vy || 0) - s.vy, rlz = (o.vz || 0) - s.vz;
         const closing = -(rlx * rx + rly * ry + rlz * rz) * inv; // -dot(relVel, dirShipToObj)
         if (closing <= 30) return;
-        cands.push({ o, d, closing, rlx, rly, rlz });
+        let c = _candPool[candN];
+        if (c === undefined) c = _candPool[candN] = { o: null, d: 0, closing: 0, rlx: 0, rly: 0, rlz: 0 };
+        c.o = o; c.d = d; c.closing = closing; c.rlx = rlx; c.rly = rly; c.rlz = rlz;
+        candN++;
       };
       for (const o of field.items) if (!o.dead && o.kind !== "boss" && (o.kind === "asteroid" || o.kind === "comet")) pushCand(o);
       for (const b of enemies.bullets) pushCand(b);
-      cands.sort((a, b) => (b.closing * (1 - b.d / 55)) - (a.closing * (1 - a.d / 55))); // nearest-fastest first
-    }
+      _candPool.length = candN;
+      _candPool.sort((a, b) => (b.closing * (1 - b.d / 55)) - (a.closing * (1 - a.d / 55))); // nearest-fastest first
+    } else _candPool.length = 0;
+    const cands = _candPool;
     const sn = Math.min(streakPool.meshes.length, cands.length);
     for (let i = 0; i < streakPool.meshes.length; i++) {
       const m = streakPool.meshes[i];
@@ -2555,7 +2583,7 @@ const vpSt = vulnPrev.get(o.id); // I137 G2: previous aegis FSM state (undefined
   }
   { // I134 P3: whoosh on near-pass (render-only; 0 core sim; the audio twin of the P2 streak)
     if (menu.screen === "play" && !paused && !enemies.over) {
-      const s = flight; const seen = new Set();
+      const s = flight; _whooshSeen.clear(); const seen = _whooshSeen; // I148-C1: pooled (was: per-frame new Set)
       for (const o of field.items) {
         if (o.dead || (o.kind !== "asteroid" && o.kind !== "comet")) continue;
         if (typeof o.id !== "number") continue;
