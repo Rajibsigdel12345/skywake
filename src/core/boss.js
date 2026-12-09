@@ -36,6 +36,7 @@ export function variantCfg(base, v) {
   if (v.hp !== undefined) c.hp = v.hp;
   if (v.radius !== undefined) c.radius = v.radius;
   if (v.palette !== undefined) c.palette = v.palette;
+  if (v.mesh !== undefined) c.mesh = v.mesh; // I148-E: per-variant mesh lever (render-only; "archon" -> boss_archon.glb); base untouched.
   // I62: per-variant pattern lever (pat) - merged on the copy; base untouched.
   if (v.pat) {
     c.barrage = Object.assign({}, c.barrage);
@@ -87,6 +88,7 @@ export class Warden {
     this.maxHp = c.hp;
     this.name = c.name || "WARDEN"; // I57: variant display name (base = "WARDEN")
     this.palette = c.palette || null; // I57: variant tint; render swaps the 3 boss mats
+    this.mesh = c.mesh || null; // I148-E: variant mesh lever (render-only; null -> boss.glb, "archon" -> boss_archon.glb)
     this.rot = 0; this.spin = 0; this.variant = 0;
     this.dead = false;
     this.frag = false;

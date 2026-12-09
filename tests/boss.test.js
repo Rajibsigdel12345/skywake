@@ -333,7 +333,7 @@ test("I57-1 5-entry queue: each variant spawns at atZ+20 with ladder stats, clea
   const warden = new WardenRun(SEED, CONFIG.boss, Q);
   const field = { items: [] };
   const ship = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 14, radius: CONFIG.ship.radius };
-  const names = ["SENTINEL WARDEN", "GRAVEMINDER", "DUSTWRIGHT", "DOMINION WARDEN", "MOTHERSHIP WARDEN"];
+  const names = ["SENTINEL WARDEN", "GRAVEMINDER", "DUSTWRIGHT", "DOMINION WARDEN", "THE ARCHON"];
   const hps = [60, 72, 85, 100, 120];
   const radii = [3.0, 3.2, 3.4, 3.6, 3.8];
   for (let k = 0; k < 5; k++) {
@@ -383,6 +383,21 @@ test("I57-4 Warden name: base 'WARDEN', variant name merged through variantCfg",
   assert.equal(b2.hp, v.hp);
   assert.equal(b2.maxHp, v.hp);
   assert.equal(b2.radius, v.radius);
+});
+
+test("I148-E mesh lever: L5 (THE ARCHON) carries mesh + zenith-violet palette; variantCfg merges mesh; L1-L4 stay mesh-null", () => {
+  const V = CONFIG.boss.variants;
+  assert.equal(V[4].name, "THE ARCHON");
+  assert.equal(V[4].mesh, "archon");
+  assert.deepEqual(V[4].palette, { hull: 0x483f7a, crown: 0x2a2150, core: 0xa78bfa });
+  for (let k = 0; k < 4; k++) assert.equal(V[k].mesh, undefined, "variant " + k + " must not set mesh");
+  const c5 = variantCfg(CONFIG.boss, V[4]);
+  assert.equal(c5.mesh, "archon");
+  assert.equal(CONFIG.boss.mesh, undefined); // base cfg carries no mesh
+  assert.equal(variantCfg(CONFIG.boss, V[1]).mesh, undefined); // L2 variant has no mesh -> not merged
+  assert.equal(new Warden(0, 0, 100, c5).mesh, "archon");
+  assert.equal(new Warden(0, 0, 100, CONFIG.boss).mesh, null); // base -> null
+  assert.equal(new Warden(0, 0, 100, variantCfg(CONFIG.boss, V[1])).mesh, null);
 });
 
 test("I57-7 5-boss kill sequence is deterministic (twin runs identical)", () => {
@@ -770,7 +785,7 @@ function i73ActivateKill(w, ship, field) {
 test("I73 ringFrom: n=0 bit-identity EXACT; n>=1 floors at ringFromFloor 2", () => {
   const cfg = CONFIG.endless;
   assert.equal(endlessWardenRingFrom(0, 3, cfg), 3);
-  assert.equal(endlessWardenRingFrom(0, 2, cfg), 2); // n=0: EXACTLY the variant's own from (MOTHERSHIP keeps 2)
+  assert.equal(endlessWardenRingFrom(0, 2, cfg), 2); // n=0: EXACTLY the variant's own from (THE ARCHON keeps 2)
   assert.equal(endlessWardenRingFrom(1, 3, cfg), 2);
   assert.equal(endlessWardenRingFrom(5, 3, cfg), 2);
   assert.equal(endlessWardenRingFrom(2, 2, cfg), 2); // already 2: min stays 2

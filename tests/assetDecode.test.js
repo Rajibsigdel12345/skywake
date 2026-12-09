@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb", "enemy_beacon.glb", "enemy_sweeper.glb", "enemy_aegis.glb", "enemy_batter.glb", "landmark_beltgate.glb", "landmark_gravecomet.glb", "landmark_brokenstation.glb", "landmark_dominiongate.glb", "landmark_mothership.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "boss_archon.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb", "enemy_beacon.glb", "enemy_sweeper.glb", "enemy_aegis.glb", "enemy_batter.glb", "landmark_beltgate.glb", "landmark_gravecomet.glb", "landmark_brokenstation.glb", "landmark_dominiongate.glb", "landmark_mothership.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -189,6 +189,7 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "stinger.glb": 118000, // I34 cap; I141 v4 remaster re-pin WITH MEASUREMENT (I84 v3 80,564 B; I141 v4 measured 111,480 B)
     "drone.glb": 125000, // I36 cap; I141 v4 remaster re-pin WITH MEASUREMENT (I85 v3 87,360 B; I141 v4 measured 108,112 B)
     "boss.glb": 260000, // I37 NEW cap (v1 79,996 B; v2 measured 202,216 B)
+    "boss_archon.glb": 280000, // I148-E NEW cap (measured 241,800 B; cap = measured +15% rounded up, I141 s3 rule)
     "enemy_phantom.glb": 360000, // I40 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v7 299,136 B; I133 v2 measured 327,580 B)
     "enemy_bulwark.glb": 250000, // I40 cap; I133 v2 remaster re-pin WITH MEASUREMENT (v3 183,852 B; I133 v2 measured 216,868 B)
     "enemy_hunter.glb": 140000, // I41 cap; I141 v4 remaster re-pin WITH MEASUREMENT (I79 v3 92,240 B; I141 v4 measured 120,916 B)
@@ -324,6 +325,30 @@ test("I37: warden boss v2 GLB - 3 flat identity nodes + per-prim tris EXACT (12,
   assert.equal(pp["VR_Boss_Hull"].color, true);
   assert.equal(pp["VR_Boss_Crown"].color, true);
   assert.equal(pp["VR_Boss_Core"].color, true);
+});
+
+test("I148-E: archon L5 GLB - 3 flat identity nodes + per-prim tris EXACT (10,740 total) + footprint pins + Core +Z front-bias", () => {
+  const d = all()["boss_archon.glb"];
+  assert.deepEqual(d.nodeNames.slice().sort(), ["VR_Archon_Core", "VR_Archon_Crown", "VR_Archon_Hull"].sort());
+  const pp = byName(d);
+  assert.equal(pp["VR_Archon_Hull"].tris, 5688);
+  assert.equal(pp["VR_Archon_Crown"].tris, 3184);
+  assert.equal(pp["VR_Archon_Core"].tris, 1868);
+  assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 10740);
+  assert.ok(Math.abs(pp["VR_Archon_Hull"].xspan - 4.52) / 4.52 < 0.02, "archon hull xspan drift");
+  assert.ok(Math.abs(pp["VR_Archon_Hull"].yspan - 8.615) / 8.615 < 0.02, "archon hull yspan drift");
+  assert.ok(Math.abs(pp["VR_Archon_Crown"].xspan - 3.24) / 3.24 < 0.02, "archon crown xspan drift");
+  assert.ok(Math.abs(pp["VR_Archon_Crown"].yspan - 3.525) / 3.525 < 0.02, "archon crown yspan drift");
+  assert.ok(Math.abs(pp["VR_Archon_Core"].xspan - 1.3) / 1.3 < 0.02, "archon core xspan drift");
+  assert.ok(Math.abs(pp["VR_Archon_Core"].yspan - 3.36) / 3.36 < 0.02, "archon core yspan drift");
+  assert.ok(Math.abs(pp["VR_Archon_Core"].zspan - 1.2517) / 1.2517 < 0.02, "archon core zspan drift");
+  assert.ok(Math.abs(pp["VR_Archon_Core"].cx) < 0.02, "archon core cx drift");
+  // Core cz measured +0.65 (+Z front-biased, .evidence/I148/measure-archon.cjs): the rotation.y=PI
+  // ship-facing flip matches boss.glb. parseGlb exposes cx/zspan but not cz, so the front-bias is
+  // pinned by measurement + the archon smoke, not here (mirrors the boss.glb contract, which pins cx only).
+  assert.equal(pp["VR_Archon_Hull"].color, true);
+  assert.equal(pp["VR_Archon_Crown"].color, true);
+  assert.equal(pp["VR_Archon_Core"].color, true);
 });
 
 test("I133: phantom v2 GLB remaster - 4 flat identity nodes + per-prim tris EXACT (8,970 total) + hull footprint pins + COLOR_0", () => {

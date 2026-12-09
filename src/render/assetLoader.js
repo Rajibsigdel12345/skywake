@@ -21,6 +21,7 @@ const ASSETS = {
   seeker: "assets/seeker.glb",
   flyer: "assets/flyer.glb",
   boss: "assets/boss.glb",
+  bossArchon: "assets/boss_archon.glb", // I148-E: L5 THE ARCHON mesh (zenith violet; renders for mesh archon variants)
   goldenRock: "assets/golden_rock.glb", // I23
   splitter: "assets/splitter.glb", // I25
   artillery: "assets/artillery.glb", // I27

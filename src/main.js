@@ -20,7 +20,7 @@ import { AsteroidField } from "./core/asteroidField.js";
 import { Combat } from "./core/combat.js";
 import { Targeting } from "./core/targeting.js";
 import { EnemySystem } from "./core/enemies.js";
-import { WardenRun } from "./core/boss.js"; // I17
+import { WardenRun, Warden, variantCfg } from "./core/boss.js"; // I17 + I148-E (debug bossForce/bossRender hooks)
 import { runSummary, fmtTime } from "./core/runStats.js"; // I18+I57
 import { taRemaining, taIsOver, taUrgent, taFormat, taBestRecord } from "./core/timeAttack.js"; // I114: TA core
 import { windowInfo, sectorOf, sectorOfWrap, makeEndlessEnc } from "./core/encounters.js"; // I54: atmo sector index + I63: NG+ wrap
@@ -722,6 +722,7 @@ assets.onAsset((name, entry) => {
   else if (name === "debrisChunk") dressSetGeo(dressChunk, unitSphereGeo(firstGeo(entry.object))); // I60
   else if (name === "debrisSliver") dressSetGeo(dressSliver, unitSphereGeo(firstGeo(entry.object))); // I60
   else if (name === "boss") setBossGLB(entry.object); // I17
+  else if (name === "bossArchon") setBossArchonGLB(entry.object); // I148-E: L5 THE ARCHON mesh
 });
 assets.loadAll().catch(() => {});
 
@@ -1048,6 +1049,13 @@ function buildBossStandIn() {
 const bossMesh = buildBossStandIn();
 bossMesh.visible = false;
 scene.add(bossMesh);
+// I148-E: L5 THE ARCHON dedicated mesh (boss_archon.glb). Empty + hidden until
+// setBossArchonGLB swaps the GLB in; the render loop prefers it for mesh==="archon"
+// variants and falls back to bossMesh (boss.glb) until the archon GLB resolves.
+const bossArchonMesh = new THREE.Group();
+bossArchonMesh.visible = false;
+scene.add(bossArchonMesh);
+let bossArchonReady = false; // I148-E: true once the archon GLB resolves (render gate)
 function setBossGLB(object) {
   object.rotation.y = Math.PI; // GLB Core sits at model +Z (bbox probe); the ship approaches from -Z
   object.traverse((n) => {
@@ -1071,6 +1079,32 @@ function setBossGLB(object) {
   wrap.scale.setScalar(s);
   wrap.position.set(-center.x * s, -center.y * s, -center.z * s);
   bossMesh.add(wrap);
+}
+
+// I148-E: swap the archon GLB into bossArchonMesh (mirrors setBossGLB; the archon
+// stand-in is an empty Group, so there is no stand-in geometry to dispose). Shares
+// the 3 boss materials, so the variant palette tint + core emissive apply unchanged.
+function setBossArchonGLB(object) {
+  object.rotation.y = Math.PI; // archon Core cz=+0.65 (bbox probe, +Z front-biased); same ship-facing flip as boss.glb
+  object.traverse((n) => {
+    if (!n.isMesh) return;
+    ensureWhiteColors(n.geometry);
+    const nm = n.name || "";
+    if (nm.indexOf("Core") !== -1) n.material = bossCoreMat;
+    else if (nm.indexOf("Crown") !== -1) n.material = bossCrownMat;
+    else n.material = bossHullMat;
+  });
+  for (const child of [...bossArchonMesh.children]) bossArchonMesh.remove(child); // idempotent re-swap (no stand-in geometry)
+  const wrap = new THREE.Group();
+  wrap.add(object);
+  const box = new THREE.Box3().setFromObject(object);
+  const center = box.getCenter(new THREE.Vector3());
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  const s = 1 / sphere.radius;
+  wrap.scale.setScalar(s);
+  wrap.position.set(-center.x * s, -center.y * s, -center.z * s);
+  bossArchonMesh.add(wrap);
+  bossArchonReady = true; // I148-E: archon mesh live; render now prefers it for mesh==="archon" variants
 }
 
 // ---------- lock marker (I8) ----------
@@ -1727,6 +1761,8 @@ get ga() { return { on: gauntletOn, runTime: +runTime.toFixed(2), remaining: +ta
   renderFrame() { frame(); return true; }, // I57 smoke: deterministic render tick (labels are set in the render pass)
   bossKill() { const b = warden.warden; if (!b || b.dead) return false; b.hp = 0; b.dead = true; onBossDestroyed({ x: b.x, y: b.y, z: b.z }); return true; }, // I57 debug hook
   bossDmg(frac) { const b = warden.warden; if (!b || b.dead) return false; b.hp = Math.max(0.001, b.maxHp * frac); return b.hp; }, // I73 debug hook (set the hp fraction; no RNG, no kill)
+  bossForce(variant) { if (warden.warden) warden.warden.dead = true; const v = CONFIG.boss.variants[variant]; if (!v) return null; const b = new Warden(flight.x, flight.y, flight.z + 55, variantCfg(CONFIG.boss, v)); b.paletteIdx = variant; b.state = "active"; warden.warden = b; warden.status = "active"; warden.lastName = b.name; field.items.push(b); return { name: b.name, mesh: b.mesh || null }; }, // I148-E debug hook (debug-only): force a queued Warden variant into the render state (mirrors WardenRun.step's spawn) to probe the archon mesh swap without playing to sector 5
+  bossRender() { const b = warden.warden; return { archonReady: bossArchonReady, archonVisible: bossArchonMesh.visible, bossVisible: bossMesh.visible, archonKids: bossArchonMesh.children.length, hull: bossHullMat.color.getHexString(), crown: bossCrownMat.color.getHexString(), coreEmissive: bossCoreMat.emissive.getHexString(), mesh: b ? (b.mesh || null) : null, name: b ? b.name : null }; }, // I148-E debug probe (debug-only): boss mesh-swap + palette render state (read after renderFrame)
   get level() { const lvFull = ngPlusOn ? levelAtWrap(flight.z) : levelAt(flight.z); return { idx: lvFull.idx, ngPlus: ngPlusOn, cycle: lvFull.cycle, z: Math.round(flight.z), status: warden.status, killed: warden.killed, down: Number(wardenDownT.toFixed(2)), pendingClear, pendingVictory }; }, // I57 + I63 probe
   get boss() { const b = warden.warden; if (!b) return null; return { status: warden.status, name: b.name, phase: b.phase, hp: b.hp, x: +b.x.toFixed(3), streamN: b.streamN, tele: +b.barrageTele > 0, stream: !!b.cfg.barrage.stream, sway: !!b.cfg.sway, ringFrom: b.cfg.ring.from, ringShots: b.ringShots }; }, // I62/I73 debug probe (debug-only)  get lmAtmo() { return { w: +atmo.lmW.toFixed(3), idx: atmo.lmIdx, items: landmarks.items.length }; }, // I117 probe (debug-only)
   get campaign() { let raw = null; try { raw = localStorage.getItem(CAMPAIGN_KEY); } catch (e) {} return { cleared: campaignCleared, raw }; }, // I58 debug probe (debug-only)
@@ -2286,15 +2322,18 @@ const vpSt = vulnPrev.get(o.id); // I137 G2: previous aegis FSM state (undefined
     const b = warden.warden;
     if (b && !b.dead) {
       if (b.palette && b.paletteIdx !== bossPaletteIdx) { bossHullMat.color.set(b.palette.hull); bossCrownMat.color.set(b.palette.crown); bossCoreMat.emissive.set(b.palette.core); bossPaletteIdx = b.paletteIdx; } // I57: variant tint (0 assets, 0 draw calls)
-      bossMesh.visible = true;
-      bossMesh.position.set(b.x, b.y, b.z);
-      bossMesh.rotation.y += dt * 0.3;
-      bossMesh.scale.setScalar(b.radius);
+      const useArchon = b.mesh === "archon" && bossArchonReady; // I148-E: L5 mesh swap (render-only; falls back to boss.glb until the archon GLB resolves)
+      bossMesh.visible = !useArchon;
+      bossArchonMesh.visible = useArchon;
+      const shown = useArchon ? bossArchonMesh : bossMesh;
+      shown.position.set(b.x, b.y, b.z);
+      shown.rotation.y += dt * 0.3;
+      shown.scale.setScalar(b.radius);
       let ei = 0.15;
       if (b.weakState === "open") ei = 1.0;
       else if (b.weakState === "tele") ei = 0.15 + 0.85 * (1 - b.weakT / CONFIG.boss.weak.tele);
       bossCoreMat.emissiveIntensity = ei + b.hitFlash;
-    } else bossMesh.visible = false;
+    } else { bossMesh.visible = false; bossArchonMesh.visible = false; }
   }
   for (let i = 0; i < bulletsPool.length; i++) {
     const b = combat.bullets[i];

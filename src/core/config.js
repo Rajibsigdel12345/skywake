@@ -231,7 +231,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
       { name: "GRAVEMINDER",       hp: 72,  radius: 3.2, palette: { hull: 0x3a5a6b, crown: 0x2a4052, core: 0x4ad8ff }, pat: { stream: { dt: 0.10, twist: 0.10 }, sway: { amp: 2.2, period: 6.0 } } }, // L2 (teal, Comet Graveyard; I62 spiral barrage + sway)
       { name: "DUSTWRIGHT",        hp: 85,  radius: 3.4, palette: { hull: 0x6b5540, crown: 0x4a3a2a, core: 0xffb04a }, pat: { stream: { dt: 0.09, twist: 0.12 }, sway: { amp: 2.5, period: 5.5 } } }, // L3 (amber, Abandoned Frontier; I62 faster spiral + sway)
       { name: "DOMINION WARDEN",   hp: 100, radius: 3.6, palette: { hull: 0x5a3a6b, crown: 0x3a2552, core: 0xc44aff }, pat: { stream: { dt: 0.08, twist: 0.14 }, sway: { amp: 2.8, period: 5.0 } } }, // L4 (violet, Enemy-Controlled; I62 tight spiral + sway)
-      { name: "MOTHERSHIP WARDEN", hp: 120, radius: 3.8, palette: { hull: 0x6b3a3a, crown: 0x4a2525, core: 0xff4a2a }, pat: { stream: { dt: 0.08, twist: 0.16 }, sway: { amp: 2.4, period: 4.5 }, ringFrom: 2 } }, // L5 (red, Mothership; I62 wide spiral + sway + ring from phase 2)
+      { name: "THE ARCHON",        hp: 120, radius: 3.8, palette: { hull: 0x483f7a, crown: 0x2a2150, core: 0xa78bfa }, pat: { stream: { dt: 0.08, twist: 0.16 }, sway: { amp: 2.4, period: 4.5 }, ringFrom: 2 }, mesh: "archon" }, // L5 (THE ARCHON - zenith violet throne; I148-E archon mesh + palette; I62 wide spiral + sway + ring from phase 2)
     ],
   },
   // I63: NEW GAME + (endless flight after campaign victory). Armed ONLY by
