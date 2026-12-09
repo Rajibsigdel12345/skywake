@@ -4,6 +4,9 @@
 // precached and every same-origin GET is runtime-cached after the first online load;
 // navigation is network-first with a cached-shell offline fallback. Dev/probes never register
 // this - registration is prod-gated in src/main.js via <meta vr-build=prod> (R-E37-2).
+// I148-B1: build.mjs STAMPS this file in dist/ - CACHE gets a content-hash version over every
+// dist file (auto-invalidation on deploy) and PRECACHE gets the injected boot-shell list
+// (index + src + vendor + public). The placeholders below are dev-only; dev never registers the SW.
 const CACHE = 'vr-shell-v1';
 const PRECACHE = ['./', './index.html'];
 
