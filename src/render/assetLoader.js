@@ -39,6 +39,13 @@ const ASSETS = {
   batter: "assets/enemy_batter.glb", // I49 (E:/Game ST-665 legacy: 2,176 t)
   debrisChunk: "assets/debris_chunk.glb", // I60 dressing (already in dist)
   debrisSliver: "assets/debris_sliver.glb", // I60 dressing (already in dist)
+  puRapid: "assets/powerup_rapid.glb", // I148-FU2: powerup emblem GLBs restored from git history + wired (E:\Game I211 pattern; the I148-L1 deletion removed a dead setGLB path + its orphan assets)
+  puSpread: "assets/powerup_spread.glb",
+  puShield: "assets/powerup_shield.glb",
+  puBomb: "assets/powerup_bomb.glb",
+  puMagnet: "assets/powerup_magnet.glb",
+  puOverdrive: "assets/powerup_overdrive.glb",
+  puSlowmo: "assets/powerup_slowmo.glb",
   landmark0: "assets/landmark_beltgate.glb", // I109 per-sector scrolling landmark L1
   landmark1: "assets/landmark_gravecomet.glb", // I109 L2
   landmark2: "assets/landmark_brokenstation.glb", // I109 L3

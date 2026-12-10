@@ -46,6 +46,7 @@ export class EnemySystem {
     this.cfg = cfg;
     this.world = world;
     this.enc = enc;
+    this.noSpawn = false; // I148-FU2: debug pin gate (debug-only __vr.noSpawn; default off = bit-identical)
     this.reset(1);
   }
   reset(seed = 1) {
@@ -63,7 +64,7 @@ export class EnemySystem {
     this.lastShip = ship || { x: 0, y: 0, z: shipZ };
     const c = this.world;
     const target = Math.floor((shipZ + c.horizon) / c.segmentLen);
-    while (this.nextSeg < target) this.spawnSegment(this.nextSeg++, field);
+    if (!this.noSpawn) while (this.nextSeg < target) this.spawnSegment(this.nextSeg++, field); // I148-FU2: pinned = no new segments (catch-up burst on unpin)
   }
   spawnSegment(k, field) {
     const c = this.cfg, w = this.world;

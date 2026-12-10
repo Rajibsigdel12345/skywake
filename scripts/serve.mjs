@@ -13,7 +13,8 @@ const MIME = {
   '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.md': 'text/markdown',
-    '.webmanifest': 'application/manifest+json'
+    '.webmanifest': 'application/manifest+json',
+    '.glb': 'model/gltf-binary', '.wasm': 'application/wasm' // I148-FU2: were falling through to octet-stream
 };
 
 const server = createServer((req, res) => {

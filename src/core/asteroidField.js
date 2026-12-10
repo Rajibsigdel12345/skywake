@@ -25,6 +25,7 @@ export class AsteroidField {
   constructor(cfg = CONFIG.world, enc = CONFIG.encounters) {
     this.cfg = cfg;
     this.enc = enc;
+    this.noSpawn = false; // I148-FU2: debug pin gate (debug-only __vr.noSpawn; default off = bit-identical)
     this.reset(1);
   }
   reset(seed = 1) {
@@ -61,7 +62,7 @@ export class AsteroidField {
   materialize(shipZ) {
     const c = this.cfg;
     const target = Math.floor((shipZ + c.horizon) / c.segmentLen);
-    while (this.nextSeg < target) this.spawnSegment(this.nextSeg++);
+    if (!this.noSpawn) while (this.nextSeg < target) this.spawnSegment(this.nextSeg++); // I148-FU2: pinned = no new segments (catch-up burst on unpin)
   }
   spawnSegment(k) {
     const c = this.cfg;

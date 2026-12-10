@@ -47,6 +47,7 @@ const LETTERS = { rapid: 'R', spread: 'S', shield: 'H', bomb: 'B', magnet: 'M', 
 export function createPowerupRenderer(scene) {
   const max = 4; // pool headroom over maxActiveDrops
   const geos = {}, mats = {};
+  const glbGeo = {}; // I148-FU2: per-type GLB emblem geometry, swapped in when the asset resolves (E:\Game I211 pattern restored)
   for (const [t, def] of Object.entries(TYPES)) {
     geos[t] = def.make();
     { // white value identity for the procedural fallback geos (material uses vertexColors)
@@ -91,7 +92,7 @@ export function createPowerupRenderer(scene) {
       if (d.dead || i >= max) continue;
       const idx = i++;
       const m = pool[idx];
-      m.geometry = geos[d.type];
+      m.geometry = glbGeo[d.type] || geos[d.type]; // I148-FU2: GLB emblem when loaded
       m.material = mats[d.type];
       m.position.set(d.x, d.y, d.z); // I92 3D: drops at flat corridor coords (no floor bob)
       m.rotation.y = t * 1.4 + d.id;
@@ -109,5 +110,23 @@ export function createPowerupRenderer(scene) {
     for (; i < max; i++) { pool[i].visible = false; badges[i].visible = false; }
   }
 
-  return { sync, pool, badges }; // I148: dead setGLB emblem-swap path removed (never called; powerup GLBs deleted)
+  // Swap a type's geometry to its GLB emblem (first mesh of the loaded scene). I148-FU2 restored
+  // (E:\Game I211 pattern). In-code per-type materials stay authoritative (GLB materials unused); a
+  // no-COLOR_0 GLB is kept safe under vertexColors by the white-identity guard (the 7 restored
+  // emblems all carry grayscale COLOR_0 shading bakes - measured WITH MEASUREMENT).
+  function setGLB(type, obj) {
+    let g = null;
+    obj.traverse((o) => {
+      if (!g && o.isMesh) g = o.geometry;
+    });
+    if (!g) return;
+    if (!g.hasAttribute('color')) {
+      const col = new Float32Array(g.attributes.position.count * 3).fill(1);
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    }
+    glbGeo[type] = g;
+  }
+  function glbTypes() { return Object.keys(glbGeo); } // I148-FU2: smoke probe surface (resolved emblem types)
+
+  return { sync, pool, badges, setGLB, glbTypes };
 }

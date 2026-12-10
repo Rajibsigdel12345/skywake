@@ -723,6 +723,13 @@ assets.onAsset((name, entry) => {
   else if (name === "debrisSliver") dressSetGeo(dressSliver, unitSphereGeo(firstGeo(entry.object))); // I60
   else if (name === "boss") setBossGLB(entry.object); // I17
   else if (name === "bossArchon") setBossArchonGLB(entry.object); // I148-E: L5 THE ARCHON mesh
+  else if (name === "puRapid") puRenders.setGLB("rapid", entry.object); // I148-FU2: powerup emblem swap (E:\Game I211 pattern restored)
+  else if (name === "puSpread") puRenders.setGLB("spread", entry.object);
+  else if (name === "puShield") puRenders.setGLB("shield", entry.object);
+  else if (name === "puBomb") puRenders.setGLB("bomb", entry.object);
+  else if (name === "puMagnet") puRenders.setGLB("magnet", entry.object);
+  else if (name === "puOverdrive") puRenders.setGLB("overdrive", entry.object);
+  else if (name === "puSlowmo") puRenders.setGLB("slowmo", entry.object);
 });
 assets.loadAll().catch(() => {});
 
@@ -1699,9 +1706,11 @@ get boosting() { return flight.boosting; }, get shipVisible() { return shipMesh.
   get shots() { return combat.shots; }, // I92 smoke probe (debug-only)
   clearBullets() { combat.bullets.length = 0; return true; }, // I92 debug hook (debug-only)
   fieldClear() { field.items.length = 0; return true; }, // I92 debug hook (debug-only)
+  noSpawn(on) { field.noSpawn = !!on; enemies.noSpawn = !!on; return { field: field.noSpawn, enemies: enemies.noSpawn }; }, // I148-FU2 debug hook (debug-only): pin the spawn gate for deterministic smoke reads (cockpit-P3 recipe)
   powerupApply(type) { powerups.apply(type); sfx.play(type === "slowmo" ? "slowmo" : type === "overdrive" ? "overdrive" : "pickup"); return { active: powerups.active(type) || null, instant: powerups.pendingInstant, shieldHits: powerups.shieldHits }; }, // I92 debug hook (I93: + cue)
   powerupDrop(type) { const d = powerups.forceDrop({ x: flight.x, y: flight.y, z: flight.z + 20 }, type || null); return d ? { id: d.id, type: d.type, z: d.z } : null; }, // I92 debug hook (debug-only): force-drop at ship z+20, zero drift
   powerupClear() { powerups.clear(); return true; }, // I92 debug hook (debug-only)
+  puEmblems() { return puRenders.glbTypes(); }, // I148-FU2 debug probe (debug-only): resolved powerup emblem GLB types
   hurt() { __vrHurt = true; return true; }, // I92 debug hook (debug-only): damage lands in the next simStep siphon window
   sip(on) { if (on === true) __vrSip = []; else if (on === false) __vrSip = null; return __vrSip; }, // I92 debug siphon trace toggle
   get shieldDome() { return { vis: shieldDome.visible, op: +shieldDomeMat.opacity.toFixed(3) }; }, // I92 smoke probe (debug-only)

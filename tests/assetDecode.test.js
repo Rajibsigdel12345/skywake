@@ -18,7 +18,7 @@ const MeshoptDecoder = requireCjs(join(root, "node_modules", "meshoptimizer", "m
 // the wasm decoder must be ready before any synchronous decodeGltfBuffer call
 await MeshoptDecoder.ready;
 
-const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "boss_archon.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb", "enemy_beacon.glb", "enemy_sweeper.glb", "enemy_aegis.glb", "enemy_batter.glb", "landmark_beltgate.glb", "landmark_gravecomet.glb", "landmark_brokenstation.glb", "landmark_dominiongate.glb", "landmark_mothership.glb"];
+const FILES = ["ship.glb", "asteroid_L.glb", "asteroid_L_B.glb", "asteroid_M.glb", "asteroid_M_B.glb", "asteroid_S.glb", "asteroid_S_B.glb", "asteroid_comet.glb", "seeker.glb", "flyer.glb", "golden_rock.glb", "splitter.glb", "artillery.glb", "carrier.glb", "stinger.glb", "drone.glb", "boss.glb", "boss_archon.glb", "enemy_phantom.glb", "enemy_bulwark.glb", "enemy_hunter.glb", "enemy_sentry.glb", "enemy_gunship.glb", "enemy_hauler.glb", "enemy_wasp.glb", "enemy_beacon.glb", "enemy_sweeper.glb", "enemy_aegis.glb", "enemy_batter.glb", "landmark_beltgate.glb", "landmark_gravecomet.glb", "landmark_brokenstation.glb", "landmark_dominiongate.glb", "landmark_mothership.glb", "powerup_rapid.glb", "powerup_spread.glb", "powerup_shield.glb", "powerup_bomb.glb", "powerup_magnet.glb", "powerup_overdrive.glb", "powerup_slowmo.glb"];
 
 function parseGlb(file) {
   const buf = readFileSync(join(root, "assets", file));
@@ -170,7 +170,7 @@ test("I4: comet ion gradient - warm verts 1058 / cool verts 152 EXACT", () => {
   assert.equal(d.cool, 152);
 });
 
-test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
+test("I21: all GLBs - EXT_meshopt_compression + byte caps", () => {
   const caps = {
     "ship.glb": 2700000, // I104 Mk.III measured 2,633,328 B (v10 cap 1,890,000 B / 1,642,960 B)
     "asteroid_L.glb": 250000,
@@ -205,7 +205,14 @@ test("I21: all nineteen GLBs - EXT_meshopt_compression + byte caps", () => {
     "landmark_gravecomet.glb": 400000, // I109 cap (measured 299,260 B)
     "landmark_brokenstation.glb": 170000, // I109 cap (measured 124,196 B)
     "landmark_dominiongate.glb": 135000, // I109 cap (measured 98,880 B)
-    "landmark_mothership.glb": 140000 // I109 cap (measured 105,220 B)
+    "landmark_mothership.glb": 140000, // I109 cap (measured 105,220 B)
+    "powerup_rapid.glb": 10000, // I148-FU2 cap (measured 8,476 B; restored legacy emblem)
+    "powerup_spread.glb": 11500, // I148-FU2 cap (measured 9,568 B)
+    "powerup_shield.glb": 13500, // I148-FU2 cap (measured 11,376 B)
+    "powerup_bomb.glb": 15000, // I148-FU2 cap (measured 12,840 B)
+    "powerup_magnet.glb": 13000, // I148-FU2 cap (measured 11,012 B)
+    "powerup_overdrive.glb": 11500, // I148-FU2 cap (measured 9,728 B)
+    "powerup_slowmo.glb": 15500 // I148-FU2 cap (measured 13,064 B)
   };
   const d = all();
   for (const f of FILES) {
@@ -553,4 +560,25 @@ test("I109: landmark mothership GLB - 2 flat identity nodes + per-prim tris EXAC
   assert.equal(d.prims.reduce((a, q) => a + q.tris, 0), 2144);
   assert.equal(p["VR_L5_Hull"].color, true);
   assert.equal(p["VR_L5_Glow"].color, true);
+});
+
+test("I148-FU2: powerup emblem GLBs - VR_PU_* single node + per-prim tris EXACT + COLOR_0 + extent band (restored legacy emblems)", () => {
+  const pins = {
+    "powerup_rapid.glb": ["VR_PU_Rapid", 192, 0.5324],
+    "powerup_spread.glb": ["VR_PU_Spread", 216, 0.572],
+    "powerup_shield.glb": ["VR_PU_Shield", 312, 0.5],
+    "powerup_bomb.glb": ["VR_PU_Bomb", 304, 0.4778],
+    "powerup_magnet.glb": ["VR_PU_Magnet", 264, 0.4669],
+    "powerup_overdrive.glb": ["VR_PU_Overdrive", 220, 0.438],
+    "powerup_slowmo.glb": ["VR_PU_Slowmo", 300, 0.4516],
+  };
+  const dAll = all();
+  for (const [f, pin] of Object.entries(pins)) {
+    const d = dAll[f];
+    assert.deepEqual(d.nodeNames, [pin[0]], f + " node identity");
+    assert.equal(d.prims.length, 1, f + " single prim");
+    assert.equal(d.prims[0].tris, pin[1], f + " tris");
+    assert.equal(d.prims[0].color, true, f + " COLOR_0");
+    assert.ok(Math.abs(d.prims[0].maxR - pin[2]) / pin[2] < 0.02, f + " maxR drift " + d.prims[0].maxR + " vs " + pin[2]);
+  }
 });
