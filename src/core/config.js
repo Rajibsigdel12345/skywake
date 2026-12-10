@@ -574,7 +574,7 @@ fovBoost: 80, // I70: chase FOV while boost is active (wide-angle rush); fovBoos
   },
   pips: { maxCount: 8, rearColor: "#ff7a5a", sideColor: "#8fd0ff" }, // I55: off-screen hazard pips
   radar: { range: 100, maxBlips: 24, size: 88 }, // I132: 360-deg threat radar (u horizon / blip cap / HUD dial px, render-only)
-  ship: { radius: 1.4, graze: { band: 2.0, score: 25 } }, // I118: collision radius (lateral plane) + graze band/score
+  ship: { radius: 1.4, graze: { band: 2.0, score: 25 } }, // I118: collision radius (lateral plane) + graze band/score
   landmarks: {   // I109: one signature per-sector megastructure scrolled PAST (world-space, fog-reveal, non-interactive)
     spawnAhead: 500,    // u: materialize window ahead of the ship (fog far ~300 -> reveal on approach)
     cullBehind: 24,     // u: cull once passed (behind the ship, fogged)

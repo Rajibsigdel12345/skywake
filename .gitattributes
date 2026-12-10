@@ -1,0 +1,25 @@
+# Skywake EOL policy (I148-FU1, 2026-12-10): end the CRLF-blob churn class.
+# Text = LF in the repo, native EOL (CRLF) in the Windows working tree.
+* text=auto
+
+# Explicit text pins. These three files carry stray-CR artifacts from old edits
+# (\r\r\n in comments; lone \r separators in main.js' I117 region) that make
+# git's auto-detection classify them as binary (i/-text) despite ZERO NUL bytes
+# - under -text a normal add stores raw bytes and any editor EOL-normalization
+# shows as a whole-file diff (the I148-L7 1,212-line incident). Explicit text
+# provably overrides (probe: config.js -> i/mixed + 606/606 flip). The FU1
+# commit renormalizes them to LF in the same step; content identical modulo
+# EOL (--ignore-cr-at-eol verified); stray CRs preserved (parse-clean, 655/655).
+# design/scope-check-I117.md has the same artifact but stays unpinned (frozen
+# doc, stable -text state).
+src/core/config.js text
+src/main.js text
+src/render/assetLoader.js text
+
+# Explicit binaries: never EOL-converted (some GLBs lack a NUL in git's
+# first-8000-byte window; PNG signatures contain a CRLF pair; JPG/WASM pinned
+# for clarity).
+*.glb binary
+*.png binary
+*.jpg binary
+*.wasm binary

@@ -38,7 +38,7 @@ const ASSETS = {
   aegis: "assets/enemy_aegis.glb", // I48 (E:/Game ST-666 legacy: 2,046 t)
   batter: "assets/enemy_batter.glb", // I49 (E:/Game ST-665 legacy: 2,176 t)
   debrisChunk: "assets/debris_chunk.glb", // I60 dressing (already in dist)
-  debrisSliver: "assets/debris_sliver.glb", // I60 dressing (already in dist)
+  debrisSliver: "assets/debris_sliver.glb", // I60 dressing (already in dist)
   landmark0: "assets/landmark_beltgate.glb", // I109 per-sector scrolling landmark L1
   landmark1: "assets/landmark_gravecomet.glb", // I109 L2
   landmark2: "assets/landmark_brokenstation.glb", // I109 L3
